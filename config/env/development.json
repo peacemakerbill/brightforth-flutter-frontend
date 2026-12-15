@@ -1,0 +1,9 @@
+{
+  "AUTH_URL": "http://localhost:9101",
+  "SOCIAL_URL": "http://localhost:9102",
+  "MESSENGER_URL": "http://localhost:9103",
+  "FUNDING_URL": "http://localhost:9104",
+  "WALLET_URL": "http://localhost:9105",
+  "AI_URL": "http://localhost:9106",
+  "CHAT_SOCKET_URL": "ws://localhost:9103/ws/chat"
+}

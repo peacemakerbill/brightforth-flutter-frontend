@@ -2,14 +2,29 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+// Values come from config/env/*.json through --dart-define-from-file.
+// A missing key falls back to the local service on HOST.
 const host = String.fromEnvironment('HOST', defaultValue: 'localhost');
-const auth = 'http://$host:9101/api/v1';
-const social = 'http://$host:9102/api/v1';
-const messenger = 'http://$host:9103/api/v1';
-const funding = 'http://$host:9104/api/v1';
-const wallet = 'http://$host:9105/api/v1';
-const ai = 'http://$host:9106/api/v1';
-const chatSocket = 'ws://$host:9103/ws/chat';
+const authUrl =
+    String.fromEnvironment('AUTH_URL', defaultValue: 'http://$host:9101');
+const socialUrl =
+    String.fromEnvironment('SOCIAL_URL', defaultValue: 'http://$host:9102');
+const messengerUrl =
+    String.fromEnvironment('MESSENGER_URL', defaultValue: 'http://$host:9103');
+const fundingUrl =
+    String.fromEnvironment('FUNDING_URL', defaultValue: 'http://$host:9104');
+const walletUrl =
+    String.fromEnvironment('WALLET_URL', defaultValue: 'http://$host:9105');
+const aiUrl =
+    String.fromEnvironment('AI_URL', defaultValue: 'http://$host:9106');
+const auth = '$authUrl/api/v1';
+const social = '$socialUrl/api/v1';
+const messenger = '$messengerUrl/api/v1';
+const funding = '$fundingUrl/api/v1';
+const wallet = '$walletUrl/api/v1';
+const ai = '$aiUrl/api/v1';
+const chatSocket = String.fromEnvironment('CHAT_SOCKET_URL',
+    defaultValue: 'ws://$host:9103/ws/chat');
 
 class Api {
   static final _dio = Dio(BaseOptions(

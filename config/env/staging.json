@@ -1,0 +1,9 @@
+{
+  "AUTH_URL": "https://auth.staging.example.com",
+  "SOCIAL_URL": "https://social.staging.example.com",
+  "MESSENGER_URL": "https://messenger.staging.example.com",
+  "FUNDING_URL": "https://funding.staging.example.com",
+  "WALLET_URL": "https://wallet.staging.example.com",
+  "AI_URL": "https://ai.staging.example.com",
+  "CHAT_SOCKET_URL": "wss://messenger.staging.example.com/ws/chat"
+}

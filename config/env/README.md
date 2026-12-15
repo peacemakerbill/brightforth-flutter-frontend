@@ -1,0 +1,46 @@
+# Environments
+
+One JSON file per environment, passed to Flutter with `--dart-define-from-file`.
+
+| File | Use | Committed |
+| --- | --- | :---: |
+| `development.json` | The six services on your own computer | yes |
+| `staging.json` | A shared test backend. Placeholder addresses, replace them | yes |
+| `production.json` | The live backend. Placeholder addresses, replace them | yes |
+| `development.local.json` | Your private copy of `development.json`. `run.sh` picks it first when it exists | **no**, git ignores it |
+
+## Keys
+
+| Key | Service | Default when the key is missing |
+| --- | --- | --- |
+| `AUTH_URL` | Auth and profiles | `http://localhost:9101` |
+| `SOCIAL_URL` | Posts, likes, comments, followers | `http://localhost:9102` |
+| `MESSENGER_URL` | Chats and calls | `http://localhost:9103` |
+| `FUNDING_URL` | Campaigns and debt relief | `http://localhost:9104` |
+| `WALLET_URL` | Wallet and payments | `http://localhost:9105` |
+| `AI_URL` | AI assistant | `http://localhost:9106` |
+| `CHAT_SOCKET_URL` | Live chat WebSocket, full address | `ws://localhost:9103/ws/chat` |
+
+No trailing slash, and no `/api/v1`: the app adds that itself.
+
+## Running
+
+```bash
+./run.sh                                   # menus: platform, environment, mode
+./run.sh -p chrome -e development.local
+./run.sh -p chrome -e staging
+run.bat -Platform chrome -EnvName staging  # Windows
+```
+
+Or call Flutter yourself:
+
+```bash
+flutter run -d chrome --web-port 2000 --dart-define-from-file=config/env/development.json
+flutter build web --release --dart-define-from-file=config/env/production.json
+```
+
+Values are read at launch. After editing a file, stop the app and run it again; hot reload will not pick it up.
+
+For a phone on your Wi-Fi, add `--host YOUR_LAN_IP` (`-ApiHost` on Windows). The launcher swaps `localhost` for that address in a temporary copy, so your file stays as it is.
+
+These values ship inside the app and users can read them. Keep passwords and secret keys out of them, including the `.local` file.

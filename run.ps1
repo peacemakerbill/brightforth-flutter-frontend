@@ -5,7 +5,7 @@
 .EXAMPLE
   .\run.bat                                 double click or type it, pick from menus
   .\run.ps1 -Platform chrome
-  .\run.ps1 -Platform android -Mode release
+  .\run.ps1 -Platform android -EnvName staging -Mode release
   .\run.ps1 -Platform android -ApiHost 192.168.1.20
   .\run.ps1 -Devices
 #>
@@ -13,6 +13,7 @@ param(
   [string]$Platform = '',
   [string]$Device = '',
   [string]$Mode = '',
+  [string]$EnvName = $env:APP_ENV,
   [int]$Port = 2000,
   [string]$ApiHost = $env:BRIGHTFORTH_HOST,
   [switch]$Yes,
@@ -69,19 +70,41 @@ if ($Devices) { & flutter devices; exit $LASTEXITCODE }
 if ($Doctor) { & flutter doctor -v; exit $LASTEXITCODE }
 
 Banner
-$backend = if ($ApiHost) { $ApiHost } else { 'localhost' }
-Info "Backend on $backend"
+$interactive = -not $Platform -and -not $Device
+$envDir = 'config/env'
+$known = 'development.local', 'development', 'staging', 'production'
+$found = @(Get-ChildItem -Path $envDir -Filter *.json -ErrorAction SilentlyContinue | ForEach-Object { $_.BaseName })
+$envs = @($known | Where-Object { $found -contains $_ }) + @($found | Where-Object { $known -notcontains $_ })
+if ($envs.Count -eq 0) { Fail "No environment files found in $envDir"; exit 1 }
+if (-not $EnvName) {
+  if ($interactive) { $EnvName = $envs[(Menu 'Which environment?' $envs)] } else { $EnvName = $envs[0] }
+}
+$EnvName = $EnvName -replace '\.json$', ''
+$envFile = "$envDir/$EnvName.json"
+if (-not (Test-Path $envFile)) { Fail "There is no $envFile. Available: $($envs -join ', ')"; exit 1 }
+if ($ApiHost) {
+  New-Item -ItemType Directory -Force '.dart_tool' | Out-Null
+  $text = (Get-Content $envFile -Raw) -replace '://(localhost|127\.0\.0\.1)', ('://' + $ApiHost)
+  $envFile = '.dart_tool/brightforth-env.json'
+  [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot $envFile), $text)
+}
+try { $cfg = Get-Content $envFile -Raw | ConvertFrom-Json } catch { Fail "$envFile is not valid JSON"; exit 1 }
+
+Info "Environment: $EnvName"
 $port0 = 9101
-$down = $false
 foreach ($s in 'auth', 'social', 'messenger', 'funding', 'wallet', 'ai') {
-  $up = $false
-  $c = New-Object System.Net.Sockets.TcpClient
-  try { $up = $c.ConnectAsync($backend, $port0).Wait(700) -and $c.Connected } catch { } finally { $c.Close() }
-  if ($up) { Write-Host ("      UP    {0,-10} {1}" -f $s, $port0) -ForegroundColor Green }
-  else { Write-Host ("      DOWN  {0,-10} {1}" -f $s, $port0) -ForegroundColor Red; $down = $true }
+  $url = $cfg.($s.ToUpper() + '_URL')
+  if (-not $url) { $url = "http://localhost:$port0" }
+  if ($url -match 'example\.com') { Write-Host ("      --    {0,-10} placeholder, edit {1}.json" -f $s, $EnvName) -ForegroundColor DarkGray }
+  else {
+    $up = $false
+    $c = New-Object System.Net.Sockets.TcpClient
+    try { $u = [Uri]$url; $up = $c.ConnectAsync($u.Host, $u.Port).Wait(700) -and $c.Connected } catch { } finally { $c.Close() }
+    if ($up) { Write-Host ("      UP    {0,-10} {1}" -f $s, $url) -ForegroundColor Green }
+    else { Write-Host ("      DOWN  {0,-10} {1}" -f $s, $url) -ForegroundColor Red }
+  }
   $port0++
 }
-if ($down) { Write-Host '    Some services are not running. Start the backend first.' -ForegroundColor DarkGray }
 Write-Host ''
 
 if (-not $Platform -and -not $Device) {
@@ -132,6 +155,7 @@ if ($Platform -eq 'android' -and -not $ApiHost) {
   }
 }
 
+$cmd += "--dart-define-from-file=$envFile"
 if ($ApiHost) { $cmd += "--dart-define=HOST=$ApiHost" }
 if ($Mode -ne 'debug') { $cmd += "--$Mode" }
 if ($Extra.Count -gt 0) { $cmd += $Extra }

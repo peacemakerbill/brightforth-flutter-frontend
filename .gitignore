@@ -6,3 +6,6 @@ build/
 *.iml
 .env
 *.log
+
+# Personal environment overrides
+config/env/*.local.json

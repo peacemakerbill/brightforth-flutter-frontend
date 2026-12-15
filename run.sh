@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Brightforth launcher for Linux, macOS, WSL and Git Bash. Works with bash 3.2 and newer.
 #
-#   ./run.sh                          pick a platform and mode from menus
+#   ./run.sh                          pick a platform, environment and mode from menus
 #   ./run.sh -p chrome                skip the platform menu
-#   ./run.sh -p android -m release
+#   ./run.sh -p android -e staging -m release
 #   ./run.sh --help                   every option
 set -u
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 
-PLATFORM=""; DEVICE=""; MODE=""; PORT="${PORT:-2000}"; API_HOST="${BRIGHTFORTH_HOST:-}"
+PLATFORM=""; DEVICE=""; MODE=""; ENV_NAME="${APP_ENV:-}"; ENV_DIR=config/env; PORT="${PORT:-2000}"; API_HOST="${BRIGHTFORTH_HOST:-}"
 YES=0; QUICK=0; ACTION=""; EXTRA=()
 usage() {
   cat <<'TXT'
@@ -18,6 +18,7 @@ Usage: ./run.sh [options] [-- extra flutter run arguments]
 
   -p, --platform NAME   chrome, web-server, linux, macos, windows, android or ios
   -d, --device ID       a device id from `flutter devices`
+  -e, --env NAME        a file in config/env: development.local, development, staging or production
   -m, --mode MODE       debug, profile or release
       --port N          web port, default 2000
       --host ADDRESS    where the backend runs, default localhost (use your LAN IP for a phone on Wi-Fi)
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     -p|--platform) need "$@"; PLATFORM="$2"; shift 2 ;;
     -d|--device)   need "$@"; DEVICE="$2"; shift 2 ;;
+    -e|--env)      need "$@"; ENV_NAME="$2"; shift 2 ;;
     -m|--mode)     need "$@"; MODE="$2"; shift 2 ;;
     --port)        need "$@"; PORT="$2"; shift 2 ;;
     --host)        need "$@"; API_HOST="$2"; shift 2 ;;
@@ -109,16 +111,51 @@ case "$ACTION" in
 esac
 
 banner
-HOSTNAME_API="${API_HOST:-localhost}"
-info "Backend on $HOSTNAME_API"
+interactive=0; [ -z "$PLATFORM" ] && [ -z "$DEVICE" ] && interactive=1
+
+envs=()
+for e in development.local development staging production; do
+  [ -f "$ENV_DIR/$e.json" ] && envs+=("$e")
+done
+for f in "$ENV_DIR"/*.json; do
+  [ -f "$f" ] || continue
+  e="$(basename "$f" .json)"
+  case "$e" in development.local|development|staging|production) ;; *) envs+=("$e") ;; esac
+done
+[ ${#envs[@]} -gt 0 ] || { fail "No environment files found in $ENV_DIR"; exit 1; }
+if [ -z "$ENV_NAME" ]; then
+  if [ "$interactive" = 1 ]; then
+    menu "Which environment?" "${envs[@]}"
+    ENV_NAME="${envs[$CHOICE]}"
+  else
+    ENV_NAME="${envs[0]}"
+  fi
+fi
+ENV_NAME="${ENV_NAME%.json}"
+ENV_FILE="$ENV_DIR/$ENV_NAME.json"
+[ -f "$ENV_FILE" ] || { fail "There is no $ENV_FILE. Available: ${envs[*]}"; exit 1; }
+if [ -n "$API_HOST" ]; then
+  mkdir -p .dart_tool
+  safe_host="$(printf '%s' "$API_HOST" | sed 's/[&|\\]/\\&/g')"
+  sed -E "s|://(localhost\|127\.0\.0\.1)|://$safe_host|g" "$ENV_FILE" > .dart_tool/brightforth-env.json || exit 1
+  ENV_FILE=.dart_tool/brightforth-env.json
+fi
+
+info "Environment: $ENV_NAME"
 if command -v curl >/dev/null 2>&1; then
   down=0; port=9101
   for s in auth social messenger funding wallet ai; do
-    if curl -fsS -m 1 "http://$HOSTNAME_API:$port/health" >/dev/null 2>&1; then printf '      %sUP  %s  %-10s %s\n' "$OK" "$R" "$s" "$port"
-    else printf '      %sDOWN%s  %-10s %s\n' "$ERR" "$R" "$s" "$port"; down=1; fi
+    key="$(printf '%s' "$s" | tr '[:lower:]' '[:upper:]')_URL"
+    url="$(sed -n 's/.*"'"$key"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$ENV_FILE" | head -n1)"
+    url="${url:-http://${API_HOST:-localhost}:$port}"
+    case "$url" in
+      *example.com*) printf '      %s--    %-10s placeholder, edit %s.json%s\n' "$DIM" "$s" "$ENV_NAME" "$R" ;;
+      *) if curl -fsS -m 2 "$url/health" >/dev/null 2>&1; then printf '      %sUP  %s  %-10s %s\n' "$OK" "$R" "$s" "$url"
+         else printf '      %sDOWN%s  %-10s %s\n' "$ERR" "$R" "$s" "$url"; down=1; fi ;;
+    esac
     port=$((port + 1))
   done
-  [ "$down" = 1 ] && say "    ${DIM}Start the backend with: cd ../brightforth && ./dev.sh start${R}"
+  [ "$down" = 1 ] && say "    ${DIM}Some services are not answering. For the local backend: cd ../brightforth && ./dev.sh start${R}"
 fi
 say ""
 
@@ -185,6 +222,7 @@ if [ "$PLATFORM" = android ] && [ -z "$API_HOST" ]; then
   fi
 fi
 
+args+=("--dart-define-from-file=$ENV_FILE")
 [ -n "$API_HOST" ] && args+=("--dart-define=HOST=$API_HOST")
 [ "$MODE" != debug ] && args+=("--$MODE")
 [ ${#EXTRA[@]} -gt 0 ] && args+=("${EXTRA[@]}")
