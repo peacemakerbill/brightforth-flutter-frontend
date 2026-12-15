@@ -1,114 +1,266 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../countries.dart';
 import '../ui.dart';
+import 'edit_details.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onSignedOut});
   final VoidCallback onSignedOut;
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  Future<void> refresh() => attempt(context, () async {
+        final fresh = await Api.get('$auth/auth/me');
+        if (mounted)
+          setState(() => Api.user = Map<String, dynamic>.from(fresh));
+      });
+
+  String value(String key) {
+    final v = (Api.user[key] ?? '').toString();
+    return v.isEmpty ? 'Not added yet' : v;
+  }
+
+  String get initials {
+    final words = value('name').split(' ').where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return '?';
+    final first = String.fromCharCode(words.first.runes.first);
+    if (words.length == 1) return first.toUpperCase();
+    return (first + String.fromCharCode(words.last.runes.first)).toUpperCase();
+  }
+
+  Widget badge(IconData icon, String text) => Chip(
+        avatar: Icon(icon, size: 18, color: forest),
+        label: Text(text),
+        backgroundColor: cream,
+        side: BorderSide.none,
+      );
+
+  Widget section(String title, List<(IconData, String, String)> rows) => Card(
+        color: Colors.white,
+        margin: const EdgeInsets.only(top: 16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Text(title,
+                  style: const TextStyle(
+                      color: forest,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16)),
+            ),
+            for (final (icon, label, text) in rows)
+              ListTile(
+                leading: Icon(icon, color: gold),
+                title: Text(label,
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.black54)),
+                subtitle: SelectableText(text,
+                    style:
+                        const TextStyle(fontSize: 15, color: Colors.black87)),
+              ),
+          ]),
+        ),
+      );
+
+  Widget action(IconData icon, String text, VoidCallback onTap) => Card(
+        color: Colors.white,
+        margin: const EdgeInsets.only(top: 10),
+        child: ListTile(
+          leading: Icon(icon, color: forest),
+          title: Text(text),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      );
+
+  Future<void> edit() async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const EditDetailsScreen()));
+    if (mounted) refresh();
+  }
+
+  Future<void> verify() async {
+    final type = await showDialog<String>(
+      context: context,
+      builder: (c) =>
+          SimpleDialog(title: const Text('Which document?'), children: [
+        for (final t in ['NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENCE'])
+          SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, t),
+              child: Text(t.replaceAll('_', ' '))),
+      ]),
+    );
+    if (type == null || !mounted) return;
+    final v = await ask(context, 'Verification',
+        ['Document number', 'Link to document photo', 'Link to selfie']);
+    if (v == null || !mounted) return;
+    await attempt(context, () async {
+      await Api.post('$auth/kyc', {
+        'idType': type,
+        'idNumber': v[0],
+        'country': Api.user['country'] ?? 'KE',
+        'documentUrl': v[1],
+        'selfieUrl': v[2],
+      });
+      if (mounted) toast(context, 'Submitted for review');
+      await refresh();
+    });
+  }
+
+  Future<void> publicProfile() async {
+    final v = await ask(context, 'Public profile',
+        ['Headline', 'About you', 'Location', 'Skills, separated by commas']);
+    if (v == null || !mounted) return;
+    await attempt(context, () async {
+      await Api.put('$social/profiles/me', {
+        'headline': v[0],
+        'bio': v[1],
+        'location': v[2],
+        'skills': v[3]
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+      });
+      if (mounted) toast(context, 'Profile saved');
+    });
+  }
+
+  Future<void> coach() async {
+    final v =
+        await ask(context, 'AI campaign coach', ['Paste your draft campaign']);
+    if (v == null || !mounted) return;
+    await attempt(context, () async {
+      final r = await Api.post('$ai/ai/campaign-coach', {'text': v[0]});
+      if (!mounted) return;
+      showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+              content: SingleChildScrollView(
+                  child: SelectableText(r['answer'].toString()))));
+    });
+  }
 
   @override
-  Widget build(BuildContext context) =>
-      ListView(padding: const EdgeInsets.all(16), children: [
-        ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.person)),
-            title: Text(Api.user['name'].toString()),
-            subtitle: Text(Api.user['email'].toString())),
-        ListTile(
-            title: const Text('My user ID'),
-            subtitle: SelectableText(Api.user['id'].toString())),
-        ListTile(
-            title: const Text('Identity verification'),
-            subtitle: Text(Api.user['kycStatus'].toString())),
-        ListTile(
-            title: const Text('Sponsor status'),
-            subtitle: Text(Api.user['sponsorStatus'].toString())),
-        FilledButton(
-          child: const Text('Verify my identity'),
-          onPressed: () async {
-            final type = await showDialog<String>(
-              context: context,
-              builder: (c) =>
-                  SimpleDialog(title: const Text('Which document?'), children: [
-                for (final t in ['NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENCE'])
-                  SimpleDialogOption(
-                      onPressed: () => Navigator.pop(c, t),
-                      child: Text(t.replaceAll('_', ' '))),
+  Widget build(BuildContext context) {
+    final code = (Api.user['country'] ?? '').toString();
+    return RefreshIndicator(
+      onRefresh: refresh,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(28),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [forest, Color(0xFF2E6B5B)],
+                  ),
+                ),
+                child: Column(children: [
+                  CircleAvatar(
+                    radius: 48,
+                    backgroundColor: gold,
+                    child: Text(initials,
+                        style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w700,
+                            color: forest)),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(value('name'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          color: cream)),
+                  if (Api.user['username'] != null)
+                    SelectableText('@${Api.user['username']}',
+                        style: const TextStyle(color: gold, fontSize: 16)),
+                  const SizedBox(height: 14),
+                  Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        badge(Icons.verified_user_outlined,
+                            'Identity: ${value('kycStatus')}'),
+                        badge(Icons.volunteer_activism_outlined,
+                            'Sponsor: ${value('sponsorStatus')}'),
+                      ]),
+                ]),
+              ),
+              section('Personal details', [
+                (Icons.person_outline, 'First name', value('firstName')),
+                (Icons.person_outline, 'Middle name', value('middleName')),
+                (Icons.person_outline, 'Last name', value('lastName')),
+                (Icons.cake_outlined, 'Date of birth', value('dateOfBirth')),
               ]),
-            );
-            if (type == null || !context.mounted) return;
-            final v = await ask(context, 'Verification', [
-              'Document number',
-              'Link to document photo',
-              'Link to selfie'
-            ]);
-            if (v == null || !context.mounted) return;
-            await attempt(context, () async {
-              await Api.post('$auth/kyc', {
-                'idType': type,
-                'idNumber': v[0],
-                'country': 'KE',
-                'documentUrl': v[1],
-                'selfieUrl': v[2]
-              });
-              if (context.mounted) toast(context, 'Submitted for review');
-            });
-          },
+              section('Contact', [
+                (Icons.mail_outline, 'Email', value('email')),
+                (Icons.phone_outlined, 'Phone', value('phone')),
+              ]),
+              section('Location', [
+                (Icons.public, 'Country', countries[code] ?? value('country')),
+                (Icons.home_outlined, 'Address line 1', value('address1')),
+                (Icons.apartment_outlined, 'Address line 2', value('address2')),
+                (Icons.location_city_outlined, 'City or town', value('city')),
+                (
+                  Icons.map_outlined,
+                  'County, state or province',
+                  value('region')
+                ),
+                (
+                  Icons.markunread_mailbox_outlined,
+                  'Postal code',
+                  value('postalCode')
+                ),
+              ]),
+              section('Account', [
+                (
+                  Icons.fingerprint,
+                  'User ID (share this to start a chat)',
+                  value('id')
+                ),
+              ]),
+              const SizedBox(height: 8),
+              action(Icons.edit_outlined, 'Edit my details', edit),
+              action(Icons.badge_outlined, 'Verify my identity', verify),
+              action(
+                  Icons.volunteer_activism_outlined,
+                  'Apply to be a sponsor',
+                  () => attempt(context, () async {
+                        await Api.post('$auth/sponsor-applications', {});
+                        if (context.mounted) toast(context, 'Application sent');
+                        await refresh();
+                      })),
+              action(Icons.public, 'Edit public profile', publicProfile),
+              action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+              action(Icons.logout, 'Sign out', () async {
+                await Api.logout();
+                widget.onSignedOut();
+              }),
+              const SizedBox(height: 32),
+            ]),
+          ),
         ),
-        OutlinedButton(
-          child: const Text('Apply to be a sponsor'),
-          onPressed: () => attempt(context, () async {
-            await Api.post('$auth/sponsor-applications', {});
-            if (context.mounted) toast(context, 'Application sent');
-          }),
-        ),
-        OutlinedButton(
-          child: const Text('Edit public profile'),
-          onPressed: () async {
-            final v = await ask(context, 'Public profile', [
-              'Headline',
-              'About you',
-              'Location',
-              'Skills, separated by commas'
-            ]);
-            if (v == null || !context.mounted) return;
-            await attempt(context, () async {
-              await Api.put('$social/profiles/me', {
-                'headline': v[0],
-                'bio': v[1],
-                'location': v[2],
-                'skills': v[3]
-                    .split(',')
-                    .map((s) => s.trim())
-                    .where((s) => s.isNotEmpty)
-                    .toList(),
-              });
-              if (context.mounted) toast(context, 'Profile saved');
-            });
-          },
-        ),
-        OutlinedButton(
-          child: const Text('AI campaign coach'),
-          onPressed: () async {
-            final v = await ask(
-                context, 'AI campaign coach', ['Paste your draft campaign']);
-            if (v == null || !context.mounted) return;
-            await attempt(context, () async {
-              final r = await Api.post('$ai/ai/campaign-coach', {'text': v[0]});
-              if (!context.mounted) return;
-              showDialog<void>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                      content: SingleChildScrollView(
-                          child: SelectableText(r['answer'].toString()))));
-            });
-          },
-        ),
-        TextButton(
-          child: const Text('Sign out'),
-          onPressed: () async {
-            await Api.logout();
-            onSignedOut();
-          },
-        ),
-      ]);
+      ]),
+    );
+  }
 }

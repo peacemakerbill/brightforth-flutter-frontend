@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../ui.dart';
+import '../widgets/details_form.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onSignedIn});
@@ -10,71 +11,194 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final name = TextEditingController(), email = TextEditingController();
-  final phone = TextEditingController(), password = TextEditingController();
-  bool register = false, busy = false;
+  final form = GlobalKey<FormState>();
+  final details = DetailsController();
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final confirm = TextEditingController();
+  bool register = false, busy = false, hide = true;
+
+  @override
+  void dispose() {
+    details.dispose();
+    email.dispose();
+    password.dispose();
+    confirm.dispose();
+    super.dispose();
+  }
 
   Future<void> submit() async {
+    if (!form.currentState!.validate()) {
+      toast(context, 'Please check the highlighted fields');
+      return;
+    }
     setState(() => busy = true);
     await attempt(context, () async {
       await Api.signIn(register ? 'register' : 'login', {
         'email': email.text.trim(),
         'password': password.text,
-        if (register) 'name': name.text.trim(),
-        if (register) 'phone': phone.text.trim(),
+        if (register) ...details.toJson(),
       });
       widget.onSignedIn();
     });
     if (mounted) setState(() => busy = false);
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.all(24),
-                children: [
-                  const Text('Brightforth',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 38,
-                          fontWeight: FontWeight.w700,
-                          color: forest)),
-                  const Text("Your future doesn't have to look like your past.",
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 28),
-                  if (register)
-                    TextField(
-                        controller: name,
-                        decoration:
-                            const InputDecoration(labelText: 'Full name')),
-                  if (register)
-                    TextField(
-                        controller: phone,
-                        decoration: const InputDecoration(
-                            labelText: 'Phone, e.g. 254712345678')),
-                  TextField(
-                      controller: email,
-                      decoration: const InputDecoration(labelText: 'Email')),
-                  TextField(
-                      controller: password,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                          labelText: 'Password (10+ characters)')),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                      onPressed: busy ? null : submit,
-                      child: Text(register ? 'Create account' : 'Sign in')),
-                  TextButton(
-                      onPressed: () => setState(() => register = !register),
-                      child: Text(register
-                          ? 'I already have an account'
-                          : 'Create an account')),
-                ]),
+  Widget brand() => Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [forest, Color(0xFF2E6B5B)],
           ),
         ),
+        padding: const EdgeInsets.all(48),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.wb_twilight, size: 64, color: gold),
+            SizedBox(height: 24),
+            Text('Brightforth',
+                style: TextStyle(
+                    fontSize: 48, fontWeight: FontWeight.w800, color: cream)),
+            SizedBox(height: 12),
+            Text("Your future doesn't have to look like your past.",
+                style: TextStyle(fontSize: 22, color: gold, height: 1.4)),
+            SizedBox(height: 36),
+            _Point(Icons.lightbulb_outline, 'Get your ideas funded'),
+            _Point(Icons.handshake_outlined, 'Get help clearing a debt'),
+            _Point(Icons.lock_outline,
+                'Funds held in escrow until work is proven'),
+            _Point(Icons.groups_outlined, 'Chat, call and build your network'),
+          ],
+        ),
+      );
+
+  Widget formCard() => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: register ? 680 : 440),
+            child: Card(
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Form(
+                  key: form,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(register ? 'Create your account' : 'Welcome back',
+                        style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: forest)),
+                    const SizedBox(height: 6),
+                    Text(
+                        register
+                            ? 'We will create your username from your name.'
+                            : 'Sign in to continue to Brightforth.',
+                        textAlign: TextAlign.center),
+                    if (register) DetailsFields(details),
+                    if (register)
+                      const SectionTitle('Sign in details')
+                    else
+                      const SizedBox(height: 24),
+                    Field(email, 'Email', Icons.mail_outline,
+                        keyboard: TextInputType.emailAddress,
+                        validator: (v) => (v ?? '').contains('@')
+                            ? null
+                            : 'Enter a valid email'),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: password,
+                      obscureText: hide,
+                      onFieldSubmitted: (_) {
+                        if (!register && !busy) submit();
+                      },
+                      validator: (v) => register && (v ?? '').length < 10
+                          ? 'At least 10 characters'
+                          : notEmpty(v),
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(hide
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                          onPressed: () => setState(() => hide = !hide),
+                        ),
+                      ),
+                    ),
+                    if (register) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: confirm,
+                        obscureText: hide,
+                        validator: (v) => v == password.text
+                            ? null
+                            : 'Passwords do not match',
+                        decoration: const InputDecoration(
+                            labelText: 'Confirm password',
+                            prefixIcon: Icon(Icons.lock_outline)),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: busy ? null : submit,
+                        child: busy
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : Text(register ? 'Create account' : 'Sign in'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => register = !register),
+                      child: Text(register
+                          ? 'I already have an account'
+                          : 'New here? Create an account'),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: LayoutBuilder(
+          builder: (c, box) => box.maxWidth >= 1000
+              ? Row(children: [
+                  Expanded(flex: 4, child: brand()),
+                  Expanded(flex: 6, child: formCard()),
+                ])
+              : SafeArea(child: formCard()),
+        ),
+      );
+}
+
+class _Point extends StatelessWidget {
+  const _Point(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          Icon(icon, color: gold),
+          const SizedBox(width: 12),
+          Flexible(
+              child: Text(text,
+                  style: const TextStyle(color: cream, fontSize: 16))),
+        ]),
       );
 }

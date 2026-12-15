@@ -5,6 +5,38 @@ const cream = Color(0xFFF5F0E8);
 const forest = Color(0xFF1A3C34);
 const gold = Color(0xFFC9A84C);
 
+ThemeData brightforthTheme() {
+  OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: c, width: w));
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  return ThemeData(
+    colorScheme: ColorScheme.fromSeed(
+        seedColor: forest, primary: forest, secondary: gold),
+    scaffoldBackgroundColor: cream,
+    appBarTheme:
+        const AppBarTheme(backgroundColor: forest, foregroundColor: cream),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
+      border: border(Colors.black12),
+      enabledBorder: border(Colors.black12),
+      focusedBorder: border(forest, 1.6),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16)),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+          shape: shape,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16)),
+    ),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+}
+
 void toast(BuildContext c, String text) =>
     ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(text)));
 

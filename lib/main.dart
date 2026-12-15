@@ -29,11 +29,7 @@ class _BrightforthState extends State<Brightforth> {
         key: ValueKey(Api.token),
         title: 'Brightforth',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-              seedColor: forest, primary: forest, secondary: gold),
-          scaffoldBackgroundColor: cream,
-        ),
+        theme: brightforthTheme(),
         home: FutureBuilder<bool>(
           future: session,
           builder: (c, s) {
@@ -62,40 +58,75 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final admin = Api.user['role'] == 'ADMIN';
-    final pages = <Widget>[
-      const FeedScreen(),
-      const CampaignsScreen(),
-      const ConversationsScreen(),
-      const WalletScreen(),
-      ProfileScreen(onSignedOut: widget.onChanged),
-      if (admin) const AdminScreen(),
+    final items = <(IconData, IconData, String, Widget)>[
+      (Icons.home_outlined, Icons.home, 'Home', const FeedScreen()),
+      (
+        Icons.volunteer_activism_outlined,
+        Icons.volunteer_activism,
+        'Fund',
+        const CampaignsScreen()
+      ),
+      (
+        Icons.chat_bubble_outline,
+        Icons.chat_bubble,
+        'Messages',
+        const ConversationsScreen()
+      ),
+      (
+        Icons.account_balance_wallet_outlined,
+        Icons.account_balance_wallet,
+        'Wallet',
+        const WalletScreen()
+      ),
+      (
+        Icons.person_outline,
+        Icons.person,
+        'Profile',
+        ProfileScreen(onSignedOut: widget.onChanged)
+      ),
+      if (admin)
+        (Icons.shield_outlined, Icons.shield, 'Admin', const AdminScreen()),
     ];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    void select(int i) => setState(() => index = i);
     return Scaffold(
       appBar: AppBar(
-          title: const Text('Brightforth'),
-          backgroundColor: forest,
-          foregroundColor: cream),
-      body: pages[index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (i) => setState(() => index = i),
-        destinations: [
-          const NavigationDestination(
-              icon: Icon(Icons.home_outlined), label: 'Home'),
-          const NavigationDestination(
-              icon: Icon(Icons.volunteer_activism_outlined), label: 'Fund'),
-          const NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline), label: 'Messages'),
-          const NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              label: 'Wallet'),
-          const NavigationDestination(
-              icon: Icon(Icons.person_outline), label: 'Profile'),
-          if (admin)
-            const NavigationDestination(
-                icon: Icon(Icons.shield_outlined), label: 'Admin'),
-        ],
+        title: Row(children: [
+          const Icon(Icons.wb_twilight, color: gold),
+          const SizedBox(width: 10),
+          Text('Brightforth  /  ${items[index].$3}'),
+        ]),
       ),
+      body: wide
+          ? Row(children: [
+              NavigationRail(
+                backgroundColor: Colors.white,
+                selectedIndex: index,
+                onDestinationSelected: select,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final x in items)
+                    NavigationRailDestination(
+                        icon: Icon(x.$1),
+                        selectedIcon: Icon(x.$2),
+                        label: Text(x.$3)),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(child: items[index].$4),
+            ])
+          : items[index].$4,
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: select,
+              destinations: [
+                for (final x in items)
+                  NavigationDestination(
+                      icon: Icon(x.$1), selectedIcon: Icon(x.$2), label: x.$3),
+              ],
+            ),
     );
   }
 }
