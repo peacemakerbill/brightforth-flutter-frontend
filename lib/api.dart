@@ -82,8 +82,9 @@ class Api {
     if (e is DioException) {
       final d = e.response?.data;
       if (d is Map && d['message'] != null) return d['message'].toString();
-      if (e.response == null)
+      if (e.response == null) {
         return 'Cannot reach the server. Is that service running?';
+      }
       return 'Request failed (${e.response?.statusCode})';
     }
     return e.toString();
