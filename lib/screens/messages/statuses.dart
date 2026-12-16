@@ -6,6 +6,7 @@ import '../../api.dart';
 import '../../ui.dart';
 import 'live.dart';
 import 'people.dart';
+import 'safety.dart';
 
 String get _status => '$messenger/status';
 
@@ -365,6 +366,13 @@ class _StatusViewerState extends State<StatusViewer> {
                       style: TextStyle(fontSize: s['myReaction'] == e ? 30 : 22)),
                   onPressed: () => react(e)),
           ],
+          if (!own)
+            IconButton(
+                tooltip: 'Report',
+                color: paper,
+                icon: const Icon(Icons.flag_outlined),
+                onPressed: () =>
+                    report(context, 'STATUS', current['id'].toString())),
           IconButton(
               tooltip: 'Comments',
               color: paper,

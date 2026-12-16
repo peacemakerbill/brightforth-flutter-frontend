@@ -6,6 +6,7 @@ import '../chat.dart' as older;
 import 'conversation.dart';
 import 'live.dart';
 import 'people.dart';
+import 'safety.dart';
 
 Future<void> openPrivateChat(BuildContext context, String userId) =>
     attempt(context, () async {
@@ -192,6 +193,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   newGroup();
                 case 'join':
                   join();
+                case 'blocked':
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const BlockedScreen()));
+                case 'reports':
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ReportsScreen()));
                 case 'older':
                   Navigator.push(
                       context,
@@ -202,11 +209,14 @@ class _ChatsScreenState extends State<ChatsScreen> {
                               body: const older.ConversationsScreen())));
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'chat', child: Text('New chat')),
-              PopupMenuItem(value: 'group', child: Text('New group')),
-              PopupMenuItem(value: 'join', child: Text('Join with a link')),
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'blocked', child: Text('Blocked people')),
+              if (['MODERATOR', 'ADMIN'].contains(Api.user['role']))
+                const PopupMenuItem(value: 'reports', child: Text('Reports')),
+              const PopupMenuItem(value: 'chat', child: Text('New chat')),
+              const PopupMenuItem(value: 'group', child: Text('New group')),
+              const PopupMenuItem(value: 'join', child: Text('Join with a link')),
+              const PopupMenuItem(
                   value: 'older', child: Text('Older chats and calls')),
             ],
           ),

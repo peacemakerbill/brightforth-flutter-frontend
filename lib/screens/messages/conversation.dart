@@ -9,6 +9,7 @@ import 'calls.dart';
 import 'group_info.dart';
 import 'live.dart';
 import 'people.dart';
+import 'safety.dart';
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen(
@@ -237,6 +238,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   },
                 ),
             ]),
+          if (!gone && !mine)
+            ListTile(
+              leading: const Icon(Icons.flag_outlined),
+              title: const Text('Report'),
+              onTap: () {
+                Navigator.pop(c);
+                report(context, 'MESSAGE', m['id'].toString());
+              },
+            ),
           if (!gone)
             ListTile(
               leading: const Icon(Icons.reply),
@@ -501,6 +511,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             icon: const Icon(Icons.videocam_outlined),
             onPressed: () => startCall(context, widget.chatId, video: true),
           ),
+          if (widget.groupId == null) ChatSafetyMenu(chatId: widget.chatId),
           if (widget.groupId != null)
             IconButton(
               tooltip: 'Group info',
