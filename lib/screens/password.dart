@@ -44,7 +44,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final email = TextEditingController();
   final code = TextEditingController();
   final password = TextEditingController();
-  bool sent = false, busy = false;
+  bool sent = false, busy = false, sms = false;
 
   @override
   void dispose() {
@@ -60,7 +60,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     await attempt(context, () async {
       if (!sent) {
         await Api.postPublic(
-            '$auth/auth/password/forgot', {'email': email.text.trim()});
+            '$auth/auth/password/forgot',
+            {'email': email.text.trim(), 'channel': sms ? 'SMS' : 'EMAIL'});
         if (mounted) setState(() => sent = true);
       } else {
         await Api.postPublic('$auth/auth/password/reset', {
@@ -79,17 +80,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) => _Page('Forgot password', form, [
         Text(sent
-            ? 'If that email has an account, a 6 digit code is on its way. It works for 15 minutes.'
-            : 'Enter your email and we will send you a code to reset your password.'),
+            ? 'If that account exists, a 6 digit code is on its way. It works for 15 minutes.'
+            : 'Enter your email, username or phone number and we will send you a code.'),
         TextFormField(
           controller: email,
           enabled: !sent,
           keyboardType: TextInputType.emailAddress,
-          validator: (v) =>
-              (v ?? '').contains('@') ? null : 'Enter a valid email',
+          validator: (v) => (v ?? '').trim().isEmpty
+              ? 'Enter your email, username or phone number'
+              : null,
           decoration: const InputDecoration(
-              labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
+              labelText: 'Email, username or phone',
+              prefixIcon: Icon(Icons.person_outline)),
         ),
+        if (!sent)
+          SwitchListTile(
+            title: const Text('Send the code by SMS'),
+            subtitle: const Text(
+                'Works if your phone number is verified. Otherwise it goes to your email.'),
+            value: sms,
+            onChanged: (v) => setState(() => sms = v),
+          ),
         if (sent) ...[
           TextFormField(
             controller: code,

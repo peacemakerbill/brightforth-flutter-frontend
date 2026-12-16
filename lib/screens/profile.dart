@@ -1,3 +1,4 @@
+import 'account_activity.dart';
 import 'privacy.dart';
 import 'protect.dart';
 import 'security.dart';
@@ -285,6 +286,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (mounted) setState(() {});
                   }),
                 ),
+              ),
+              Card(
+                child: Column(children: [
+                  ListTile(
+                    leading: const Icon(Icons.alternate_email),
+                    title: const Text('Change email address'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => changeEmail(context, () {
+                      if (mounted) setState(() {});
+                    }),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: const Text('Recent security activity'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const ActivityScreen())),
+                  ),
+                ]),
               ),
               action(
                   Icons.shield_outlined,
