@@ -21,13 +21,21 @@ class Brightforth extends StatefulWidget {
 class _BrightforthState extends State<Brightforth> {
   late Future<bool> session = Api.restore();
 
+  @override
+  void initState() {
+    super.initState();
+    Api.onSessionEnded = () {
+      if (mounted) changed();
+    };
+  }
+
   void changed() => setState(() {
         session = Future.value(Api.token != null);
       });
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        key: ValueKey(Api.token),
+        key: ValueKey(Api.token != null),
         title: 'Brightforth',
         debugShowCheckedModeBanner: false,
         theme: brightforthTheme(),

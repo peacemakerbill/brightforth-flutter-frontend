@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -32,46 +33,126 @@ class Api {
       receiveTimeout: const Duration(seconds: 60)));
   static const _store = FlutterSecureStorage();
   static String? token;
+  static String? _refreshToken;
+  static Future<void>? _refreshing;
   static Map<String, dynamic> user = {};
+
+  /// Called when the session has ended and the user must sign in again.
+  static void Function()? onSessionEnded;
 
   static Future<bool> restore() async {
     token = await _store.read(key: 'token');
-    if (token == null) return false;
+    _refreshToken = await _store.read(key: 'refreshToken');
+    if (token == null || _refreshToken == null) {
+      await _clear();
+      return false;
+    }
     try {
       user = Map<String, dynamic>.from(await get('$auth/auth/me'));
       return true;
     } catch (_) {
-      await logout();
       return false;
     }
   }
 
-  static Future<void> signIn(String path, Map<String, dynamic> body) async {
-    final res = await post('$auth/auth/$path', body);
+  static Future<void> adopt(dynamic res) async {
     token = res['token'] as String;
+    _refreshToken = res['refreshToken'] as String;
     user = Map<String, dynamic>.from(res['user']);
     await _store.write(key: 'token', value: token);
+    await _store.write(key: 'refreshToken', value: _refreshToken);
+  }
+
+  static Future<void> signIn(String path, Map<String, dynamic> body) async {
+    final res = await _dio.post('$auth/auth/$path', data: body);
+    await adopt(res.data);
+  }
+
+  static Future<void> _clear() async {
+    token = null;
+    _refreshToken = null;
+    user = {};
+    await _store.delete(key: 'token');
+    await _store.delete(key: 'refreshToken');
   }
 
   static Future<void> logout() async {
-    token = null;
-    user = {};
-    await _store.delete(key: 'token');
+    final refresh = _refreshToken;
+    await _clear();
+    if (refresh == null) return;
+    try {
+      await _dio.post('$auth/auth/logout', data: {'refreshToken': refresh});
+    } catch (_) {
+      // Signed out locally either way.
+    }
   }
 
-  static Options _opts([String? key]) => Options(headers: {
-        if (token != null) 'Authorization': 'Bearer $token',
-        if (key != null) 'Idempotency-Key': key,
-      });
+  static bool _expiring(String jwt) {
+    try {
+      final body = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))));
+      final exp = (body['exp'] as num).toInt();
+      return exp - DateTime.now().millisecondsSinceEpoch ~/ 1000 < 60;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// A token that is good for at least another minute, refreshing it first if needed.
+  static Future<String?> freshToken() async {
+    final t = token;
+    if (t == null || !_expiring(t)) return t;
+    _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+    await _refreshing;
+    return token;
+  }
+
+  static Future<void> _refresh() async {
+    for (var tries = 0; tries < 3; tries++) {
+      try {
+        final res = await _dio
+            .post('$auth/auth/refresh', data: {'refreshToken': _refreshToken});
+        await adopt(res.data);
+        return;
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        if (code == 409) {
+          // Another tab refreshed a moment ago. Pick up what it stored.
+          await Future<void>.delayed(const Duration(seconds: 1));
+          token = await _store.read(key: 'token');
+          _refreshToken = await _store.read(key: 'refreshToken');
+          if (token != null && !_expiring(token!)) return;
+          continue;
+        }
+        if (code == 401) {
+          await _clear();
+          onSessionEnded?.call();
+        }
+        rethrow;
+      }
+    }
+  }
+
+  static Future<Options> _opts([String? key]) async {
+    final t = await freshToken();
+    return Options(headers: {
+      if (t != null) 'Authorization': 'Bearer $t',
+      if (key != null) 'Idempotency-Key': key,
+    });
+  }
 
   static Future<dynamic> get(String url) async =>
-      (await _dio.get(url, options: _opts())).data;
+      (await _dio.get(url, options: await _opts())).data;
   static Future<dynamic> post(String url, Object? body, {String? key}) async =>
-      (await _dio.post(url, data: body, options: _opts(key))).data;
+      (await _dio.post(url, data: body, options: await _opts(key))).data;
   static Future<dynamic> put(String url, [Object? body]) async =>
-      (await _dio.put(url, data: body, options: _opts())).data;
+      (await _dio.put(url, data: body, options: await _opts())).data;
   static Future<dynamic> delete(String url) async =>
-      (await _dio.delete(url, options: _opts())).data;
+      (await _dio.delete(url, options: await _opts())).data;
+
+  /// For endpoints that are called while signed out.
+  static Future<dynamic> postPublic(String url, Object? body) async =>
+      (await _dio.post(url, data: body)).data;
 
   static String newKey() {
     final r = Random.secure();

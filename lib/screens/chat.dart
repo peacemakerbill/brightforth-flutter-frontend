@@ -106,8 +106,8 @@ class _ChatScreenState extends State<ChatScreen> {
   void connect() {
     final ch = WebSocketChannel.connect(Uri.parse(chatSocket));
     channel = ch;
-    ch.ready.then((_) {
-      ch.sink.add(Api.token);
+    ch.ready.then((_) async {
+      ch.sink.add(await Api.freshToken());
       load();
     }).catchError((_) {});
     sub = ch.stream.listen((raw) {

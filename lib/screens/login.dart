@@ -3,6 +3,7 @@ import '../api.dart';
 import '../ui.dart';
 import '../widgets/brand.dart';
 import '../widgets/details_form.dart';
+import 'password.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onSignedIn});
@@ -157,6 +158,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    if (!register)
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ForgotPasswordScreen())),
+                        child: const Text('Forgot password?'),
+                      ),
                     TextButton(
                       onPressed: busy
                           ? null

@@ -3,6 +3,7 @@ import '../api.dart';
 import '../countries.dart';
 import '../ui.dart';
 import 'edit_details.dart';
+import 'password.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onSignedOut});
@@ -253,6 +254,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       })),
               action(Icons.public, 'Edit public profile', publicProfile),
               action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+              action(
+                  Icons.password,
+                  'Change password',
+                  () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const ChangePasswordScreen()))),
               action(Icons.logout, 'Sign out', () async {
                 await Api.logout();
                 widget.onSignedOut();
