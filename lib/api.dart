@@ -68,6 +68,9 @@ class Api {
     await adopt(res.data);
   }
 
+  /// Gets new tokens and a fresh copy of the user, for example after a role or security change.
+  static Future<void> renew() => _refresh();
+
   static Future<void> _clear() async {
     token = null;
     _refreshToken = null;

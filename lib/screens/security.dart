@@ -1,0 +1,158 @@
+import 'package:dio/dio.dart';
+import 'package:material_ui/material_ui.dart';
+import '../api.dart';
+import '../ui.dart';
+
+/// Signs in, asking for a second-step code if the server wants one. False if the person cancels.
+Future<bool> signInWithCode(
+    BuildContext context, String path, Map<String, dynamic> body) async {
+  var request = body;
+  while (true) {
+    try {
+      await Api.signIn(path, request);
+      return true;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      final retry = status == 428 || (status == 401 && request['code'] != null);
+      if (!retry || !context.mounted) rethrow;
+      final v = await ask(context, Api.message(e), ['Code']);
+      if (v == null) return false;
+      request = {...body, 'code': v[0]};
+    }
+  }
+}
+
+class SecurityScreen extends StatefulWidget {
+  const SecurityScreen({super.key});
+  @override
+  State<SecurityScreen> createState() => _SecurityScreenState();
+}
+
+class _SecurityScreenState extends State<SecurityScreen> {
+  static const base = '$auth/auth/security';
+
+  Future<void> run(Future<void> Function() action) async {
+    await attempt(context, () async {
+      await action();
+      await Api.renew();
+    });
+    if (mounted) setState(() {});
+  }
+
+  Future<void> verify(String what) => run(() async {
+        await Api.post('$base/verify/$what/send', {});
+        if (!mounted) return;
+        final v = await ask(context, 'Enter the code we sent to your $what', ['Code']);
+        if (v == null) return;
+        await Api.post('$base/verify/$what/confirm', {'code': v[0]});
+      });
+
+  Future<void> enable() => run(() async {
+        final s = await Api.post('$base/2fa/setup', {});
+        if (!mounted) return;
+        await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+                  title: const Text('Add Brightforth to your authenticator app'),
+                  content: SelectableText(
+                      'In Google Authenticator or Authy choose "Enter a setup key" and paste this:\n\n${s['secret']}\n\nOr use this link:\n${s['uri']}'),
+                  actions: [
+                    FilledButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('I have added it'))
+                  ],
+                ));
+        if (!mounted) return;
+        final v = await ask(context, 'Enter the 6-digit code it shows', ['Code']);
+        if (v == null) return;
+        final r = await Api.post('$base/2fa/enable', {'code': v[0]});
+        if (!mounted) return;
+        await showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (c) => AlertDialog(
+                  title: const Text('Save these backup codes'),
+                  content: SelectableText(
+                      'Each one signs you in once if you lose your phone. They will not be shown again.\n\n${(r['backupCodes'] as List).join('\n')}'),
+                  actions: [
+                    FilledButton(
+                        onPressed: () => Navigator.pop(c),
+                        child: const Text('I have saved them'))
+                  ],
+                ));
+      });
+
+  Future<void> disable() => run(() async {
+        final v = await ask(context, 'Turn off two-factor',
+            ['Code from your authenticator app, or a backup code']);
+        if (v == null) return;
+        await Api.post('$base/2fa/disable', {'code': v[0]});
+      });
+
+  Widget verified(String title, String what, bool done) => ListTile(
+        leading: Icon(done ? Icons.verified : Icons.error_outline,
+            color: done ? Colors.green : Colors.orange),
+        title: Text(title),
+        subtitle: Text(done ? 'Verified' : 'Not verified yet'),
+        trailing: done
+            ? null
+            : FilledButton(
+                onPressed: () => verify(what), child: const Text('Verify')),
+      );
+
+  List<Widget> extra(BuildContext context) => [
+        // security:extra
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final u = Api.user;
+    final totp = u['totpEnabled'] == true;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Security')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (u['mfaSetupRequired'] == true)
+          const Card(
+              child: ListTile(
+                  leading: Icon(Icons.shield_outlined),
+                  title: Text(
+                      'Your role needs two-factor. Staff tools unlock as soon as you turn it on.'))),
+        verified('Email: ${u['email']}', 'email', u['emailVerified'] == true),
+        verified('Phone: ${u['phone']}', 'phone', u['phoneVerified'] == true),
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.sms_outlined),
+          title: const Text('Send my codes by'),
+          trailing: DropdownButton<String>(
+            value: (u['otpChannel'] ?? '').toString(),
+            items: const [
+              DropdownMenuItem(value: '', child: Text('Default')),
+              DropdownMenuItem(value: 'EMAIL', child: Text('Email')),
+              DropdownMenuItem(value: 'SMS', child: Text('SMS')),
+            ],
+            onChanged: (v) => run(() async {
+              await Api.put(base, {'otpChannel': v ?? ''});
+            }),
+          ),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.password),
+          title: const Text('Ask for a one-time code when I sign in'),
+          value: u['loginCode'] == true,
+          onChanged: (v) => run(() async {
+            await Api.put(base, {'loginCode': v});
+          }),
+        ),
+        ListTile(
+          leading: const Icon(Icons.phonelink_lock),
+          title: const Text('Authenticator app (two-factor)'),
+          subtitle: Text(totp ? 'On' : 'Off'),
+          trailing: FilledButton(
+              onPressed: totp ? disable : enable,
+              child: Text(totp ? 'Turn off' : 'Turn on')),
+        ),
+        ...extra(context),
+      ]),
+    );
+  }
+}

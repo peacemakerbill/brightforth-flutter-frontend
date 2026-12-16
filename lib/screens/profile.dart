@@ -1,3 +1,4 @@
+import 'security.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../countries.dart';
@@ -254,6 +255,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       })),
               action(Icons.public, 'Edit public profile', publicProfile),
               action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+              action(
+                  Icons.shield_outlined,
+                  'Security',
+                  () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const SecurityScreen()))),
               action(
                   Icons.password,
                   'Change password',

@@ -4,6 +4,7 @@ import '../ui.dart';
 import '../widgets/brand.dart';
 import '../widgets/details_form.dart';
 import 'password.dart';
+import 'security.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onSignedIn});
@@ -36,12 +37,12 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => busy = true);
     await attempt(context, () async {
-      await Api.signIn(register ? 'register' : 'login', {
+      final ok = await signInWithCode(context, register ? 'register' : 'login', {
         'email': email.text.trim(),
         'password': password.text,
         if (register) ...details.toJson(),
       });
-      widget.onSignedIn();
+      if (ok) widget.onSignedIn();
     });
     if (mounted) setState(() => busy = false);
   }

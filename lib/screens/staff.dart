@@ -167,6 +167,13 @@ class _UsersTabState extends State<UsersTab> {
         await run(() => Api.post('$base/password-reset', {}));
       case 'Sign out everywhere':
         await run(() => Api.post('$base/logout', {}));
+      case 'Reset two-factor':
+        if (!await sure(context, 'Turn off two-factor for $name?')) return;
+        await run(() => Api.delete('$base/2fa'));
+      case 'Set code channel':
+        final c = await choose(context, 'Send their codes by', ['EMAIL', 'SMS']);
+        if (c == null) return;
+        await run(() => Api.put('$base/otp-channel', {'channel': c}));
       case 'Delete':
         if (!await sure(context,
             'Delete $name for good? Their wallet and campaigns are not moved. Ban or archive is usually safer.')) {
@@ -251,6 +258,8 @@ class _UsersTabState extends State<UsersTab> {
                         'Set a new password',
                         'Send a reset code',
                         'Sign out everywhere',
+                        'Reset two-factor',
+                        'Set code channel',
                         'Delete',
                       ])
                         PopupMenuItem(value: w, child: Text(w)),
