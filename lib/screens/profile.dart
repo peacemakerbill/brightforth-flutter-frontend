@@ -239,6 +239,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
               action(Icons.badge_outlined, 'Verify my identity', verify),
               action(Icons.public, 'Edit public profile', publicProfile),
               action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+              if (Api.user['activationRequired'] == true)
+                Card(
+                  child: Column(children: [
+                    const ListTile(
+                      leading: Icon(Icons.mark_email_unread_outlined),
+                      title: Text('Activate your account'),
+                      subtitle: Text(
+                          'Open the link we emailed you. Until then you cannot post, start a campaign or withdraw.'),
+                    ),
+                    OverflowBar(children: [
+                      TextButton(
+                        onPressed: () => attempt(context, () async {
+                          final r = await Api.postPublic(
+                              '$auth/auth/activation/resend',
+                              {'email': Api.user['email']});
+                          if (context.mounted) {
+                            toast(context, r['message'].toString());
+                          }
+                        }),
+                        child: const Text('Resend link'),
+                      ),
+                      TextButton(
+                        onPressed: () => attempt(context, () async {
+                          await Api.renew();
+                          if (mounted) setState(() {});
+                        }),
+                        child: const Text('I have activated it'),
+                      ),
+                    ]),
+                  ]),
+                ),
               Card(
                 child: SwitchListTile(
                   secondary: const Icon(Icons.sms_outlined),
@@ -247,7 +278,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook, GitHub or Apple.'),
                   value: Api.user['loginCode'] == true,
                   onChanged: (v) => attempt(context, () async {
-                    await Api.put('$auth/auth/security', {'loginCode': v});
+                    await confirmed(context, () async {
+                      await Api.put('$auth/auth/security', {'loginCode': v});
+                    });
                     Api.user['loginCode'] = v;
                     if (mounted) setState(() {});
                   }),

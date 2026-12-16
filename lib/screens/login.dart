@@ -177,6 +177,25 @@ class _LoginScreenState extends State<LoginScreen> {
                                         const ForgotPasswordScreen())),
                         child: const Text('Forgot password?'),
                       ),
+                    if (!register)
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => attempt(context, () async {
+                                  final v = await ask(
+                                      context,
+                                      'Resend activation link',
+                                      ['Email or username']);
+                                  if (v == null) return;
+                                  final r = await Api.postPublic(
+                                      '$auth/auth/activation/resend',
+                                      {'email': v[0]});
+                                  if (mounted) {
+                                    toast(context, r['message'].toString());
+                                  }
+                                }),
+                        child: const Text("Didn't get your activation link?"),
+                      ),
                     TextButton(
                       onPressed: busy
                           ? null

@@ -153,7 +153,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
           title: const Text('Ask for a one-time code when I sign in'),
           value: u['loginCode'] == true,
           onChanged: (v) => run(() async {
-            await Api.put(base, {'loginCode': v});
+            await confirmed(context, () async {
+              await Api.put(base, {'loginCode': v});
+            });
           }),
         ),
         ListTile(
