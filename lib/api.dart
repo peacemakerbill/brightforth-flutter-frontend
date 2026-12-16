@@ -157,6 +157,11 @@ class Api {
   static Future<dynamic> delete(String url) async =>
       (await _dio.delete(url, options: await _opts())).data;
 
+  static Future<List<int>> bytes(String url) async => (await _dio.get<List<int>>(
+          url,
+          options: (await _opts()).copyWith(responseType: ResponseType.bytes)))
+      .data!;
+
   static Future<String> upload(String url, List<int> bytes) async {
     final t = await freshToken();
     final res = await _dio.post(url,

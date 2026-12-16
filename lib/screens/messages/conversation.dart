@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../api.dart';
 import '../../ui.dart';
 import 'calls.dart';
+import 'extras.dart';
 import 'group_info.dart';
 import 'live.dart';
 import 'people.dart';
@@ -238,6 +239,31 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   },
                 ),
             ]),
+          if (!gone && m['location'] is Map)
+            ListTile(
+              leading: const Icon(Icons.map_outlined),
+              title: const Text('Open in maps'),
+              onTap: () {
+                Navigator.pop(c);
+                launchUrl(
+                    Uri.parse(
+                        'https://www.google.com/maps?q=${m['location']['latitude']},${m['location']['longitude']}'),
+                    mode: LaunchMode.externalApplication);
+              },
+            ),
+          if (!gone && mine && m['location'] is Map && m['location']['active'] == true)
+            ListTile(
+              leading: const Icon(Icons.location_off_outlined),
+              title: const Text('Stop sharing my location'),
+              onTap: () {
+                Navigator.pop(c);
+                attempt(context, () async {
+                  LocationSharing.stopTimer(m['id'].toString());
+                  await Api.delete('$base/${m['id']}/location');
+                  await load();
+                });
+              },
+            ),
           if (!gone && !mine)
             ListTile(
               leading: const Icon(Icons.flag_outlined),
@@ -584,6 +610,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   tooltip: 'Attach a file',
                   icon: const Icon(Icons.attach_file),
                   onPressed: sending || editing != null ? null : attach),
+              if (editing == null)
+                LocationButton(chatId: widget.chatId, onSent: load),
               Expanded(
                 child: TextField(
                   controller: input,

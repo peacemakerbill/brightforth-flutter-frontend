@@ -4,6 +4,7 @@ import '../../api.dart';
 import '../../ui.dart';
 import '../chat.dart' as older;
 import 'conversation.dart';
+import 'extras.dart';
 import 'live.dart';
 import 'people.dart';
 import 'safety.dart';
@@ -107,6 +108,35 @@ class _ChatsScreenState extends State<ChatsScreen> {
     load();
   }
 
+  Future<void> chatMenu(Map<String, dynamic> c) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (s) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+              leading: const Icon(Icons.mark_chat_unread_outlined),
+              title: const Text('Mark as unread'),
+              onTap: () => Navigator.pop(s, 'unread')),
+          ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Delete chat'),
+              onTap: () => Navigator.pop(s, 'delete')),
+        ]),
+      ),
+    );
+    if (action == null || !mounted) return;
+    await attempt(context, () async {
+      final url = '$messenger/chats/${c['id']}';
+      if (action == 'unread') {
+        await Api.post('$url/unread', {});
+      } else {
+        await Api.delete(url);
+      }
+      await load();
+    });
+  }
+
   Future<void> newChat() async {
     final picked = await pickPeople(context, title: 'New chat');
     if (picked == null || picked.isEmpty || !mounted) return;
@@ -199,6 +229,16 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 case 'reports':
                   Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const ReportsScreen()));
+                case 'notifications':
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const NotificationsScreen()));
+                case 'admin':
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const MessengerAdminScreen()));
                 case 'older':
                   Navigator.push(
                       context,
@@ -210,6 +250,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
               }
             },
             itemBuilder: (_) => [
+              const PopupMenuItem(
+                  value: 'notifications', child: Text('Notifications')),
+              if (Api.user['role'] == 'ADMIN')
+                const PopupMenuItem(
+                    value: 'admin', child: Text('Messenger settings')),
               const PopupMenuItem(value: 'blocked', child: Text('Blocked people')),
               if (['MODERATOR', 'ADMIN'].contains(Api.user['role']))
                 const PopupMenuItem(value: 'reports', child: Text('Reports')),
@@ -261,6 +306,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   : null,
               onTap: () => open(
                   c['id'].toString(), title(c), c['groupId']?.toString()),
+              onLongPress: () => chatMenu(c),
             ),
           ),
       ]),

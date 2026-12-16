@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../api.dart';
 import '../../ui.dart';
+import 'extras.dart';
 import 'live.dart';
 import 'people.dart';
 import 'safety.dart';
@@ -122,6 +123,12 @@ class _StatusesTabState extends State<StatusesTab> {
               onPressed: posting ? null : media,
               icon: const Icon(Icons.photo_camera_outlined),
               label: const Text('Photo, video or audio')),
+          TextButton.icon(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PastStatusesScreen())),
+              icon: const Icon(Icons.history),
+              label: const Text('Past statuses')),
         ]),
         const SizedBox(height: 12),
         if (own.isNotEmpty)
@@ -439,6 +446,15 @@ class _CommentsState extends State<_Comments> {
                           leading: avatar(personName(c['author']), radius: 18),
                           title: Text(personName(c['author'])),
                           subtitle: Text((c['content'] ?? '').toString()),
+                          trailing: c['canDelete'] == true
+                              ? IconButton(
+                                  tooltip: 'Delete comment',
+                                  icon: const Icon(Icons.delete_outline),
+                                  onPressed: () => attempt(context, () async {
+                                        await Api.delete('$path/${c['id']}');
+                                        await load();
+                                      }))
+                              : null,
                         ),
                     ]),
             ),

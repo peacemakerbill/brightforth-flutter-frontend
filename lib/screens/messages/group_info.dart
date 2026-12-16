@@ -1,7 +1,10 @@
+import 'package:dio/dio.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../api.dart';
 import '../../ui.dart';
+import 'extras.dart';
 import 'people.dart';
 
 /// Members, roles, invite link and settings of one group. Pops with true after the person leaves.
@@ -61,6 +64,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     if (v == null || v[0].isEmpty || !mounted) return;
     await change(
         () => Api.put('$base/name?name=${Uri.encodeQueryComponent(v[0])}'));
+  }
+
+  Future<void> describe() async {
+    final v = await ask(context, 'Group description', ['Description']);
+    if (v == null || v[0].isEmpty || !mounted) return;
+    await change(() => Api.put(
+        '$base/description?description=${Uri.encodeQueryComponent(v[0])}'));
+  }
+
+  Future<void> photo() async {
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp'])
+    ]);
+    if (file == null || !mounted) return;
+    await change(() async => Api.post(
+        '$base/photo',
+        FormData.fromMap({
+          'file': MultipartFile.fromBytes(await file.readAsBytes(),
+              filename: file.name),
+        })));
   }
 
   Future<void> add() async {
@@ -144,6 +167,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             await change(() => Api.post('$base/admins/bulk', [id]));
           case 'demote':
             await change(() => Api.delete('$base/admins/$id'));
+          case 'owner':
+            if (await sure('Make ${personName(m)} the owner?', 'Transfer') &&
+                mounted) {
+              await change(() => Api.post(
+                  '$base/transfer-admin?newAdminId=${Uri.encodeQueryComponent(id)}',
+                  {}));
+            }
           case 'remove':
             if (await sure('Remove ${personName(m)}?', 'Remove') && mounted) {
               await change(() => Api.delete('$base/members/$id'));
@@ -155,6 +185,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           const PopupMenuItem(value: 'promote', child: Text('Make admin')),
         if (role == 'ADMIN')
           const PopupMenuItem(value: 'demote', child: Text('Remove as admin')),
+        if (myRole == 'OWNER')
+          const PopupMenuItem(value: 'owner', child: Text('Make owner')),
         const PopupMenuItem(value: 'remove', child: Text('Remove from group')),
       ],
     );
@@ -172,7 +204,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                   ? const CircularProgressIndicator()
                   : Text(problem!))
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Center(child: avatar('', group: true, radius: 44)),
+              Center(
+                  child: (g['groupPhotoUrl'] ?? '').toString().isEmpty
+                      ? avatar('', group: true, radius: 44)
+                      : CircleAvatar(
+                          radius: 44,
+                          backgroundImage:
+                              NetworkImage(g['groupPhotoUrl'].toString()))),
               const SizedBox(height: 12),
               Text((g['name'] ?? 'Group').toString(),
                   textAlign: TextAlign.center,
@@ -199,6 +237,18 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                           onPressed: invite,
                           icon: const Icon(Icons.link),
                           label: const Text('Copy invite link')),
+                      OutlinedButton.icon(
+                          onPressed: () => showInviteQr(context, widget.groupId),
+                          icon: const Icon(Icons.qr_code),
+                          label: const Text('QR code')),
+                      OutlinedButton.icon(
+                          onPressed: photo,
+                          icon: const Icon(Icons.photo_camera_outlined),
+                          label: const Text('Photo')),
+                      OutlinedButton.icon(
+                          onPressed: describe,
+                          icon: const Icon(Icons.notes),
+                          label: const Text('Description')),
                       OutlinedButton.icon(
                           onPressed: rename,
                           icon: const Icon(Icons.edit_outlined),

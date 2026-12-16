@@ -239,6 +239,13 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
                   })),
           button(Icons.chat_bubble_outline, 'Chat', chat),
           button(Icons.person_add_alt, 'Add people', invite),
+          button(
+              Icons.people_outline,
+              'People in this call',
+              () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (_) => _CallPeople(call: call, manager: manager))),
           if (manager)
             PopupMenuButton<String>(
               tooltip: 'Host controls',
@@ -250,6 +257,12 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
                   case 'lock':
                     await Api.post(
                         '$_calls/$id/lock', {'locked': call['locked'] != true});
+                  case 'record':
+                    await Api.post('$_calls/$id/recording/start', {});
+                    if (context.mounted) toast(context, 'Recording started');
+                  case 'stop-recording':
+                    await Api.post('$_calls/$id/recording/stop', {});
+                    if (context.mounted) toast(context, 'Recording stopped');
                   case 'end':
                     await Api.post('$_calls/$id/end', {});
                     close();
@@ -262,6 +275,10 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
                     child: Text(
                         call['locked'] == true ? 'Unlock call' : 'Lock call')),
                 const PopupMenuItem(
+                    value: 'record', child: Text('Start recording')),
+                const PopupMenuItem(
+                    value: 'stop-recording', child: Text('Stop recording')),
+                const PopupMenuItem(
                     value: 'end', child: Text('End for everyone')),
               ],
             ),
@@ -269,6 +286,63 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
         ]),
       ),
     );
+  }
+}
+
+class _CallPeople extends StatelessWidget {
+  const _CallPeople({required this.call, required this.manager});
+  final Map<String, dynamic> call;
+  final bool manager;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = call['id'];
+    final people = [
+      for (final p in (call['participants'] as List? ?? []))
+        if (p['state'] == 'JOINED' || p['state'] == 'INVITED') p
+    ];
+    Future<void> run(String userId, String action) => attempt(context, () async {
+          final base = '$_calls/$id/participants/$userId';
+          switch (action) {
+            case 'mute':
+              await Api.post('$base/mute', {});
+            case 'remove':
+              await Api.post('$base/remove', {});
+            case 'cohost':
+              await Api.post('$base/role', {'role': 'COHOST'});
+            case 'member':
+              await Api.post('$base/role', {'role': 'MEMBER'});
+          }
+          if (context.mounted) Navigator.pop(context);
+        });
+    return ListView(shrinkWrap: true, children: [
+      for (final p in people)
+        ListTile(
+          leading: avatar((p['displayName'] ?? '?').toString(), radius: 18),
+          title: Text((p['displayName'] ?? 'Someone').toString()),
+          subtitle: Text(p['state'] == 'INVITED'
+              ? 'Ringing'
+              : p['role'].toString().toLowerCase()),
+          trailing: manager &&
+                  p['userId'] != Api.user['id'] &&
+                  p['role'] != 'HOST'
+              ? PopupMenuButton<String>(
+                  onSelected: (v) => run(p['userId'].toString(), v),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'mute', child: Text('Mute')),
+                    if (p['role'] == 'COHOST')
+                      const PopupMenuItem(
+                          value: 'member', child: Text('Remove as co-host'))
+                    else
+                      const PopupMenuItem(
+                          value: 'cohost', child: Text('Make co-host')),
+                    const PopupMenuItem(
+                        value: 'remove', child: Text('Remove from call')),
+                  ],
+                )
+              : null,
+        ),
+    ]);
   }
 }
 
@@ -373,11 +447,40 @@ class _IncomingCallsState extends State<IncomingCalls> {
       Live(queues: const ['calls'], onEvent: onLive, onConnected: () {});
   String? ringing;
   Route<void>? dialog;
+  static bool linkHandled = false;
 
   @override
   void initState() {
     super.initState();
     live.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) => openLink());
+  }
+
+  /// A call link opens the web app at #/call/CODE. Ask before joining, since joining turns the microphone on.
+  Future<void> openLink() async {
+    final match = RegExp(r'^/?call/([A-Za-z0-9_-]+)').firstMatch(Uri.base.fragment);
+    if (match == null || linkHandled || !mounted) return;
+    linkHandled = true;
+    final code = match.group(1)!;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Join this call?'),
+        content: const Text('Your microphone will turn on when you join.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Not now')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true), child: const Text('Join')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await attempt(context, () async {
+      final r = await Api.post('$_calls/links/$code/join', {});
+      if (mounted) await _enter(context, r);
+    });
   }
 
   void dismiss() {
@@ -512,6 +615,13 @@ class _CallsTabState extends State<CallsTab> {
                 onPressed: join,
                 icon: const Icon(Icons.login),
                 label: const Text('Join with a link')),
+            TextButton.icon(
+                onPressed: () => attempt(context, () async {
+                      await Api.delete(_calls);
+                      reload();
+                    }),
+                icon: const Icon(Icons.clear_all),
+                label: const Text('Clear history')),
           ]),
         ),
         item: (c, x, _) {
