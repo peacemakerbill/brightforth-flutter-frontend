@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'ui.dart';
+import 'widgets/brand.dart';
 import 'screens/admin.dart';
 import 'screens/campaigns.dart';
 import 'screens/chat.dart';
@@ -35,7 +36,8 @@ class _BrightforthState extends State<Brightforth> {
           builder: (c, s) {
             if (s.connectionState != ConnectionState.done) {
               return const Scaffold(
-                  body: Center(child: CircularProgressIndicator()));
+                  backgroundColor: ink,
+                  body: Center(child: BrandLogo(height: 64)));
             }
             return s.data == true
                 ? Home(onChanged: changed)
@@ -92,7 +94,7 @@ class _HomeState extends State<Home> {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-          const Icon(Icons.wb_twilight, color: gold),
+          const BrandMark(size: 30),
           const SizedBox(width: 10),
           Text('Brightforth  /  ${items[index].$3}'),
         ]),

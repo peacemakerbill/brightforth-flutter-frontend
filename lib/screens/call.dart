@@ -66,28 +66,28 @@ class _CallScreenState extends State<CallScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: status.isNotEmpty
-          ? Center(child: Text(status, style: const TextStyle(color: cream)))
+          ? Center(child: Text(status, style: const TextStyle(color: paper)))
           : GridView.extent(
               maxCrossAxisExtent: 520,
               children: [for (final t in tracks) VideoTrackRenderer(t)]),
       bottomNavigationBar: SafeArea(
         child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           IconButton(
-              color: cream,
+              color: paper,
               icon: Icon(mic ? Icons.mic : Icons.mic_off),
               onPressed: () => attempt(context, () async {
                     await me?.setMicrophoneEnabled(!mic);
                     setState(() => mic = !mic);
                   })),
           IconButton(
-              color: cream,
+              color: paper,
               icon: Icon(camera ? Icons.videocam : Icons.videocam_off),
               onPressed: () => attempt(context, () async {
                     await me?.setCameraEnabled(!camera);
                     setState(() => camera = !camera);
                   })),
           IconButton(
-              color: cream,
+              color: paper,
               icon:
                   Icon(sharing ? Icons.stop_screen_share : Icons.screen_share),
               onPressed: () => attempt(context, () async {

@@ -38,9 +38,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget badge(IconData icon, String text) => Chip(
-        avatar: Icon(icon, size: 18, color: forest),
+        avatar: Icon(icon, size: 18, color: ink),
         label: Text(text),
-        backgroundColor: cream,
+        backgroundColor: paper,
         side: BorderSide.none,
       );
 
@@ -55,13 +55,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
               child: Text(title,
                   style: const TextStyle(
-                      color: forest,
+                      color: ink,
                       fontWeight: FontWeight.w700,
                       fontSize: 16)),
             ),
             for (final (icon, label, text) in rows)
               ListTile(
-                leading: Icon(icon, color: gold),
+                leading: Icon(icon, color: coral),
                 title: Text(label,
                     style:
                         const TextStyle(fontSize: 12, color: Colors.black54)),
@@ -77,7 +77,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         color: Colors.white,
         margin: const EdgeInsets.only(top: 10),
         child: ListTile(
-          leading: Icon(icon, color: forest),
+          leading: Icon(icon, color: ink),
           title: Text(text),
           trailing: const Icon(Icons.chevron_right),
           onTap: onTap,
@@ -170,18 +170,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [forest, Color(0xFF2E6B5B)],
+                    colors: [ink, Color(0xFF2A2A33)],
                   ),
                 ),
                 child: Column(children: [
                   CircleAvatar(
                     radius: 48,
-                    backgroundColor: gold,
+                    backgroundColor: coral,
                     child: Text(initials,
                         style: const TextStyle(
                             fontSize: 34,
                             fontWeight: FontWeight.w700,
-                            color: forest)),
+                            color: ink)),
                   ),
                   const SizedBox(height: 14),
                   Text(value('name'),
@@ -189,10 +189,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: const TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w700,
-                          color: cream)),
+                          color: paper)),
                   if (Api.user['username'] != null)
                     SelectableText('@${Api.user['username']}',
-                        style: const TextStyle(color: gold, fontSize: 16)),
+                        style: const TextStyle(color: coral, fontSize: 16)),
                   const SizedBox(height: 14),
                   Wrap(
                       spacing: 8,

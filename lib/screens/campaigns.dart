@@ -107,7 +107,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                   children: [
                     Text('${x['status']}   ${kes(raised)} of ${kes(target)}'),
                     LinearProgressIndicator(
-                        value: target == 0 ? 0 : raised / target, color: gold),
+                        value: target == 0 ? 0 : raised / target, color: coral),
                   ]),
               childrenPadding: const EdgeInsets.all(12),
               children: [

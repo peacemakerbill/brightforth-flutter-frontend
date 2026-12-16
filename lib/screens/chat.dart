@@ -154,8 +154,8 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       appBar: AppBar(
           title: Text(widget.title),
-          backgroundColor: forest,
-          foregroundColor: cream,
+          backgroundColor: ink,
+          foregroundColor: paper,
           actions: [
             IconButton(
                 icon: const Icon(Icons.videocam),
@@ -180,10 +180,10 @@ class _ChatScreenState extends State<ChatScreen> {
                   padding: const EdgeInsets.all(12),
                   constraints: const BoxConstraints(maxWidth: 420),
                   decoration: BoxDecoration(
-                      color: mine ? forest : Colors.white,
+                      color: mine ? ink : Colors.white,
                       borderRadius: BorderRadius.circular(16)),
                   child: Text(rows[i]['text'].toString(),
-                      style: TextStyle(color: mine ? cream : forest)),
+                      style: TextStyle(color: mine ? paper : ink)),
                 ),
               );
             },

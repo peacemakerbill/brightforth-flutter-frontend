@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import '../ui.dart';
+import '../widgets/brand.dart';
 import '../widgets/details_form.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -49,7 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [forest, Color(0xFF2E6B5B)],
+            colors: [ink, Color(0xFF2A2A33)],
           ),
         ),
         padding: const EdgeInsets.all(48),
@@ -57,14 +58,10 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.wb_twilight, size: 64, color: gold),
-            SizedBox(height: 24),
-            Text('Brightforth',
-                style: TextStyle(
-                    fontSize: 48, fontWeight: FontWeight.w800, color: cream)),
-            SizedBox(height: 12),
+            BrandLogo(height: 68),
+            SizedBox(height: 28),
             Text("Your future doesn't have to look like your past.",
-                style: TextStyle(fontSize: 22, color: gold, height: 1.4)),
+                style: TextStyle(fontSize: 22, color: coral, height: 1.4)),
             SizedBox(height: 36),
             _Point(Icons.lightbulb_outline, 'Get your ideas funded'),
             _Point(Icons.handshake_outlined, 'Get help clearing a debt'),
@@ -87,11 +84,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Form(
                   key: form,
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (MediaQuery.sizeOf(context).width < 1000) ...const [
+                      BrandLogo(height: 46, onDark: false),
+                      SizedBox(height: 24),
+                    ],
                     Text(register ? 'Create your account' : 'Welcome back',
                         style: const TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
-                            color: forest)),
+                            color: ink)),
                     const SizedBox(height: 6),
                     Text(
                         register
@@ -194,11 +195,11 @@ class _Point extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(children: [
-          Icon(icon, color: gold),
+          Icon(icon, color: coral),
           const SizedBox(width: 12),
           Flexible(
               child: Text(text,
-                  style: const TextStyle(color: cream, fontSize: 16))),
+                  style: const TextStyle(color: paper, fontSize: 16))),
         ]),
       );
 }

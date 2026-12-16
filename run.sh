@@ -227,6 +227,7 @@ args+=("--dart-define-from-file=$ENV_FILE")
 [ "$MODE" != debug ] && args+=("--$MODE")
 [ ${#EXTRA[@]} -gt 0 ] && args+=("${EXTRA[@]}")
 
+[ -f tool/apply_icons.sh ] && bash tool/apply_icons.sh
 info "Getting packages"
 flutter pub get >/dev/null || { fail "flutter pub get failed. Run it yourself to see why."; exit 1; }
 rule

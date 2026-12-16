@@ -71,14 +71,14 @@ class _WalletScreenState extends State<WalletScreen> {
   Widget build(BuildContext context) =>
       ListView(padding: const EdgeInsets.all(16), children: [
         Card(
-          color: forest,
+          color: ink,
           child: Padding(
             padding: const EdgeInsets.all(28),
             child: Column(children: [
-              const Text('Available balance', style: TextStyle(color: cream)),
+              const Text('Available balance', style: TextStyle(color: paper)),
               Text(kes(balance),
                   style: const TextStyle(
-                      color: gold, fontSize: 34, fontWeight: FontWeight.w700)),
+                      color: coral, fontSize: 34, fontWeight: FontWeight.w700)),
             ]),
           ),
         ),

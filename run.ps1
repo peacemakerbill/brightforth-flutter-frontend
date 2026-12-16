@@ -160,6 +160,15 @@ if ($ApiHost) { $cmd += "--dart-define=HOST=$ApiHost" }
 if ($Mode -ne 'debug') { $cmd += "--$Mode" }
 if ($Extra.Count -gt 0) { $cmd += $Extra }
 
+foreach ($p in 'android', 'web', 'windows') {
+  $from = Join-Path $PSScriptRoot "tool/icons/$p"
+  if ((Test-Path $p) -and (Test-Path $from)) {
+    Get-ChildItem $from -Recurse -File | ForEach-Object {
+      $dest = Join-Path $PSScriptRoot ("$p" + $_.FullName.Substring($from.Length))
+      if (Test-Path (Split-Path $dest)) { Copy-Item $_.FullName $dest -Force }
+    }
+  }
+}
 Info 'Getting packages'
 & flutter pub get | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'flutter pub get failed. Run it yourself to see why.'; exit 1 }

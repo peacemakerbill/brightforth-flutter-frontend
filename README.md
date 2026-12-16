@@ -5,9 +5,9 @@
 
 <div align="center">
 
-![Flutter 3](https://img.shields.io/badge/Flutter-3-02569B?style=for-the-badge&logo=flutter&logoColor=white) ![Dart 3](https://img.shields.io/badge/Dart-3-0175C2?style=for-the-badge&logo=dart&logoColor=white) ![LiveKit calls](https://img.shields.io/badge/LiveKit-calls-1A3C34?style=for-the-badge&logo=webrtc&logoColor=white) ![Material 3](https://img.shields.io/badge/Material-3-757575?style=for-the-badge&logo=materialdesign&logoColor=white)
+![Flutter 3](https://img.shields.io/badge/Flutter-3-02569B?style=for-the-badge&logo=flutter&logoColor=white) ![Dart 3](https://img.shields.io/badge/Dart-3-0175C2?style=for-the-badge&logo=dart&logoColor=white) ![LiveKit calls](https://img.shields.io/badge/LiveKit-calls-101014?style=for-the-badge&logo=webrtc&logoColor=white) ![Material 3](https://img.shields.io/badge/Material-3-757575?style=for-the-badge&logo=materialdesign&logoColor=white)
 
-![Web port 2000](https://img.shields.io/badge/Web_port-2000-C9A84C?style=flat-square) ![Platforms Android iOS Web Desktop](https://img.shields.io/badge/Platforms-Android_iOS_Web_Desktop-2E6B5B?style=flat-square)
+![Web port 2000](https://img.shields.io/badge/Web_port-2000-FF5A36?style=flat-square) ![Platforms Android iOS Web Desktop](https://img.shields.io/badge/Platforms-Android_iOS_Web_Desktop-2A2A33?style=flat-square)
 
 </div>
 
@@ -64,13 +64,14 @@ flutter pub get
 
 The app opens at **http://localhost:2000**.
 
-| I want to | Command |
-|---|---|
-| Run in Chrome on port 2000 | `./run.sh` |
-| Use another port | `PORT=3000 ./run.sh` |
-| Serve it and open it in any browser | `flutter run -d web-server --web-port 2000` |
-| Point at a backend on another machine | `flutter run --dart-define=HOST=192.168.1.20` |
-| Build for the web | `flutter build web` |
+| I want to | Linux, macOS | Windows |
+|---|---|---|
+| Choose from menus | `./run.sh` | `run.bat` |
+| Run in Chrome | `./run.sh -p chrome` | `run.bat -Platform chrome` |
+| Use another port | `./run.sh -p chrome --port 3000` | `run.bat -Platform chrome -Port 3000` |
+| Use another environment | `./run.sh -e staging` | `run.bat -EnvName staging` |
+| Run on Android | `./run.sh -p android` | `run.bat -Platform android` |
+| Reach a backend on your Wi-Fi | `./run.sh --host 192.168.1.20` | `run.bat -ApiHost 192.168.1.20` |
 
 <img src="docs/assets/divider.svg" width="100%" alt=""/>
 
@@ -85,7 +86,7 @@ The app opens at **http://localhost:2000**.
 | Wallet | `http://localhost:9105` |
 | AI | `http://localhost:9106` |
 
-`HOST` is a compile-time value (`--dart-define=HOST=...`). The addresses are defined in `lib/api.dart`. A backend other than your own machine also needs the app's origin added to `ALLOWED_ORIGINS` on each service.
+Service addresses come from the JSON files in [`config/env/`](config/env/README.md). `development.local.json` is your private copy and is not committed. A backend other than your own machine also needs the app's origin added to `ALLOWED_ORIGINS` on each service.
 
 <img src="docs/assets/divider.svg" width="100%" alt=""/>
 

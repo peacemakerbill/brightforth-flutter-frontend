@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'api.dart';
 
-const cream = Color(0xFFF5F0E8);
-const forest = Color(0xFF1A3C34);
-const gold = Color(0xFFC9A84C);
+const paper = Color(0xFFF7F7F8);
+const ink = Color(0xFF101014);
+const coral = Color(0xFFFF5A36);
 
 ThemeData brightforthTheme() {
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
@@ -12,16 +12,16 @@ ThemeData brightforthTheme() {
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
   return ThemeData(
     colorScheme: ColorScheme.fromSeed(
-        seedColor: forest, primary: forest, secondary: gold),
-    scaffoldBackgroundColor: cream,
+        seedColor: coral, primary: const Color(0xFFD93D1A), secondary: ink),
+    scaffoldBackgroundColor: paper,
     appBarTheme:
-        const AppBarTheme(backgroundColor: forest, foregroundColor: cream),
+        const AppBarTheme(backgroundColor: ink, foregroundColor: paper),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
       border: border(Colors.black12),
       enabledBorder: border(Colors.black12),
-      focusedBorder: border(forest, 1.6),
+      focusedBorder: border(ink, 1.6),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(

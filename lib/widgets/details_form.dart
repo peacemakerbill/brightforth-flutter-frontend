@@ -113,7 +113,7 @@ class SectionTitle extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(text,
               style: const TextStyle(
-                  color: forest, fontWeight: FontWeight.w700, fontSize: 16)),
+                  color: ink, fontWeight: FontWeight.w700, fontSize: 16)),
         ),
       );
 }
