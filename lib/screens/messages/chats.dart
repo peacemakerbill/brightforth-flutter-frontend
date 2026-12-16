@@ -7,6 +7,7 @@ import 'conversation.dart';
 import 'extras.dart';
 import 'live.dart';
 import 'people.dart';
+import 'rich.dart';
 import 'safety.dart';
 
 Future<void> openPrivateChat(BuildContext context, String userId) =>
@@ -239,6 +240,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       context,
                       MaterialPageRoute(
                           builder: (_) => const MessengerAdminScreen()));
+                case 'starred':
+                  openStarred(context);
                 case 'older':
                   Navigator.push(
                       context,
@@ -255,6 +258,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
               if (Api.user['role'] == 'ADMIN')
                 const PopupMenuItem(
                     value: 'admin', child: Text('Messenger settings')),
+              const PopupMenuItem(
+                  value: 'starred', child: Text('Starred messages')),
               const PopupMenuItem(value: 'blocked', child: Text('Blocked people')),
               if (['MODERATOR', 'ADMIN'].contains(Api.user['role']))
                 const PopupMenuItem(value: 'reports', child: Text('Reports')),

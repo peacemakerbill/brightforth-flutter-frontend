@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../api.dart';
@@ -10,6 +11,7 @@ import 'extras.dart';
 import 'group_info.dart';
 import 'live.dart';
 import 'people.dart';
+import 'rich.dart';
 import 'safety.dart';
 
 class ConversationScreen extends StatefulWidget {
@@ -264,6 +266,44 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 });
               },
             ),
+          if (!gone)
+            ListTile(
+              leading: const Icon(Icons.push_pin_outlined),
+              title: const Text('Pin or unpin'),
+              onTap: () {
+                Navigator.pop(c);
+                attempt(context, () async {
+                  final url = '$messenger/chats/${widget.chatId}/pins';
+                  final pins = await Api.get(url) as List;
+                  if (pins.any((p) => p['id'] == m['id'])) {
+                    await Api.delete('$url/${m['id']}');
+                    if (mounted) toast(context, 'Unpinned');
+                  } else {
+                    await Api.put('$url/${m['id']}', {});
+                    if (mounted) toast(context, 'Pinned');
+                  }
+                });
+              },
+            ),
+          if (!gone)
+            ListTile(
+              leading: const Icon(Icons.star_border),
+              title: const Text('Star or unstar'),
+              onTap: () {
+                Navigator.pop(c);
+                attempt(context, () async {
+                  final url = '$messenger/starred';
+                  final stars = await Api.get(url) as List;
+                  if (stars.any((s) => s['id'] == m['id'])) {
+                    await Api.delete('$url/${m['id']}');
+                    if (mounted) toast(context, 'Removed from starred');
+                  } else {
+                    await Api.put('$url/${m['id']}', {});
+                    if (mounted) toast(context, 'Starred');
+                  }
+                });
+              },
+            ),
           if (!gone && !mine)
             ListTile(
               leading: const Icon(Icons.flag_outlined),
@@ -406,6 +446,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     ),
                   ),
                 )
+              else if (url != null && m['messageType'] == 'VOICE')
+                AudioBubble(url: url, color: fg)
+              else if (url != null &&
+                  m['messageType'] == 'VIDEO' &&
+                  (kIsWeb ||
+                      defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS ||
+                      defaultTargetPlatform == TargetPlatform.macOS))
+                VideoBubble(url: url)
               else if (url != null)
                 InkWell(
                   onTap: () => openLink(url),
@@ -537,6 +586,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             icon: const Icon(Icons.videocam_outlined),
             onPressed: () => startCall(context, widget.chatId, video: true),
           ),
+          ChatTools(chatId: widget.chatId),
           if (widget.groupId == null) ChatSafetyMenu(chatId: widget.chatId),
           if (widget.groupId != null)
             IconButton(
@@ -610,6 +660,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   tooltip: 'Attach a file',
                   icon: const Icon(Icons.attach_file),
                   onPressed: sending || editing != null ? null : attach),
+              if (editing == null)
+                VoiceButton(chatId: widget.chatId, onSent: load),
               if (editing == null)
                 LocationButton(chatId: widget.chatId, onSent: load),
               Expanded(
