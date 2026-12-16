@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
-import 'chat.dart';
+import 'messages/chats.dart';
 
 class FeedScreen extends StatelessWidget {
   const FeedScreen({super.key});

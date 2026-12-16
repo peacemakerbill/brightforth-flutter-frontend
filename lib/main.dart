@@ -5,7 +5,7 @@ import 'widgets/brand.dart';
 import 'widgets/prompt_watcher.dart';
 import 'screens/admin.dart';
 import 'screens/campaigns.dart';
-import 'screens/chat.dart';
+import 'screens/messages/chats.dart';
 import 'screens/feed.dart';
 import 'screens/login.dart';
 import 'screens/profile.dart';
@@ -83,7 +83,7 @@ class _HomeState extends State<Home> {
         Icons.chat_bubble_outline,
         Icons.chat_bubble,
         'Messages',
-        const ConversationsScreen()
+        const ChatsScreen()
       ),
       (
         Icons.account_balance_wallet_outlined,
