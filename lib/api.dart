@@ -37,6 +37,9 @@ class Api {
   static Future<void>? _refreshing;
   static Map<String, dynamic> user = {};
 
+  /// Set for the duration of one retried request after the user re-enters their password.
+  static String? confirmToken;
+
   /// Called when the session has ended and the user must sign in again.
   static void Function()? onSessionEnded;
 
@@ -141,6 +144,7 @@ class Api {
     return Options(headers: {
       if (t != null) 'Authorization': 'Bearer $t',
       if (key != null) 'Idempotency-Key': key,
+      if (confirmToken != null) 'X-Confirm-Token': confirmToken,
     });
   }
 
@@ -152,6 +156,17 @@ class Api {
       (await _dio.put(url, data: body, options: await _opts())).data;
   static Future<dynamic> delete(String url) async =>
       (await _dio.delete(url, options: await _opts())).data;
+
+  static Future<String> upload(String url, List<int> bytes) async {
+    final t = await freshToken();
+    final res = await _dio.post(url,
+        data: Stream.fromIterable([bytes]),
+        options: Options(contentType: 'application/octet-stream', headers: {
+          'Authorization': 'Bearer $t',
+          Headers.contentLengthHeader: bytes.length,
+        }));
+    return res.data['ref'] as String;
+  }
 
   /// For endpoints that are called while signed out.
   static Future<dynamic> postPublic(String url, Object? body) async =>

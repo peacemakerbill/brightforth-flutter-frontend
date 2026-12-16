@@ -1,11 +1,18 @@
+import 'protect.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 
 const roles = ['USER', 'MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN'];
 
-Widget kycDocuments(BuildContext context, dynamic u) =>
-    SelectableText('${u['documentUrl']}\n${u['selfieUrl']}');
+Widget kycDocuments(BuildContext context, dynamic u) => Wrap(children: [
+      TextButton(
+          onPressed: () => viewKycFile(context, u['id'], 'document'),
+          child: const Text('View document')),
+      TextButton(
+          onPressed: () => viewKycFile(context, u['id'], 'selfie'),
+          child: const Text('View selfie')),
+    ]);
 
 Future<bool> sure(BuildContext context, String question) async =>
     await showDialog<bool>(

@@ -1,3 +1,4 @@
+import 'protect.dart';
 import 'security.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
@@ -105,18 +106,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ]),
     );
     if (type == null || !mounted) return;
-    final v = await ask(context, 'Verification',
-        ['Document number', 'Link to document photo', 'Link to selfie']);
-    if (v == null || !mounted) return;
     await attempt(context, () async {
-      await Api.post('$auth/kyc', {
-        'idType': type,
-        'idNumber': v[0],
-        'country': Api.user['country'] ?? 'KE',
-        'documentUrl': v[1],
-        'selfieUrl': v[2],
-      });
-      if (mounted) toast(context, 'Submitted for review');
+      await submitKyc(context, type);
       await refresh();
     });
   }

@@ -1,3 +1,4 @@
+import 'protect.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
@@ -24,8 +25,10 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
     if (!form.currentState!.validate()) return;
     setState(() => busy = true);
     await attempt(context, () async {
-      final updated = await Api.put('$auth/auth/me', details.toJson());
-      Api.user = Map<String, dynamic>.from(updated);
+      await confirmed(context, () async {
+        final updated = await Api.put('$auth/auth/me', details.toJson());
+        Api.user = Map<String, dynamic>.from(updated);
+      });
       if (!mounted) return;
       toast(context, 'Details saved');
       Navigator.pop(context);

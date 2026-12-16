@@ -1,3 +1,4 @@
+import 'protect.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
@@ -53,9 +54,11 @@ class _WalletScreenState extends State<WalletScreen> {
     final slot = v.join(':');
     final key = keys.putIfAbsent(slot, Api.newKey);
     await attempt(context, () async {
-      await Api.post(
-          '$wallet/wallet/withdrawals', {'phone': v[0], 'amount': cents(v[1])},
-          key: key);
+      await confirmed(context, () async {
+        await Api.post(
+            '$wallet/wallet/withdrawals', {'phone': v[0], 'amount': cents(v[1])},
+            key: key);
+      });
       keys.remove(slot);
       if (mounted) toast(context, 'Withdrawal requested');
       await refresh();

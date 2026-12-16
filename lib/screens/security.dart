@@ -1,3 +1,4 @@
+import 'protect.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
@@ -101,6 +102,13 @@ class _SecurityScreenState extends State<SecurityScreen> {
       );
 
   List<Widget> extra(BuildContext context) => [
+        ListTile(
+          leading: const Icon(Icons.devices),
+          title: const Text('Where you are signed in'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context,
+              MaterialPageRoute(builder: (_) => const SessionsScreen())),
+        ),
         // security:extra
       ];
 
