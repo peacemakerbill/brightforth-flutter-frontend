@@ -67,7 +67,8 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final admin = Api.user['role'] == 'ADMIN';
+    final admin = const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
+        .contains(Api.user['role']);
     final items = <(IconData, IconData, String, Widget)>[
       (Icons.home_outlined, Icons.home, 'Home', const FeedScreen()),
       (
