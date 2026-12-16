@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
+import '../push.dart';
 import '../ui.dart';
 
 /// While someone is signed in, looks for sign-in requests waiting for them to enter the matching number.
@@ -18,6 +19,7 @@ class _PromptWatcherState extends State<PromptWatcher> {
   @override
   void initState() {
     super.initState();
+    startPush();
     timer = Timer.periodic(const Duration(seconds: 4), (_) => check());
   }
 
