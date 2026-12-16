@@ -239,6 +239,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
               action(Icons.badge_outlined, 'Verify my identity', verify),
               action(Icons.public, 'Edit public profile', publicProfile),
               action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+              Card(
+                child: SwitchListTile(
+                  secondary: const Icon(Icons.sms_outlined),
+                  title: const Text('OTP when I sign in'),
+                  subtitle: const Text(
+                      'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook, GitHub or Apple.'),
+                  value: Api.user['loginCode'] == true,
+                  onChanged: (v) => attempt(context, () async {
+                    await Api.put('$auth/auth/security', {'loginCode': v});
+                    Api.user['loginCode'] = v;
+                    if (mounted) setState(() {});
+                  }),
+                ),
+              ),
               action(
                   Icons.shield_outlined,
                   'Security',

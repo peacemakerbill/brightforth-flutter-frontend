@@ -107,11 +107,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SectionTitle('Sign in details')
                     else
                       const SizedBox(height: 24),
-                    Field(email, 'Email', Icons.mail_outline,
+                    Field(email, register ? 'Email' : 'Email or username',
+                        Icons.mail_outline,
                         keyboard: TextInputType.emailAddress,
-                        validator: (v) => (v ?? '').contains('@')
-                            ? null
-                            : 'Enter a valid email'),
+                        validator: (v) => register
+                            ? ((v ?? '').contains('@')
+                                ? null
+                                : 'Enter a valid email')
+                            : ((v ?? '').trim().isEmpty
+                                ? 'Enter your email or username'
+                                : null)),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: password,
