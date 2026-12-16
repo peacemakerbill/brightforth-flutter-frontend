@@ -5,7 +5,8 @@ import 'widgets/brand.dart';
 import 'widgets/prompt_watcher.dart';
 import 'screens/admin.dart';
 import 'screens/campaigns.dart';
-import 'screens/messages/chats.dart';
+import 'screens/messages/calls.dart';
+import 'screens/messages/home.dart';
 import 'screens/feed.dart';
 import 'screens/login.dart';
 import 'screens/profile.dart';
@@ -50,7 +51,8 @@ class _BrightforthState extends State<Brightforth> {
                   body: Center(child: BrandLogo(height: 64)));
             }
             return s.data == true
-                ? PromptWatcher(child: Home(onChanged: changed))
+                ? PromptWatcher(
+                    child: IncomingCalls(child: Home(onChanged: changed)))
                 : LoginScreen(onSignedIn: changed);
           },
         ),
@@ -83,7 +85,7 @@ class _HomeState extends State<Home> {
         Icons.chat_bubble_outline,
         Icons.chat_bubble,
         'Messages',
-        const ChatsScreen()
+        const MessagesHome()
       ),
       (
         Icons.account_balance_wallet_outlined,

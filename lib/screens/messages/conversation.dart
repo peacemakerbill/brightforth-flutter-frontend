@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../api.dart';
 import '../../ui.dart';
+import 'calls.dart';
 import 'group_info.dart';
 import 'live.dart';
 import 'people.dart';
@@ -490,6 +491,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Voice call',
+            icon: const Icon(Icons.call_outlined),
+            onPressed: () => startCall(context, widget.chatId, video: false),
+          ),
+          IconButton(
+            tooltip: 'Video call',
+            icon: const Icon(Icons.videocam_outlined),
+            onPressed: () => startCall(context, widget.chatId, video: true),
+          ),
           if (widget.groupId != null)
             IconButton(
               tooltip: 'Group info',
