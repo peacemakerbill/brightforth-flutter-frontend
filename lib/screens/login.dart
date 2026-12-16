@@ -5,6 +5,7 @@ import '../widgets/brand.dart';
 import '../widgets/details_form.dart';
 import 'password.dart';
 import 'security.dart';
+import 'social_login.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.onSignedIn});
@@ -158,6 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             : Text(register ? 'Create account' : 'Sign in'),
                       ),
                     ),
+                    SocialButtons(onSignedIn: widget.onSignedIn),
                     const SizedBox(height: 8),
                     if (!register)
                       TextButton(
