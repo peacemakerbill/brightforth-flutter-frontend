@@ -9,6 +9,7 @@ import 'screens/feed.dart';
 import 'screens/login.dart';
 import 'screens/profile.dart';
 import 'screens/wallet.dart';
+import 'screens/sponsor.dart';
 
 void main() => runApp(const Brightforth());
 
@@ -95,6 +96,13 @@ class _HomeState extends State<Home> {
         'Profile',
         ProfileScreen(onSignedOut: widget.onChanged)
       ),
+      if (['USER', 'SPONSOR'].contains(Api.user['role']))
+        (
+          Icons.workspace_premium_outlined,
+          Icons.workspace_premium,
+          'Sponsor',
+          const SponsorScreen()
+        ),
       if (admin)
         (Icons.shield_outlined, Icons.shield, 'Admin', const AdminScreen()),
     ];

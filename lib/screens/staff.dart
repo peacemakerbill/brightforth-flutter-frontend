@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 
-const roles = ['USER', 'MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN'];
+const roles = ['USER', 'SPONSOR', 'MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN'];
 
 Widget kycDocuments(BuildContext context, dynamic u) => Wrap(children: [
       TextButton(

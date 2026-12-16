@@ -237,14 +237,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
               action(Icons.edit_outlined, 'Edit my details', edit),
               action(Icons.badge_outlined, 'Verify my identity', verify),
-              action(
-                  Icons.volunteer_activism_outlined,
-                  'Apply to be a sponsor',
-                  () => attempt(context, () async {
-                        await Api.post('$auth/sponsor-applications', {});
-                        if (context.mounted) toast(context, 'Application sent');
-                        await refresh();
-                      })),
               action(Icons.public, 'Edit public profile', publicProfile),
               action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
               action(
