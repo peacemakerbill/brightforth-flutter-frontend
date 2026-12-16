@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'ui.dart';
 import 'widgets/brand.dart';
+import 'widgets/prompt_watcher.dart';
 import 'screens/admin.dart';
 import 'screens/campaigns.dart';
 import 'screens/chat.dart';
@@ -49,7 +50,7 @@ class _BrightforthState extends State<Brightforth> {
                   body: Center(child: BrandLogo(height: 64)));
             }
             return s.data == true
-                ? Home(onChanged: changed)
+                ? PromptWatcher(child: Home(onChanged: changed))
                 : LoginScreen(onSignedIn: changed);
           },
         ),

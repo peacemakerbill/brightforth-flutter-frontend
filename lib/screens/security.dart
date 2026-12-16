@@ -1,25 +1,30 @@
 import 'protect.dart';
+import 'second_step.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 
-/// Signs in, asking for a second-step code if the server wants one. False if the person cancels.
+/// Signs in. If the server wants a second step, the person picks how to do it. False if they cancel.
 Future<bool> signInWithCode(
     BuildContext context, String path, Map<String, dynamic> body) async {
-  var request = body;
-  while (true) {
-    try {
-      await Api.signIn(path, request);
-      return true;
-    } on DioException catch (e) {
-      final status = e.response?.statusCode;
-      final retry = status == 428 || (status == 401 && request['code'] != null);
-      if (!retry || !context.mounted) rethrow;
-      final v = await ask(context, Api.message(e), ['Code']);
-      if (v == null) return false;
-      request = {...body, 'code': v[0]};
+  try {
+    await Api.signIn(path, body);
+    return true;
+  } on DioException catch (e) {
+    final data = e.response?.data;
+    if (e.response?.statusCode != 428 ||
+        data is! Map ||
+        data['methods'] == null ||
+        !context.mounted) {
+      rethrow;
     }
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => SecondStepDialog(path: path, body: body, first: data),
+    );
+    return ok == true;
   }
 }
 
