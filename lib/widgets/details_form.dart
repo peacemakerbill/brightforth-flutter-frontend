@@ -63,6 +63,16 @@ class DetailsController {
   }
 }
 
+String? adultBirthDate(String? v) {
+  final d = DateTime.tryParse(v ?? '');
+  if (d == null) return 'Required';
+  final now = DateTime.now();
+  if (d.isAfter(DateTime(now.year - 18, now.month, now.day))) {
+    return 'You must be 18 or older';
+  }
+  return null;
+}
+
 String? notEmpty(String? v) =>
     (v == null || v.trim().isEmpty) ? 'Required' : null;
 
@@ -153,9 +163,9 @@ class _DetailsFieldsState extends State<DetailsFields> {
         Field(d.middleName, 'Middle name (optional)', Icons.person_outline),
         Field(d.lastName, 'Last name', Icons.person_outline,
             validator: notEmpty),
-        Field(d.dateOfBirth, 'Date of birth (optional)', Icons.cake_outlined,
-            onTap: pickDate),
-        Field(d.phone, 'Phone, e.g. 254712345678', Icons.phone_outlined,
+        Field(d.dateOfBirth, 'Date of birth', Icons.cake_outlined,
+            validator: adultBirthDate, onTap: pickDate),
+        Field(d.phone, 'Phone, e.g. 0712345678', Icons.phone_outlined,
             keyboard: TextInputType.phone,
             validator: (v) => RegExp(r'^\+?\d{9,15}$')
                     .hasMatch((v ?? '').replaceAll(RegExp(r'[\s-]'), ''))
