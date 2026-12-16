@@ -1,3 +1,4 @@
+import 'privacy.dart';
 import 'protect.dart';
 import 'security.dart';
 import 'package:material_ui/material_ui.dart';
@@ -260,6 +261,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       MaterialPageRoute(
                           builder: (_) => const ChangePasswordScreen()))),
+              action(
+                  Icons.privacy_tip_outlined,
+                  'Privacy and my data',
+                  () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const PrivacyScreen()))),
               action(Icons.logout, 'Sign out', () async {
                 await Api.logout();
                 widget.onSignedOut();
