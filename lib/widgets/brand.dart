@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../ui.dart';
 
 /// The Brightforth logo. The chevrons draw in, then the name rises into place.

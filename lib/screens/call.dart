@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:livekit_client/livekit_client.dart';
 import '../api.dart';
 import '../ui.dart';
@@ -48,7 +48,7 @@ class _CallScreenState extends State<CallScreen> {
     for (final p in people) {
       for (final pub in p.videoTrackPublications) {
         final t = pub.track;
-        if (t is VideoTrack && !pub.muted) yield t as VideoTrack;
+        if (t is VideoTrack && !pub.muted) yield t;
       }
     }
   }

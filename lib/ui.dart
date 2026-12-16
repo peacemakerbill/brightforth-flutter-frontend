@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 
 const paper = Color(0xFFF7F7F8);
@@ -97,8 +97,9 @@ class _LoaderState extends State<Loader> {
   Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
         future: future,
         builder: (c, s) {
-          if (s.connectionState != ConnectionState.done)
+          if (s.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
+          }
           final rows = s.data ?? [];
           return RefreshIndicator(
             onRefresh: () async => reload(),

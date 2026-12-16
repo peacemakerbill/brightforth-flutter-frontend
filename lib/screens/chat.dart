@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../api.dart';
 import '../ui.dart';
@@ -112,8 +112,9 @@ class _ChatScreenState extends State<ChatScreen> {
     }).catchError((_) {});
     sub = ch.stream.listen((raw) {
       final m = Map<String, dynamic>.from(jsonDecode(raw as String));
-      if (m['conversationId'] == widget.id && mounted)
+      if (m['conversationId'] == widget.id && mounted) {
         setState(() => byId[m['id'].toString()] = m);
+      }
     }, onError: (_) => later(), onDone: later);
   }
 
@@ -132,8 +133,9 @@ class _ChatScreenState extends State<ChatScreen> {
     await attempt(context, () async {
       final m = await Api.post('$messenger/conversations/${widget.id}/messages',
           {'clientId': Api.newKey(), 'text': text});
-      if (mounted)
+      if (mounted) {
         setState(() => byId[m['id'].toString()] = Map<String, dynamic>.from(m));
+      }
     });
   }
 

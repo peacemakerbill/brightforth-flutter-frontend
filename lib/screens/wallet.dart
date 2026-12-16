@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../ui.dart';
 
@@ -32,9 +32,10 @@ class _WalletScreenState extends State<WalletScreen> {
       final r = await Api.post('$wallet/wallet/deposits/mpesa',
           {'phone': v[0], 'shillings': int.tryParse(v[1]) ?? 0});
       setState(() => depositId = r['id'].toString());
-      if (mounted)
+      if (mounted) {
         toast(context,
             'Enter your M-Pesa PIN on your phone, then tap Check deposit');
+      }
     });
   }
 

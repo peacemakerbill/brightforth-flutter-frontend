@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../countries.dart';
 import '../ui.dart';
@@ -20,8 +20,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> refresh() => attempt(context, () async {
         final fresh = await Api.get('$auth/auth/me');
-        if (mounted)
+        if (mounted) {
           setState(() => Api.user = Map<String, dynamic>.from(fresh));
+        }
       });
 
   String value(String key) {
