@@ -1,198 +1,202 @@
-<a id="top"></a>
-<p align="center">
-  <img src="docs/assets/banner.svg" width="100%" alt="Brightforth Flutter App"/>
-</p>
+<img src="docs/assets/banner.svg" width="100%" alt="Brightforth Flutter app">
 
-<div align="center">
+# Brightforth Flutter app
 
-![Flutter 3](https://img.shields.io/badge/Flutter-3-02569B?style=for-the-badge&logo=flutter&logoColor=white) ![Dart 3](https://img.shields.io/badge/Dart-3-0175C2?style=for-the-badge&logo=dart&logoColor=white) ![LiveKit calls](https://img.shields.io/badge/LiveKit-calls-101014?style=for-the-badge&logo=webrtc&logoColor=white) ![Material 3](https://img.shields.io/badge/Material-3-757575?style=for-the-badge&logo=materialdesign&logoColor=white)
+[![CI](https://github.com/peacemakerbill/brightforth-flutter-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-flutter-frontend/actions/workflows/ci.yml)
 
-![Web port 2000](https://img.shields.io/badge/Web_port-2000-FF5A36?style=flat-square) ![Platforms Android iOS Web Desktop](https://img.shields.io/badge/Platforms-Android_iOS_Web_Desktop-2A2A33?style=flat-square)
+The client for Brightforth: accounts and security settings, campaigns, wallet, social feed, chat, and voice and video calls. It talks to the six backend services and builds for web, Android, iOS, Linux, macOS and Windows from one codebase.
 
-</div>
+## Contents
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
+- [Getting started](#getting-started)
+- [Environments](#environments)
+- [Project structure](#project-structure)
+- [Checks](#checks)
+- [Building and deploying](#building-and-deploying)
+- [Troubleshooting](#troubleshooting)
 
-## Project structure
+## Getting started
 
-Feature-first, with layers inside each feature:
+### 1. Install the requirements
 
-```
-lib/
-├── main.dart
-├── core/                    shared by every feature
-│   ├── constants/
-│   ├── network/             API client and session
-│   ├── services/            push notifications
-│   ├── ui/                  colors and UI helpers
-│   └── widgets/
-└── features/
-    ├── account/
-    ├── admin/
-    ├── auth/
-    ├── funding/
-    ├── messenger/
-    │   ├── data/
-    │   │   ├── repositories/    API access for the feature
-    │   │   └── services/        live socket
-    │   └── presentation/
-    │       ├── screens/         full pages
-    │       └── widgets/         pieces used by those pages
-    ├── social/
-    └── wallet/
-```
+- Flutter stable, 3.47 or newer (`flutter --version`). CI is pinned to the version in `.github/workflows/ci.yml`
+- Chrome for web, or the usual Android Studio or Xcode tooling for mobile
 
-Where new code goes:
+Run `flutter doctor` and fix anything it flags for the platform you care about.
 
-1. A new screen goes in `features/<feature>/presentation/screens/`, and its smaller parts in `presentation/widgets/`.
-2. A new API call goes in that feature's `data/repositories/`. Screens and widgets never build URLs.
-3. Code moves to `core/` only when several features need it.
-4. Add a `domain/` folder to a feature when it gets typed models or business rules of its own.
+### 2. Start the backend
 
-## <img src="docs/assets/icons/target.svg" width="30" height="30" align="top" alt=""/> At a glance
+The app needs the services running. Follow the [root repository](https://github.com/peacemakerbill/brightforth#running-it-locally), then check `curl http://localhost:9101/health`.
 
-The Brightforth client. One Flutter codebase that talks to all six microservices: sign up, build a profile, raise or give funding, chat, call and manage a wallet.
-
-<img src="docs/assets/screens.svg" width="100%" alt="Illustration of the Fund, Wallet and Profile screens"/>
-
-<p align="center"><sub>Illustration of the main screens.</sub></p>
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/bolt.svg" width="30" height="30" align="top" alt=""/> Features
-
-| Screen | What you can do |
-|---|---|
-| **Sign in and sign up** | Split-screen login on desktop, rich registration with searchable country picker and address fields |
-| **Home** | Read and publish posts, like, comment, follow, message an author |
-| **Fund** | Browse campaigns, start a project or debt campaign, sponsor, submit milestone proof |
-| **Messages** | Private and group chat in real time, with video calls and screen sharing |
-| **Wallet** | Balance, M-Pesa STK deposit, withdrawals, local test money |
-| **Profile** | Username, verification badges, personal and address details, KYC, AI campaign coach |
-| **Admin** | KYC reviews, campaign approvals, milestone releases, withdrawal payouts |
-| **Layout** | Sidebar navigation on wide screens, bottom tabs on phones |
-
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/route.svg" width="30" height="30" align="top" alt=""/> How it works
-
-<img src="docs/assets/flow.svg" width="100%" alt="A new member, start to finish"/>
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/layers.svg" width="30" height="30" align="top" alt=""/> Architecture
-
-<img src="docs/assets/platform.svg" width="100%" alt="The Flutter app connected to the six Brightforth services"/>
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/rocket.svg" width="30" height="30" align="top" alt=""/> Quick start
-
-**You need:** the Flutter SDK, Chrome, and the backend running (see [brightforth](https://github.com/peacemakerbill/brightforth)).
+### 3. Run the app
 
 ```bash
-git clone git@github.com:peacemakerbill/brightforth-flutter-frontend.git
+git clone https://github.com/peacemakerbill/brightforth-flutter-frontend.git
 cd brightforth-flutter-frontend
-flutter pub get
 ./run.sh
 ```
 
-The app opens at **http://localhost:2000**.
+The launcher asks for a platform, environment and mode, shows which services are reachable, then starts Flutter. Common shortcuts:
 
-| I want to | Linux, macOS | Windows |
-|---|---|---|
-| Choose from menus | `./run.sh` | `run.bat` |
-| Run in Chrome | `./run.sh -p chrome` | `run.bat -Platform chrome` |
-| Use another port | `./run.sh -p chrome --port 3000` | `run.bat -Platform chrome -Port 3000` |
-| Use another environment | `./run.sh -e staging` | `run.bat -EnvName staging` |
-| Run on Android | `./run.sh -p android` | `run.bat -Platform android` |
-| Reach a backend on your Wi-Fi | `./run.sh --host 192.168.1.20` | `run.bat -ApiHost 192.168.1.20` |
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/sliders.svg" width="30" height="30" align="top" alt=""/> Configuration
-
-| Service | Default address |
+| I want to run on | Command |
 |---|---|
-| Auth | `http://localhost:9101` |
-| Social | `http://localhost:9102` |
-| Messenger | `http://localhost:9103` |
-| Funding | `http://localhost:9104` |
-| Wallet | `http://localhost:9105` |
-| AI | `http://localhost:9106` |
+| Chrome, at http://localhost:2000 | `./run.sh -p chrome` |
+| Any browser, without opening Chrome | `./run.sh -p web-server` |
+| Linux desktop | `./run.sh -p linux` |
+| Android phone over USB | `./run.sh -p android` (backend ports are forwarded with `adb reverse`) |
+| A phone on the same Wi-Fi | `./run.sh -p android --host 192.168.1.20` (your computer's IP) |
+| Windows | `run.bat` |
 
-Service addresses come from the JSON files in [`config/env/`](config/env/README.md). `development.local.json` is your private copy and is not committed. A backend other than your own machine also needs the app's origin added to `ALLOWED_ORIGINS` on each service.
+Without the launcher:
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/folder.svg" width="30" height="30" align="top" alt=""/> Project structure
-
-```text
-lib
-├── main.dart            app shell and navigation
-├── api.dart             HTTP client, session, service addresses
-├── ui.dart              theme and shared widgets
-├── countries.dart       country list for the pickers
-├── widgets/             reusable form sections
-└── screens/             login, feed, campaigns, chat, call, wallet, profile, admin
+```bash
+flutter pub get
+flutter run -d chrome --web-port 2000 --dart-define-from-file=config/env/development.json
 ```
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
+## Environments
 
-## <img src="docs/assets/icons/shield.svg" width="30" height="30" align="top" alt=""/> Security
+Backend addresses come from a JSON file in `config/env/`, passed in at build time.
 
-- The session token is kept with `flutter_secure_storage`.
-- Money requests reuse one idempotency key until they succeed, so a retry after a timeout does not pay twice.
-- No API keys or service secrets belong in this app. Anything shipped in a client can be read.
-
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
-
-## <img src="docs/assets/icons/bug.svg" width="30" height="30" align="top" alt=""/> Troubleshooting
-
-| Symptom | What to check |
+| Key | Local value |
 |---|---|
-| Cannot reach the server | Run `./dev.sh status` in the `brightforth` repo. All six should be UP |
-| `Application finished` in the terminal | The Chrome window was closed. Run `./run.sh` again |
-| Signed out unexpectedly | Tokens last 2 hours, and a different port is a different browser origin |
-| Call does not connect | LiveKit is up: `curl http://localhost:9107` prints `OK` |
-| Camera blocked on a phone | Add camera and microphone permissions to the Android manifest and iOS `Info.plist` |
+| `AUTH_URL` | `http://localhost:9101` |
+| `SOCIAL_URL` | `http://localhost:9102` |
+| `MESSENGER_URL` | `http://localhost:9103` |
+| `FUNDING_URL` | `http://localhost:9104` |
+| `WALLET_URL` | `http://localhost:9105` |
+| `AI_URL` | `http://localhost:9106` |
+| `CHAT_SOCKET_URL` | `ws://localhost:9103/ws/chat` |
 
+For your own values, copy `development.json` to `development.local.json`. It is git-ignored and `run.sh` prefers it.
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
+Push notifications are off until `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` are added to the file.
 
-## <img src="docs/assets/icons/map.svg" width="30" height="30" align="top" alt=""/> Roadmap
+Everything in these files is compiled into the app and can be read by users. Never put a secret in them. More detail is in [config/env/README.md](config/env/README.md).
 
-- [ ] File and photo uploads
-- [ ] Push notifications
-- [ ] Meetings screen (available today in the messenger console)
-- [ ] Offline support
-- [ ] Localisation
+## Project structure
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
+Code is grouped by feature first, then by layer.
 
-## <img src="docs/assets/icons/link.svg" width="30" height="30" align="top" alt=""/> The Brightforth family
+<img src="docs/assets/flow.svg" width="100%" alt="How the app is layered">
 
-| Repository | What lives there |
+```text
+lib/
+├── main.dart
+├── core/                      shared by every feature
+│   ├── constants/
+│   ├── network/               API client and session
+│   ├── services/              push notifications
+│   ├── ui/                    theme and UI helpers
+│   └── widgets/
+└── features/
+    ├── account/               profile, security, privacy, KYC, sponsorship
+    ├── admin/                 staff tools
+    ├── auth/                  sign-in, second step, password reset
+    ├── funding/               campaigns, AI assistance
+    ├── messenger/             chats, groups, statuses, calls
+    │   ├── data/
+    │   │   ├── repositories/  API access
+    │   │   └── services/      live socket
+    │   └── presentation/
+    │       ├── screens/
+    │       └── widgets/
+    ├── social/                feed
+    └── wallet/                balance, deposits, withdrawals
+```
+
+Conventions:
+
+1. A full page goes in `presentation/screens/`, its parts in `presentation/widgets/`.
+2. API calls go in the feature's `data/repositories/`. Screens do not build URLs.
+3. Code moves to `core/` once more than one feature needs it.
+
+## Checks
+
+CI runs these on every push and pull request. Run them before you push:
+
+```bash
+flutter pub get
+flutter analyze --no-fatal-infos
+```
+
+Warnings fail the build, including unused imports. `dart fix --apply` resolves most of them.
+
+## Building and deploying
+
+Edit `config/env/production.json` first. It ships with `example.com` placeholders, and production addresses must be `https://` and `wss://`.
+
+### Web
+
+```bash
+flutter build web --release --dart-define-from-file=config/env/production.json
+```
+
+The site is the contents of `build/web/`. Any static host works. With Caddy on your own server:
+
+```text
+app.example.com {
+    root * /var/www/brightforth
+    try_files {path} /index.html
+    file_server
+}
+```
+
+```bash
+rsync -av build/web/ you@your-server:/var/www/brightforth/
+```
+
+Add the site's origin to `ALLOWED_ORIGINS` on all six services, or the browser will block its requests.
+
+### Android
+
+```bash
+flutter build appbundle --release --dart-define-from-file=config/env/production.json   # Play Store
+flutter build apk --release --dart-define-from-file=config/env/production.json         # direct install
+```
+
+Set up [app signing](https://docs.flutter.dev/deployment/android#sign-the-app) before publishing.
+
+### iOS
+
+On a Mac, with an Apple Developer account:
+
+```bash
+flutter build ipa --release --dart-define-from-file=config/env/production.json
+```
+
+### Desktop
+
+```bash
+flutter build linux --release --dart-define-from-file=config/env/production.json
+flutter build macos --release --dart-define-from-file=config/env/production.json
+flutter build windows --release --dart-define-from-file=config/env/production.json
+```
+
+Each one builds on its own operating system.
+
+## Troubleshooting
+
+| Problem | What to check |
 |---|---|
-| [brightforth](https://github.com/peacemakerbill/brightforth) | Docs, Docker Compose and the dev script |
-| [brightforth-auth-service](https://github.com/peacemakerbill/brightforth-auth-service) | Accounts, profiles, KYC |
-| [brightforth-social-service](https://github.com/peacemakerbill/brightforth-social-service) | Feed, follows, reviews |
-| [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chat, calls, meetings |
-| [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, escrow, milestones |
-| [brightforth-wallet-service](https://github.com/peacemakerbill/brightforth-wallet-service) | Ledger, M-Pesa, withdrawals |
-| [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Coach, translation, scam check |
-| **brightforth-flutter-frontend** (you are here) | The Flutter app |
+| Every request fails on web | The service is down, or the app's origin is not in `ALLOWED_ORIGINS` |
+| Works on web, not on a phone | On a phone `localhost` is the phone. Use `--host` with your computer's IP |
+| Changed an env file, nothing happened | Values are read at build time. Stop the app and run it again |
+| Chat does not update live | Check `CHAT_SOCKET_URL`, and that your proxy allows WebSocket upgrades |
 
+## Other repositories
 
-<img src="docs/assets/divider.svg" width="100%" alt=""/>
+| Repository | Contents |
+|---|---|
+| [brightforth](https://github.com/peacemakerbill/brightforth) | Start here: architecture, local setup, production deployment |
+| [brightforth-auth-service](https://github.com/peacemakerbill/brightforth-auth-service) | Accounts, sign-in, 2FA, passkeys, KYC, roles |
+| [brightforth-social-service](https://github.com/peacemakerbill/brightforth-social-service) | Profiles, feed, follows, reviews, reports |
+| [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chats, groups, statuses, files, voice and video calls |
+| [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, contributions, milestone releases, refunds |
+| [brightforth-wallet-service](https://github.com/peacemakerbill/brightforth-wallet-service) | Double-entry ledger, M-Pesa deposits, withdrawals |
+| [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Campaign coach, translation, scam screening |
+| **brightforth-flutter-frontend** (this repository) | The app, for web, Android, iOS and desktop |
 
-<div align="center">
+---
 
-**Brightforth**: your future doesn't have to look like your past.
-
-Built in Nairobi by [Bill Graham Peacemaker](https://github.com/peacemakerbill)
-
-[Back to top](#top)
-
-</div>
+Built in Nairobi by [Bill Graham Peacemaker](https://github.com/peacemakerbill).
