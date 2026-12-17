@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/brand.dart';
 import '../../../../core/widgets/details_form.dart';

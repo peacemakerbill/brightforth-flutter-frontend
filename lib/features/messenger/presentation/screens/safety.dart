@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../widgets/people.dart';
 import '../../data/repositories/chat_repository.dart';
@@ -11,8 +10,9 @@ Future<void> report(BuildContext context, String kind, String targetId) async {
   await attempt(context, () async {
     await SafetyRepository.postReports(
         {'kind': kind, 'targetId': targetId, 'reason': v[0]});
-    if (context.mounted)
+    if (context.mounted) {
       toast(context, 'Thank you. A moderator will look at it.');
+    }
   });
 }
 

@@ -80,8 +80,9 @@ class _PromptWatcherState extends State<PromptWatcher> {
     await attempt(context, () async {
       await AuthRepository.postSecurityPromptsById(
           p['id'], approve ? {'number': typed} : {'deny': true});
-      if (mounted)
+      if (mounted) {
         toast(context, approve ? 'Sign-in approved' : 'Sign-in blocked');
+      }
     });
   }
 
