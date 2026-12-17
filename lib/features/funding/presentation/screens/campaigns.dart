@@ -72,11 +72,17 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
     final slot = '$id:$amount';
     final key = keys.putIfAbsent(slot, Api.newKey);
     await attempt(context, () async {
-      await CampaignRepository.postCampaignsContributions(
+      final res = await CampaignRepository.postCampaignsContributions(
           id, {'amount': amount},
           key: key);
       keys.remove(slot);
-      if (mounted) toast(context, 'Thank you. Your support is held in escrow.');
+      if (mounted) {
+        toast(
+            context,
+            res is Map && res['status'] == 'FAILED'
+                ? 'That payment did not go through and you have not been charged. Please try again.'
+                : 'Thank you. Your support is held in escrow.');
+      }
       reload();
     });
   }

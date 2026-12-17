@@ -24,6 +24,12 @@ class CampaignRepository {
           body,
           key: key);
 
+  static Future<dynamic> getStuckContributions() =>
+      Api.get('$funding/admin/contributions/stuck');
+
+  static Future<dynamic> resolveContribution(Object? id) =>
+      Api.post('$funding/admin/contributions/resolve', {'id': id});
+
   static Future<dynamic> postCampaigns(Object? body, {String? key}) =>
       Api.post('$funding/campaigns', body, key: key);
 

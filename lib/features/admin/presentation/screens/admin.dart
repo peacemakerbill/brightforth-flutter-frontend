@@ -88,6 +88,43 @@ class AdminScreen extends StatelessWidget {
         },
       );
 
+  Widget stuckPayments() => Loader(
+        load: () async =>
+            await CampaignRepository.getStuckContributions() as List,
+        empty: 'No stuck payments',
+        item: (c, k, reload) {
+          final since = DateTime.tryParse('${k['createdAt']}')?.toLocal();
+          final error = k['lastError'];
+          return Card(
+            child: ListTile(
+              title: Text(
+                  '${kes(k['amount'] as num)} for ${k['campaignTitle'] ?? k['campaignId']}'),
+              subtitle: SelectableText([
+                'Sponsor: ${k['sponsorId']}',
+                if (since != null)
+                  'Pending since ${since.toString().split('.').first}',
+                if (error != null) 'Failed checks: ${k['attempts']}. $error',
+              ].join('\n')),
+              trailing: FilledButton(
+                child: const Text('Check now'),
+                onPressed: () => attempt(c, () async {
+                  final res = await CampaignRepository.resolveContribution(
+                      k['id']);
+                  if (c.mounted) {
+                    toast(
+                        c,
+                        res['status'] == 'FAILED'
+                            ? 'The sponsor was not charged. Their place has been released.'
+                            : 'The sponsor was charged. The contribution is recorded.');
+                  }
+                  reload();
+                }),
+              ),
+            ),
+          );
+        },
+      );
+
   Widget withdrawals() => Loader(
         load: () async => await WalletRepository.getAdminWithdrawals() as List,
         item: (c, w, reload) {
@@ -186,6 +223,7 @@ class AdminScreen extends StatelessWidget {
       ],
       if (can(['FINANCE'])) ...[
         ('Milestones', milestones()),
+        ('Stuck payments', stuckPayments()),
         ('Withdrawals', withdrawals()),
       ],
       if (can(['MODERATOR'])) ('Reports', reports()),
