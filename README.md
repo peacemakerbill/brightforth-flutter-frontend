@@ -13,6 +13,18 @@
 
 <img src="docs/assets/divider.svg" width="100%" alt=""/>
 
+## Project structure
+
+The app follows MVC, under `lib/`:
+
+| Folder | What goes in it |
+|---|---|
+| `models` | Data the app works with |
+| `views` | Screens, grouped by feature, plus shared `widgets` |
+| `controllers` | One per feature. Every API request is defined here; views never build URLs |
+| `services` | HTTP client and session, push notifications, the live socket |
+| `utils` | Theme colors and shared UI helpers |
+
 ## <img src="docs/assets/icons/target.svg" width="30" height="30" align="top" alt=""/> At a glance
 
 The Brightforth client. One Flutter codebase that talks to all six microservices: sign up, build a profile, raise or give funding, chat, call and manage a wallet.
