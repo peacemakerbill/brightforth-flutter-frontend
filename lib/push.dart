@@ -9,6 +9,20 @@ const _appId = String.fromEnvironment('FIREBASE_APP_ID');
 const _senderId = String.fromEnvironment('FIREBASE_SENDER_ID');
 const _projectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
 
+String? _registered;
+
+/// Stops this phone receiving the signed-in person's notifications. Called on sign-out.
+Future<void> stopPush() async {
+  final token = _registered;
+  if (token == null) return;
+  _registered = null;
+  try {
+    await Api.unregisterPush(token);
+  } catch (e) {
+    debugPrint('Could not unregister push notifications: $e');
+  }
+}
+
 /// Registers this phone for push notifications. Safe to call on every platform.
 Future<void> startPush() async {
   if (_apiKey.isEmpty || kIsWeb) return;
@@ -30,6 +44,7 @@ Future<void> startPush() async {
     final token = await fcm.getToken();
     if (token != null) {
       await Api.put('$auth/auth/security/push', {'token': token});
+      _registered = token;
     }
   } catch (e) {
     debugPrint('Push notifications are off: $e');

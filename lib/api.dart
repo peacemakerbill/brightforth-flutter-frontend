@@ -1,3 +1,4 @@
+import 'push.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
@@ -83,6 +84,7 @@ class Api {
   }
 
   static Future<void> logout() async {
+    await stopPush();
     final refresh = _refreshToken;
     await _clear();
     if (refresh == null) return;
@@ -161,6 +163,11 @@ class Api {
           url,
           options: (await _opts()).copyWith(responseType: ResponseType.bytes)))
       .data!;
+
+  static Future<void> unregisterPush(String device) async {
+    await _dio.delete('$auth/auth/security/push',
+        data: {'token': device}, options: await _opts());
+  }
 
   static Future<String> upload(String url, List<int> bytes) async {
     final t = await freshToken();
