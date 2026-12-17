@@ -203,7 +203,9 @@ class Api {
   }
 }
 
-/// KES cents to a display string.
-String kes(num cents) => 'KES ${(cents / 100).toStringAsFixed(2)}';
-int cents(String shillings) =>
-    ((double.tryParse(shillings) ?? 0) * 100).round();
+/// Funding amounts travel as whole cents of a dollar. This shows them as dollars.
+String money(num cents) => usd(cents / 100);
+
+/// A dollar amount, as the wallet reports it.
+String usd(num dollars) => 'USD ${dollars.toStringAsFixed(2)}';
+int cents(String dollars) => ((double.tryParse(dollars) ?? 0) * 100).round();

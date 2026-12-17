@@ -2,33 +2,69 @@ import '../../../../core/network/api.dart';
 
 /// API access for this feature. Screens and widgets call this and never build URLs themselves.
 class WalletRepository {
+  /// The wallet wraps its answers as {success, message, data}. This returns the data.
+  static dynamic _data(dynamic r) =>
+      r is Map && r.containsKey('data') ? r['data'] : r;
+
+  static Map<String, dynamic> _map(dynamic r) =>
+      Map<String, dynamic>.from(_data(r) as Map);
+
+  static List<dynamic> _list(dynamic r) => (_data(r) as List?) ?? [];
+
   static Future<dynamic> getPrivacyExport() =>
       Api.get('$wallet/privacy/export');
 
-  static Future<dynamic> getAdminWithdrawals() =>
-      Api.get('$wallet/admin/withdrawals');
+  static Future<Map<String, dynamic>> getWallet() async =>
+      _map(await Api.get('$wallet/wallet'));
 
-  static Future<dynamic> postAdminWithdrawalsPaid(
-          Object? withdrawalId, Object? body,
-          {String? key}) =>
-      Api.post('$wallet/admin/withdrawals/$withdrawalId/paid', body, key: key);
+  static Future<Map<String, dynamic>> putMpesaPhone(String phone) async => _map(
+      await Api.put('$wallet/wallet/mpesa-phone', {'mpesaPhoneNumber': phone}));
 
-  static Future<dynamic> postAdminWithdrawalsFailed(
-          Object? withdrawalId, Object? body, {String? key}) =>
-      Api.post('$wallet/admin/withdrawals/$withdrawalId/failed', body,
-          key: key);
+  static Future<Map<String, dynamic>> putPaypalEmail(String email) async =>
+      _map(
+          await Api.put('$wallet/wallet/paypal-email', {'paypalEmail': email}));
 
-  static Future<dynamic> getWallet() => Api.get('$wallet/wallet');
+  static Future<Map<String, dynamic>> postDeposit(Object? body) async =>
+      _map(await Api.post('$wallet/wallet/deposit', body));
 
-  static Future<dynamic> postDepositsMpesa(Object? body, {String? key}) =>
-      Api.post('$wallet/wallet/deposits/mpesa', body, key: key);
+  static Future<Map<String, dynamic>> postWithdrawal(Object? body,
+          {String? key}) async =>
+      _map(await Api.post('$wallet/disbursements', body, key: key));
 
-  static Future<dynamic> getDepositsById(Object? depositId) =>
-      Api.get('$wallet/wallet/deposits/$depositId');
+  static Future<Map<String, dynamic>> postTransfer(Object? body,
+          {String? key}) async =>
+      _map(await Api.post('$wallet/wallet/transfer', body, key: key));
 
-  static Future<dynamic> postWithdrawals(Object? body, {String? key}) =>
-      Api.post('$wallet/wallet/withdrawals', body, key: key);
+  static Future<List<dynamic>> getDeposits() async =>
+      _list(await Api.get('$wallet/deposits/history'));
 
-  static Future<dynamic> postDevTopup(Object? body, {String? key}) =>
-      Api.post('$wallet/wallet/dev/topup', body, key: key);
+  static Future<List<dynamic>> getWithdrawals() async =>
+      _list(await Api.get('$wallet/disbursements/history'));
+
+  static Future<List<dynamic>> getTransfers() async =>
+      _list(await Api.get('$wallet/wallet/transfer/history'));
+
+  static Future<List<dynamic>> getPending() async =>
+      _list(await Api.get('$wallet/admin/reconciliation/pending'));
+
+  static Future<Map<String, dynamic>> getFinanceSummary() async =>
+      _map(await Api.get('$wallet/admin/finance/reports/summary'));
+
+  static Future<dynamic> postApproveDeposit(Object? id) =>
+      Api.post('$wallet/admin/reconciliation/deposits/$id/approve', {});
+
+  static Future<dynamic> postRejectDeposit(Object? id, String reason) => Api.post(
+      '$wallet/admin/reconciliation/deposits/$id/reject?reason=${Uri.encodeQueryComponent(reason)}',
+      {});
+
+  static Future<dynamic> postApproveWithdrawal(Object? id) =>
+      Api.post('$wallet/admin/reconciliation/disbursements/$id/approve', {});
+
+  static Future<dynamic> postRejectWithdrawal(Object? id, String reason) =>
+      Api.post(
+          '$wallet/admin/reconciliation/disbursements/$id/reject?reason=${Uri.encodeQueryComponent(reason)}',
+          {});
+
+  static Future<dynamic> postCreditorPayout(Object? campaignId, Object? body) =>
+      Api.post('$wallet/admin/creditor-payouts/$campaignId', body);
 }

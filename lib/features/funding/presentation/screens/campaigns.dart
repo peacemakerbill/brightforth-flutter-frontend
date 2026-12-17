@@ -35,7 +35,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
       'Your story',
       if (debt) 'Who do you owe?',
       if (debt)
-        'Amount in KES'
+        'Amount in USD'
       else
         'Milestones, e.g. Materials:40000, Prototype:25000',
     ]);
@@ -66,7 +66,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   }
 
   Future<void> contribute(String id, VoidCallback reload) async {
-    final v = await ask(context, 'Support this campaign', ['Amount in KES']);
+    final v = await ask(context, 'Support this campaign', ['Amount in USD']);
     if (v == null || !mounted) return;
     final amount = cents(v[0]);
     final slot = '$id:$amount';
@@ -113,7 +113,8 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
               subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${x['status']}   ${kes(raised)} of ${kes(target)}'),
+                    Text(
+                        '${x['status']}   ${money(raised)} of ${money(target)}'),
                     LinearProgressIndicator(
                         value: target == 0 ? 0 : raised / target, color: coral),
                   ]),
@@ -124,7 +125,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                   ListTile(
                     title: Text(milestones[i]['title'].toString()),
                     subtitle: Text(
-                        '${kes(milestones[i]['amount'] as num)}   ${milestones[i]['status']}'),
+                        '${money(milestones[i]['amount'] as num)}   ${milestones[i]['status']}'),
                     trailing: mine &&
                             x['status'] == 'FUNDED' &&
                             milestones[i]['status'] == 'LOCKED'

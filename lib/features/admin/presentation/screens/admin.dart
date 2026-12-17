@@ -54,7 +54,7 @@ class AdminScreen extends StatelessWidget {
   Widget campaigns() => Loader(
         load: () async => await CampaignRepository.getAdminCampaigns() as List,
         item: (c, x, reload) => ListTile(
-          title: Text('${x['title']}  ${kes(x['target'] as num)}'),
+          title: Text('${x['title']}  ${money(x['target'] as num)}'),
           subtitle: Text(x['story'].toString()),
           trailing: decide(
               c,
@@ -73,7 +73,7 @@ class AdminScreen extends StatelessWidget {
               if (['IN_REVIEW', 'RELEASING'].contains(ms[i]['status']))
                 ListTile(
                   title: Text(
-                      '${x['title']}: ${ms[i]['title']}  ${kes(ms[i]['amount'] as num)}'),
+                      '${x['title']}: ${ms[i]['title']}  ${money(ms[i]['amount'] as num)}'),
                   subtitle: SelectableText(ms[i]['evidence'].toString()),
                   trailing: FilledButton(
                     child: const Text('Release'),
@@ -98,7 +98,7 @@ class AdminScreen extends StatelessWidget {
           return Card(
             child: ListTile(
               title: Text(
-                  '${kes(k['amount'] as num)} for ${k['campaignTitle'] ?? k['campaignId']}'),
+                  '${money(k['amount'] as num)} for ${k['campaignTitle'] ?? k['campaignId']}'),
               subtitle: SelectableText([
                 'Sponsor: ${k['sponsorId']}',
                 if (since != null)
@@ -108,8 +108,8 @@ class AdminScreen extends StatelessWidget {
               trailing: FilledButton(
                 child: const Text('Check now'),
                 onPressed: () => attempt(c, () async {
-                  final res = await CampaignRepository.resolveContribution(
-                      k['id']);
+                  final res =
+                      await CampaignRepository.resolveContribution(k['id']);
                   if (c.mounted) {
                     toast(
                         c,
@@ -125,36 +125,98 @@ class AdminScreen extends StatelessWidget {
         },
       );
 
-  Widget withdrawals() => Loader(
-        load: () async => await WalletRepository.getAdminWithdrawals() as List,
+  /// Deposits, payouts and M-Pesa operations that did not settle by themselves.
+  Widget payments() => Loader(
+        load: () => WalletRepository.getPending(),
+        empty: 'Nothing is waiting',
         item: (c, w, reload) {
+          final type = w['entityType'].toString();
+          final amount = w['amount'] as num?;
+          final decidable = w['resolvableViaApi'] == true &&
+              (type == 'DEPOSIT' || type == 'DISBURSEMENT');
           return ListTile(
-            title: Text('${kes(w['amount'] as num)} to ${w['phone']}'),
-            subtitle: Text(w['status'].toString()),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              TextButton(
-                  child: const Text('Paid'),
-                  onPressed: () async {
-                    final v = await ask(
-                        c, 'Record payment', ['M-Pesa receipt number']);
-                    if (v == null || !c.mounted) return;
-                    await attempt(c, () async {
-                      await WalletRepository.postAdminWithdrawalsPaid(
-                          Uri.encodeComponent(w['id'].toString()),
-                          {'receipt': v[0]});
-                      reload();
-                    });
-                  }),
-              TextButton(
-                  child: const Text('Return'),
-                  onPressed: () => attempt(c, () async {
-                        await WalletRepository.postAdminWithdrawalsFailed(
-                            Uri.encodeComponent(w['id'].toString()), {});
-                        reload();
-                      })),
-            ]),
+            title: Text(
+                '${w['displaySummary']}${amount == null ? '' : '  ${usd(amount)}'}'),
+            subtitle: SelectableText([
+              'Waiting ${w['minutesPending']} minutes',
+              'Reference ${w['reference']}',
+              if (w['resolutionMessage'] != null) w['resolutionMessage'],
+            ].join('\n')),
+            trailing: !decidable
+                ? null
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    TextButton(
+                        child: const Text('Approve'),
+                        onPressed: () => attempt(c, () async {
+                              if (type == 'DEPOSIT') {
+                                await WalletRepository.postApproveDeposit(
+                                    Uri.encodeComponent(w['id'].toString()));
+                              } else {
+                                await WalletRepository.postApproveWithdrawal(
+                                    Uri.encodeComponent(w['id'].toString()));
+                              }
+                              reload();
+                            })),
+                    TextButton(
+                        child: const Text('Reject'),
+                        onPressed: () async {
+                          final v = await ask(c, 'Reject', ['Reason']);
+                          if (v == null || v[0].isEmpty || !c.mounted) return;
+                          await attempt(c, () async {
+                            final id = Uri.encodeComponent(w['id'].toString());
+                            if (type == 'DEPOSIT') {
+                              await WalletRepository.postRejectDeposit(
+                                  id, v[0]);
+                            } else {
+                              await WalletRepository.postRejectWithdrawal(
+                                  id, v[0]);
+                            }
+                            reload();
+                          });
+                        }),
+                  ]),
           );
         },
+      );
+
+  /// The wallet's totals, and a way to record a payment made to a debt campaign's creditor.
+  Widget finance() => Loader(
+        load: () async {
+          final s = await WalletRepository.getFinanceSummary();
+          return [
+            for (final e in s.entries) {'name': e.key, 'value': e.value}
+          ];
+        },
+        empty: 'No figures yet',
+        header: (reload) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Builder(
+              builder: (c) => OutlinedButton(
+                    child: const Text('Record a payment to a creditor'),
+                    onPressed: () async {
+                      final v = await ask(c, 'Paid to a creditor', [
+                        'Campaign id',
+                        'Your reference for this payment',
+                        'Amount in USD'
+                      ]);
+                      if (v == null || !c.mounted) return;
+                      await attempt(c, () async {
+                        final r = await WalletRepository.postCreditorPayout(
+                            Uri.encodeComponent(v[0]),
+                            {'reference': v[1], 'amount': cents(v[2])});
+                        if (c.mounted) {
+                          toast(c,
+                              '${money(r['remaining'] as num)} is still owed');
+                        }
+                        reload();
+                      });
+                    },
+                  )),
+        ),
+        item: (c, r, reload) => ListTile(
+          title: Text(r['name'].toString()),
+          trailing: Text(r['value'].toString()),
+        ),
       );
 
   Widget reports() => Loader(
@@ -224,7 +286,8 @@ class AdminScreen extends StatelessWidget {
       if (can(['FINANCE'])) ...[
         ('Milestones', milestones()),
         ('Stuck payments', stuckPayments()),
-        ('Withdrawals', withdrawals()),
+        ('Payments', payments()),
+        ('Finance', finance()),
       ],
       if (can(['MODERATOR'])) ('Reports', reports()),
       if (can([])) ...[
