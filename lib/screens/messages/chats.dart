@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../api.dart';
 import '../../ui.dart';
-import '../chat.dart' as older;
 import 'conversation.dart';
 import 'extras.dart';
 import 'live.dart';
@@ -242,14 +241,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           builder: (_) => const MessengerAdminScreen()));
                 case 'starred':
                   openStarred(context);
-                case 'older':
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => Scaffold(
-                              appBar: AppBar(
-                                  title: const Text('Older chats and calls')),
-                              body: const older.ConversationsScreen())));
               }
             },
             itemBuilder: (_) => [
@@ -266,8 +257,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
               const PopupMenuItem(value: 'chat', child: Text('New chat')),
               const PopupMenuItem(value: 'group', child: Text('New group')),
               const PopupMenuItem(value: 'join', child: Text('Join with a link')),
-              const PopupMenuItem(
-                  value: 'older', child: Text('Older chats and calls')),
             ],
           ),
         ]),
