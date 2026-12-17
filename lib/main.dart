@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'services/api.dart';
-import 'utils/ui.dart';
-import 'views/widgets/brand.dart';
-import 'views/widgets/prompt_watcher.dart';
-import 'views/admin/admin.dart';
-import 'views/funding/campaigns.dart';
-import 'views/messenger/calls.dart';
-import 'views/messenger/home.dart';
-import 'views/social/feed.dart';
-import 'views/auth/login.dart';
-import 'views/account/profile.dart';
-import 'views/wallet/wallet.dart';
-import 'views/account/sponsor.dart';
+import 'core/network/api.dart';
+import 'core/ui/ui.dart';
+import 'core/widgets/brand.dart';
+import 'features/auth/presentation/widgets/prompt_watcher.dart';
+import 'features/admin/presentation/screens/admin.dart';
+import 'features/funding/presentation/screens/campaigns.dart';
+import 'features/messenger/presentation/screens/calls.dart';
+import 'features/messenger/presentation/screens/home.dart';
+import 'features/social/presentation/screens/feed.dart';
+import 'features/auth/presentation/screens/login.dart';
+import 'features/account/presentation/screens/profile.dart';
+import 'features/wallet/presentation/screens/wallet.dart';
+import 'features/account/presentation/screens/sponsor.dart';
 
 void main() => runApp(const Brightforth());
 

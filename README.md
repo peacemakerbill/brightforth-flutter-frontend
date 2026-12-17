@@ -15,15 +15,39 @@
 
 ## Project structure
 
-The app follows MVC, under `lib/`:
+Feature-first, with layers inside each feature:
 
-| Folder | What goes in it |
-|---|---|
-| `models` | Data the app works with |
-| `views` | Screens, grouped by feature, plus shared `widgets` |
-| `controllers` | One per feature. Every API request is defined here; views never build URLs |
-| `services` | HTTP client and session, push notifications, the live socket |
-| `utils` | Theme colors and shared UI helpers |
+```
+lib/
+├── main.dart
+├── core/                    shared by every feature
+│   ├── constants/
+│   ├── network/             API client and session
+│   ├── services/            push notifications
+│   ├── ui/                  colors and UI helpers
+│   └── widgets/
+└── features/
+    ├── account/
+    ├── admin/
+    ├── auth/
+    ├── funding/
+    ├── messenger/
+    │   ├── data/
+    │   │   ├── repositories/    API access for the feature
+    │   │   └── services/        live socket
+    │   └── presentation/
+    │       ├── screens/         full pages
+    │       └── widgets/         pieces used by those pages
+    ├── social/
+    └── wallet/
+```
+
+Where new code goes:
+
+1. A new screen goes in `features/<feature>/presentation/screens/`, and its smaller parts in `presentation/widgets/`.
+2. A new API call goes in that feature's `data/repositories/`. Screens and widgets never build URLs.
+3. Code moves to `core/` only when several features need it.
+4. Add a `domain/` folder to a feature when it gets typed models or business rules of its own.
 
 ## <img src="docs/assets/icons/target.svg" width="30" height="30" align="top" alt=""/> At a glance
 
