@@ -66,7 +66,6 @@ Backend addresses come from a JSON file in `config/env/`, passed in at build tim
 | `FUNDING_URL` | `http://localhost:9104` |
 | `WALLET_URL` | `http://localhost:9105` |
 | `AI_URL` | `http://localhost:9106` |
-| `CHAT_SOCKET_URL` | `ws://localhost:9103/ws/chat` |
 
 For your own values, copy `development.json` to `development.local.json`. It is git-ignored and `run.sh` prefers it.
 
@@ -182,7 +181,7 @@ Each one builds on its own operating system.
 | Every request fails on web | The service is down, or the app's origin is not in `ALLOWED_ORIGINS` |
 | Works on web, not on a phone | On a phone `localhost` is the phone. Use `--host` with your computer's IP |
 | Changed an env file, nothing happened | Values are read at build time. Stop the app and run it again |
-| Chat does not update live | Check `CHAT_SOCKET_URL`, and that your proxy allows WebSocket upgrades |
+| Chat does not update live | Check `MESSENGER_URL`, and that your proxy allows WebSocket upgrades |
 
 ## Other repositories
 

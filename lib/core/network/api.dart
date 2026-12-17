@@ -25,8 +25,6 @@ const messenger = '$messengerUrl/api/v1';
 const funding = '$fundingUrl/api/v1';
 const wallet = '$walletUrl/api/v1';
 const ai = '$aiUrl/api/v1';
-const chatSocket = String.fromEnvironment('CHAT_SOCKET_URL',
-    defaultValue: 'ws://$host:9103/ws/chat');
 
 class Api {
   static final _dio = Dio(BaseOptions(
