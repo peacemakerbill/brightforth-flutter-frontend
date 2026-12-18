@@ -34,12 +34,20 @@ class SocialButtons extends StatefulWidget {
 class _SocialButtonsState extends State<SocialButtons> {
   static const _store = FlutterSecureStorage();
   static bool _ticketUsed = false;
+  static bool _errorShown = false;
   List providers = [];
 
   @override
   void initState() {
     super.initState();
     load();
+    final error = Uri.base.queryParameters['bf_error'];
+    if (kIsWeb && error != null && !_errorShown) {
+      _errorShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) toast(context, error);
+      });
+    }
     final ticket = Uri.base.queryParameters['bf_ticket'];
     if (kIsWeb && ticket != null && !_ticketUsed) {
       _ticketUsed = true;
