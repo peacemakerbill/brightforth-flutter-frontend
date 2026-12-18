@@ -10,6 +10,7 @@ The client for Brightforth: accounts and security settings, campaigns, wallet, s
 
 - [Getting started](#getting-started)
 - [Environments](#environments)
+- [How it works](#how-it-works)
 - [Project structure](#project-structure)
 - [Checks](#checks)
 - [Building and deploying](#building-and-deploying)
@@ -73,6 +74,59 @@ For your own values, copy `development.json` to `development.local.json`. It is 
 Push notifications are off until `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID` and `FIREBASE_PROJECT_ID` are added to the file.
 
 Everything in these files is compiled into the app and can be read by users. Never put a secret in them. More detail is in [config/env/README.md](config/env/README.md).
+
+<img src="docs/assets/divider.svg" width="100%" alt="">
+
+## How it works
+
+<img src="docs/assets/screens.svg" width="100%" alt="The Brightforth app on four screens">
+
+### Starting up
+
+<img src="docs/assets/seq-start.svg" width="100%" alt="Sequence: restoring the session when the app starts">
+
+### Getting data onto a screen
+
+<img src="docs/assets/seq-screen.svg" width="100%" alt="Sequence: how a screen gets data">
+
+Each feature is a column from the screen to the service:
+
+```mermaid
+flowchart TD
+    A[Screen] --> B[Repository]
+    B --> C[API client]
+    C --> D[Microservice]
+    E[Live updates over WebSocket] --> A
+```
+
+### Which service each part talks to
+
+| Part of the app | Service | Port |
+|---|---|---|
+| Sign-in, security, KYC, sponsorship | Auth | 9101 |
+| Feed, profiles, follows, reviews | Social | 9102 |
+| Chats, groups, statuses, calls | Messenger | 9103 |
+| Campaigns and contributions | Funding | 9104 |
+| Balance, deposits, withdrawals | Wallet | 9105 |
+| Campaign coach, translation, scam check | AI | 9106 |
+
+### The launcher
+
+`run.sh` (and `run.bat` on Windows) opens with the Brightforth logo, shows which backend services answer, then asks for a platform and a mode with a menu you can drive with the arrow keys or the number keys. It keeps working when a terminal is plain: with `NO_COLOR` set, or in a terminal without colour or Unicode, it falls back to simple text.
+
+| Option | Use |
+|---|---|
+| `-p`, `--platform` | `chrome`, `web-server`, `linux`, `android`, `windows` |
+| `-d`, `--device` | A device id from `flutter devices` |
+| `-e`, `--env` | An environment name from `config/env/` |
+| `-m`, `--mode` | `debug`, `profile` or `release` |
+| `-y`, `--yes` | Take every default and do not ask |
+| `--host` | Point the app at a backend on another computer, for a phone on the same Wi-Fi |
+| `--port` | The web port, 2000 by default |
+| `--quick` | Skip the animation |
+| `--devices`, `--doctor` | Show `flutter devices`, or run `flutter doctor -v` |
+
+On Windows the same options are written `-Platform`, `-Device`, `-EnvName`, `-Mode`, `-Port`, `-ApiHost`, `-Yes`, `-Quick`, `-Devices` and `-Doctor`, for example `run.bat -Platform chrome`.
 
 ## Project structure
 
