@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'core/network/api.dart';
 import 'core/ui/ui.dart';
@@ -48,7 +49,7 @@ class _BrightforthState extends State<Brightforth> {
             if (s.connectionState != ConnectionState.done) {
               return const Scaffold(
                   backgroundColor: ink,
-                  body: Center(child: BrandLogo(height: 64)));
+                  body: Center(child: BrandLogo(height: 64, animate: !kIsWeb)));
             }
             return s.data == true
                 ? PromptWatcher(

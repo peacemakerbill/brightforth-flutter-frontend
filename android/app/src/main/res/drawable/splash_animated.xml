@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+            <path android:name="small" android:pathData="M76.72,103.50L117.22,144.00L76.72,184.50" android:strokeColor="#FFFFFF" android:strokeWidth="27.00" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+            <path android:name="big" android:pathData="M141.97,78.52L207.22,144.00L141.97,209.25" android:strokeColor="#FF5A36" android:strokeWidth="34.65" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        </vector>
+    </aapt:attr>
+    <target android:name="small">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequential">
+                <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:duration="450" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="big">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequential">
+                <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="0" android:duration="250" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1" android:duration="600" android:valueType="floatType" android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -13,6 +13,7 @@ The client for Brightforth: accounts and security settings, campaigns, wallet, s
 - [Project structure](#project-structure)
 - [Checks](#checks)
 - [Building and deploying](#building-and-deploying)
+- [Icons and splash screens](#icons-and-splash-screens)
 - [Troubleshooting](#troubleshooting)
 
 ## Getting started
@@ -173,6 +174,25 @@ flutter build windows --release --dart-define-from-file=config/env/production.js
 ```
 
 Each one builds on its own operating system.
+
+## Icons and splash screens
+
+The icon is the Brightforth mark: the white and coral chevrons on an ink tile.
+
+| Platform | Where it lives |
+|---|---|
+| Android | `res/mipmap-*` for older phones, the adaptive and themed icon in `res/mipmap-anydpi-v26`, the splash in `res/drawable/splash_animated.xml` (Android 12 and later) and `res/drawable/launch_background.xml` |
+| iOS | `AppIcon.appiconset`, and `LaunchScreen.storyboard` for the launch screen |
+| macOS | `AppIcon.appiconset` |
+| Windows | `windows/runner/resources/app_icon.ico` |
+| Linux | `assets/brand/app-icon.png`, set as the window icon in `linux/runner/my_application.cc` |
+| Web | `web/favicon.svg`, `web/icons` and `web/index.html`, where the animated logo plays until the app draws |
+
+`tool/icons` keeps the same icon files, and `run.sh` copies them over the platform folders, so they survive a regenerated platform folder.
+
+On Linux the title bar and taskbar take the icon from the window. To add Brightforth to the application menu as well (needed for the taskbar icon on Wayland), build the app and run `bash linux/install-launcher.sh`.
+
+Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loading indicator for whole screens and lists. Both stand still when the system asks for reduced motion.
 
 ## Troubleshooting
 

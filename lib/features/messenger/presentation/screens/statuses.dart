@@ -103,7 +103,7 @@ class _StatusesTabState extends State<StatusesTab> {
     if (groups == null || own == null) {
       return Center(
           child: problem == null
-              ? const CircularProgressIndicator()
+              ? const BrandSpinner()
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(problem!),
                   const SizedBox(height: 12),

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import '../network/api.dart';
+import '../widgets/brand.dart';
+
+export '../widgets/brand.dart' show BrandSpinner;
 
 const paper = Color(0xFFF7F7F8);
 const ink = Color(0xFF101014);
@@ -201,7 +204,7 @@ class _LoaderState extends State<Loader> {
         future: future,
         builder: (c, s) {
           if (s.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: BrandSpinner());
           }
           final rows = s.data ?? [];
           return RefreshIndicator(

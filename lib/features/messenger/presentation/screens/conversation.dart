@@ -612,7 +612,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       body: Column(children: [
         Expanded(
           child: loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: BrandSpinner())
               : rows.isEmpty
                   ? Center(child: Text(problem ?? 'Say hello'))
                   : ListView.builder(

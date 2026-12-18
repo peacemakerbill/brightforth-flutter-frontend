@@ -188,7 +188,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     if (all == null) {
       return Center(
           child: problem == null
-              ? const CircularProgressIndicator()
+              ? const BrandSpinner()
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(problem!),
                   const SizedBox(height: 12),

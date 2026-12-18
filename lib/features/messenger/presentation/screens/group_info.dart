@@ -202,9 +202,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       appBar: AppBar(title: const Text('Group info')),
       body: g == null
           ? Center(
-              child: problem == null
-                  ? const CircularProgressIndicator()
-                  : Text(problem!))
+              child: problem == null ? const BrandSpinner() : Text(problem!))
           : ListView(padding: const EdgeInsets.all(16), children: [
               Center(
                   child: (g['groupPhotoUrl'] ?? '').toString().isEmpty
