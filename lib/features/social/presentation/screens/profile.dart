@@ -2,11 +2,10 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
-import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
-import '../../../../core/widgets/pictures.dart';
 import '../../../messenger/presentation/screens/chats.dart';
 import '../../data/repositories/social_repository.dart';
+import '../widgets/post_card.dart';
 
 Future<void> openProfile(BuildContext context, String userId) => Navigator.push(
     context, MaterialPageRoute(builder: (_) => PersonScreen(userId: userId)));
@@ -278,28 +277,6 @@ class _PersonScreenState extends State<PersonScreen> {
     );
   }
 
-  Widget post(Map<String, dynamic> p) {
-    final media = (p['media'] as List?) ?? const [];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(ago(p['createdAt']),
-              style: TextStyle(color: inkMuted, fontSize: 12)),
-          const SizedBox(height: 6),
-          Text(p['text'].toString()),
-          if (media.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            PictureStrip(urls: [for (final m in media) Media.url(m)]),
-          ],
-          const SizedBox(height: 6),
-          Text('${p['likes']} likes, ${p['comments']} comments',
-              style: TextStyle(color: inkMuted, fontSize: 12)),
-        ]),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text((data?['name'] ?? 'Profile').toString())),
@@ -314,7 +291,11 @@ class _PersonScreenState extends State<PersonScreen> {
                   header(),
                   const SizedBox(height: 8),
                   if (posts.isEmpty) const EmptyState('No posts yet'),
-                  for (final p in posts) post(p),
+                  for (final p in posts)
+                    PostCard(
+                        key: ValueKey('${p['id']}'),
+                        post: p,
+                        onRemoved: (x) => setState(() => posts.remove(x))),
                   if (more)
                     Center(
                         child: TextButton(

@@ -229,6 +229,12 @@ flutter build windows --release --dart-define-from-file=config/env/production.js
 
 Each one builds on its own operating system.
 
+## Posts and comments
+
+The home tab is the feed, with Everyone, Following and Saved. A post is drawn by one widget, `PostCard` in `features/social/presentation/widgets`, which the feed and the profile page share. It shows words, a grid of pictures or GIFs, or a video, and for a short text-only post one of 14 backgrounds from `core/ui/backgrounds.dart`. Tap to like, hold to pick another reaction. Repost offers a plain repost or a quote, which opens the composer with the shared post inside it.
+
+Opening a post shows its comments in threads: replies sit under the comment they answer, can be opened and closed, and the comments can be sorted by top, newest or oldest. A comment can carry a picture or GIF. Videos are uploaded as they are, up to 60 MB, in MP4, MOV or WebM.
+
 ## Appearance
 
 Under **Appearance** (the palette button at the top right, or Profile) a person picks:
