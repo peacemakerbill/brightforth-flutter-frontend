@@ -244,6 +244,20 @@ class WalletRepository {
       Api.post('$wallet/admin/wallet/adjustment-requests/$id/reject',
           {'note': note});
 
+  static Future<List<dynamic>> getProviderStats(int days) async =>
+      _list(await Api.get('$wallet/admin/finance/provider-stats?days=$days'));
+
+  /// The last ledger check, or null when none has run since the service started.
+  static Future<Map<String, dynamic>?> getLedgerCheck() async {
+    final d = _data(await Api.get('$wallet/admin/finance/ledger-check'));
+    return d is Map && d.containsKey('checkedAt')
+        ? Map<String, dynamic>.from(d)
+        : null;
+  }
+
+  static Future<Map<String, dynamic>> postLedgerCheckRun() async =>
+      _map(await Api.post('$wallet/admin/finance/ledger-check/run', {}));
+
   static Future<dynamic> postCreditorPayout(Object? campaignId, Object? body) =>
       Api.post('$wallet/admin/creditor-payouts/$campaignId', body);
 }

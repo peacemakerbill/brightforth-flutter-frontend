@@ -292,6 +292,7 @@ class AdminScreen extends StatelessWidget {
         ('Wallets', const WalletsTab()),
         ('Adjustments', const AdjustmentsTab()),
         ('Providers', const ProvidersTab()),
+        ('Platform', const PlatformTab()),
         ('Finance', finance()),
       ],
       if (can(['MODERATOR'])) ('Reports', reports()),

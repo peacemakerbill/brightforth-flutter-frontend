@@ -307,3 +307,144 @@ class ProvidersTab extends StatelessWidget {
         },
       );
 }
+
+/// How the providers have been doing, and whether every balance is explained by its transactions.
+class PlatformTab extends StatefulWidget {
+  const PlatformTab({super.key});
+
+  @override
+  State<PlatformTab> createState() => _PlatformTabState();
+}
+
+class _PlatformTabState extends State<PlatformTab> {
+  int days = 7;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: Wrap(spacing: 8, children: [
+            for (final d in const [
+              (1, '24 hours'),
+              (7, '7 days'),
+              (30, '30 days')
+            ])
+              ChoiceChip(
+                label: Text(d.$2),
+                selected: days == d.$1,
+                onSelected: (_) => setState(() => days = d.$1),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: Loader(
+            key: ValueKey(days),
+            load: () => WalletRepository.getProviderStats(days),
+            empty: 'Nothing started in this period',
+            header: (reload) => const LedgerCheckCard(),
+            item: (c, r, reload) => Card(
+              child: ListTile(
+                title: Text(
+                    '${r['provider']} ${r['kind'] == 'DEPOSIT' ? 'deposits' : 'withdrawals'}'),
+                subtitle: SelectableText([
+                  '${r['total']} started. ${r['success']} succeeded, ${r['failed']} failed, ${r['pending']} still pending.',
+                  if (r['successRate'] != null)
+                    'Success rate ${r['successRate']}% of those that finished',
+                  if (r['oldestPendingMinutes'] != null)
+                    'Oldest pending: ${r['oldestPendingMinutes']} minutes',
+                  if (r['commonFailure'] != null)
+                    'Most common failure: ${r['commonFailure']}',
+                ].join('\n')),
+              ),
+            ),
+          ),
+        ),
+      ]);
+}
+
+/// The result of the ledger check, with a button to run it again.
+class LedgerCheckCard extends StatefulWidget {
+  const LedgerCheckCard({super.key});
+
+  @override
+  State<LedgerCheckCard> createState() => _LedgerCheckCardState();
+}
+
+class _LedgerCheckCardState extends State<LedgerCheckCard> {
+  Map<String, dynamic>? result;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLast();
+  }
+
+  Future<void> _loadLast() async {
+    try {
+      final r = await WalletRepository.getLedgerCheck();
+      if (mounted) {
+        setState(() => result = r);
+      }
+    } catch (_) {
+      // The last result is only shown when there is one.
+    }
+  }
+
+  Future<void> _run() async {
+    setState(() => busy = true);
+    try {
+      final r = await WalletRepository.postLedgerCheckRun();
+      if (mounted) {
+        setState(() => result = r);
+      }
+    } catch (e) {
+      if (mounted) {
+        toast(context, Api.message(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = result;
+    final items = (r?['items'] as List?) ?? [];
+    final String summary;
+    if (r == null) {
+      summary = 'Not run since the service started. It also runs every night.';
+    } else {
+      final bad = ((r['mismatches'] as num?) ?? 0).toInt();
+      final negative = ((r['negative'] as num?) ?? 0).toInt();
+      summary = [
+        '${r['wallets']} wallets and ${r['transactions']} transactions checked ${_when(r['checkedAt'])}.',
+        bad == 0
+            ? 'Every balance matches its transactions.'
+            : '$bad do not match.',
+        if (negative > 0) '$negative negative.',
+      ].join(' ');
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Ledger check',
+              style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(summary),
+          for (final i in items)
+            Text(
+                '${i['accountNumber']}: balance ${usd(i['balance'] as num)}, transactions ${usd(i['transactions'] as num)}, difference ${usd(i['difference'] as num)}'),
+          const SizedBox(height: 8),
+          FilledButton(
+            onPressed: busy ? null : _run,
+            child: Text(busy ? 'Checking' : 'Run the check now'),
+          ),
+        ]),
+      ),
+    );
+  }
+}
