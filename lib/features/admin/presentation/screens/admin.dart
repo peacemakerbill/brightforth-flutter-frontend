@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import 'finance_tools.dart';
 import 'staff.dart';
 import '../../../account/presentation/screens/security.dart';
 import '../../data/repositories/admin_repository.dart';
@@ -284,9 +285,13 @@ class AdminScreen extends StatelessWidget {
         ('Campaigns', campaigns()),
       ],
       if (can(['FINANCE'])) ...[
+        ('Alerts', const AlertsTab()),
         ('Milestones', milestones()),
         ('Stuck payments', stuckPayments()),
         ('Payments', payments()),
+        ('Wallets', const WalletsTab()),
+        ('Adjustments', const AdjustmentsTab()),
+        ('Providers', const ProvidersTab()),
         ('Finance', finance()),
       ],
       if (can(['MODERATOR'])) ('Reports', reports()),

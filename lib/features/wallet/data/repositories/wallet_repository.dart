@@ -208,6 +208,42 @@ class WalletRepository {
           '$wallet/admin/reconciliation/disbursements/$id/reject?reason=${Uri.encodeQueryComponent(reason)}',
           {});
 
+  static Future<List<dynamic>> getAlerts() async =>
+      _list(await Api.get('$wallet/admin/wallet/alerts'));
+
+  static Future<List<dynamic>> getGatewayBalances() async =>
+      _list(await Api.get('$wallet/admin/gateway-balances/saved'));
+
+  /// Asks the provider now. M-Pesa answers later, so its message says so.
+  static Future<Map<String, dynamic>> getGatewayBalance(
+          String provider) async =>
+      _map(await Api.get(
+          '$wallet/admin/gateway-balances/${provider.toLowerCase()}'));
+
+  static Future<
+      List<
+          dynamic>> searchWallets(String query) async => _list(await Api.get(
+      '$wallet/admin/wallet/wallets/search?query=${Uri.encodeQueryComponent(query)}'));
+
+  static Future<dynamic> putWalletFrozen(Object? userId, bool frozen) => Api.put(
+      '$wallet/admin/wallet/wallets/$userId/${frozen ? 'freeze' : 'unfreeze'}',
+      {});
+
+  static Future<List<dynamic>> getAdjustmentRequests(String status) async =>
+      _list(await Api.get(
+          '$wallet/admin/wallet/adjustment-requests?status=$status'));
+
+  static Future<Map<String, dynamic>> postAdjustmentRequest(
+          Object? body) async =>
+      _map(await Api.post('$wallet/admin/wallet/adjustment-requests', body));
+
+  static Future<dynamic> postAdjustmentApproval(Object? id) =>
+      Api.post('$wallet/admin/wallet/adjustment-requests/$id/approve', {});
+
+  static Future<dynamic> postAdjustmentRejection(Object? id, String note) =>
+      Api.post('$wallet/admin/wallet/adjustment-requests/$id/reject',
+          {'note': note});
+
   static Future<dynamic> postCreditorPayout(Object? campaignId, Object? body) =>
       Api.post('$wallet/admin/creditor-payouts/$campaignId', body);
 }
