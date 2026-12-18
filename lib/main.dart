@@ -114,9 +114,17 @@ class _HomeState extends State<Home> {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-          const BrandMark(size: 30),
-          const SizedBox(width: 10),
-          Text('Brightforth  /  ${items[index].$3}'),
+          const BrandLogo(height: 30),
+          if (wide) ...[
+            const SizedBox(width: 18),
+            Container(width: 1, height: 20, color: Colors.white24),
+            const SizedBox(width: 18),
+            Text(items[index].$3,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 15,
+                    color: Color(0xFFCFCFD6))),
+          ],
         ]),
       ),
       body: wide
