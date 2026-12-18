@@ -4,6 +4,7 @@ import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'extras.dart';
 import 'history.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
@@ -95,6 +96,13 @@ Future<String?> _pick(
       ]),
     ),
   );
+}
+
+/// A recipient picked from the saved ones. An empty name means the person chose to type a new one.
+class _Recipient {
+  const _Recipient(this.name, this.details);
+  final String name;
+  final Map<String, String> details;
 }
 
 double _number(String text) => double.tryParse(text.replaceAll(',', '')) ?? 0;
@@ -441,11 +449,56 @@ class _BalanceState extends State<_Balance> {
     return ready;
   }
 
+  /// Offers the saved recipients of one kind. Null means the person backed out.
+  Future<_Recipient?> _pickRecipient(String provider) async {
+    List<dynamic> list = const [];
+    try {
+      list = await WalletRepository.getPayees();
+    } catch (_) {
+      // Without the list the details are simply typed in.
+    }
+    final mine = [
+      for (final p in list)
+        if (p is Map && p['provider'] == provider) Map<String, dynamic>.from(p),
+    ];
+    if (mine.isEmpty) return const _Recipient('', {});
+    if (!mounted) return null;
+    final id = await _pick(context, 'Send to', {
+      for (final p in mine) '${p['id']}': '${p['name']}',
+      '': 'Someone new',
+    });
+    if (id == null) return null;
+    if (id.isEmpty) return const _Recipient('', {});
+    final p = mine.firstWhere((x) => '${x['id']}' == id);
+    final d = Map<String, dynamic>.from((p['details'] as Map?) ?? const {});
+    return _Recipient('${p['name']}', {
+      for (final e in d.entries) e.key: '${e.value}',
+    });
+  }
+
+  /// After a payment to someone new, asks whether to keep them for next time.
+  Future<void> _offerSave(String provider, Map<String, String> details) async {
+    final v = await ask(
+        context, 'Keep this recipient?', ['Name, or leave empty to skip']);
+    if (v == null || v[0].trim().isEmpty || !mounted) return;
+    await attempt(context, () async {
+      await WalletRepository.postPayee({
+        'name': v[0].trim(),
+        'provider': provider,
+        'details': details,
+      });
+      if (mounted) {
+        toast(context, 'Saved. You will find them under Recipients.');
+      }
+    });
+  }
+
   Future<void> withdraw() async {
     final method = await _pick(context, 'Withdraw to', _withdrawMethods,
         unavailable: noWithdraw);
     if (method == null || !mounted) return;
     final body = <String, dynamic>{'provider': method, 'currency': 'USD'};
+    Map<String, String>? fresh;
     switch (method) {
       case 'MPESA':
         if ((me['mpesaPhoneNumber'] ?? '').toString().isEmpty &&
@@ -472,6 +525,17 @@ class _BalanceState extends State<_Balance> {
         if (w2 == null) return;
         body['amount'] = _number(w2[0]);
       case 'FLUTTERWAVE':
+        final knownBank = await _pickRecipient('FLUTTERWAVE');
+        if (knownBank == null || !mounted) return;
+        if (knownBank.name.isNotEmpty) {
+          final w6 = await ask(context, 'Withdraw to ${knownBank.name}', [
+            'Amount in ${knownBank.details['currency'] ?? 'the payout currency'}',
+          ]);
+          if (w6 == null) return;
+          body['amount'] = _number(w6[0]);
+          body.addAll(knownBank.details);
+          break;
+        }
         final type = await _pick(context, 'Send to', {
           'BANK': 'A bank account',
           'MOBILE_MONEY': 'A mobile money number',
@@ -494,13 +558,32 @@ class _BalanceState extends State<_Balance> {
         body['flutterwaveAccountNumber'] = w3[2];
         body['flutterwaveAccountBank'] = w3[3];
         body['flutterwaveBeneficiaryName'] = w3[4];
+        fresh = {
+          'currency': w3[1].toUpperCase(),
+          'destination': w3[2],
+          'flutterwaveTransferType': type,
+          'flutterwaveAccountNumber': w3[2],
+          'flutterwaveAccountBank': w3[3],
+          'flutterwaveBeneficiaryName': w3[4],
+        };
       default:
+        final knownCoin = await _pickRecipient('NOWPAYMENTS');
+        if (knownCoin == null || !mounted) return;
+        if (knownCoin.name.isNotEmpty) {
+          final w7 = await ask(
+              context, 'Withdraw to ${knownCoin.name}', ['Amount in USD']);
+          if (w7 == null) return;
+          body['amount'] = _number(w7[0]);
+          body.addAll(knownCoin.details);
+          break;
+        }
         final w4 = await ask(context, 'Withdraw to crypto',
             ['Amount in USD', 'Coin, e.g. usdttrc20', 'Wallet address']);
         if (w4 == null) return;
         body['amount'] = _number(w4[0]);
         body['nowPaymentsCurrency'] = w4[1];
         body['destination'] = w4[2];
+        fresh = {'nowPaymentsCurrency': w4[1], 'destination': w4[2]};
     }
     if (!mounted) return;
     if ((body['amount'] as double) <= 0) {
@@ -515,23 +598,33 @@ class _BalanceState extends State<_Balance> {
     final slot = body.values.join(':');
     final key = keys.putIfAbsent(slot, Api.newKey);
     body['reference'] = key;
+    final toKeep = fresh;
+    var paid = false;
     await attempt(context, () async {
       late Map<String, dynamic> r;
       await confirmed(context, () async {
         r = await WalletRepository.postWithdrawal(body, key: key);
       });
       keys.remove(slot);
+      paid = true;
       if (mounted) {
         toast(context, (r['message'] ?? 'Withdrawal requested').toString());
       }
       await refresh();
     });
+    if (paid && toKeep != null && mounted) await _offerSave(method, toKeep);
   }
 
   Future<void> send() async {
-    final v = await ask(context, 'Send money to another wallet',
-        ['Their email', 'Amount in USD', 'Note (optional)']);
-    if (v == null || !mounted) return;
+    final known = await _pickRecipient('WALLET');
+    if (known == null || !mounted) return;
+    final saved = known.name.isNotEmpty;
+    final typed = await ask(
+        context,
+        saved ? 'Send to ${known.name}' : 'Send money to another wallet',
+        [if (!saved) 'Their email', 'Amount in USD', 'Note (optional)']);
+    if (typed == null || !mounted) return;
+    final v = saved ? [known.details['email'] ?? '', ...typed] : typed;
     final amount = _number(v[1]);
     if (v[0].isEmpty || amount <= 0) {
       toast(context, 'Enter their email and an amount');
@@ -542,6 +635,7 @@ class _BalanceState extends State<_Balance> {
     }
     final slot = 'send:${v.join(':')}';
     final key = keys.putIfAbsent(slot, Api.newKey);
+    var sent = false;
     await attempt(context, () async {
       await confirmed(context, () async {
         await WalletRepository.postTransfer({
@@ -552,9 +646,13 @@ class _BalanceState extends State<_Balance> {
         }, key: key);
       });
       keys.remove(slot);
+      sent = true;
       if (mounted) toast(context, 'Sent');
       await refresh();
     });
+    if (sent && !saved && mounted) {
+      await _offerSave('WALLET', {'email': v[0].trim()});
+    }
   }
 
   Future<bool> _setMpesaPhone() async {
@@ -590,6 +688,24 @@ class _BalanceState extends State<_Balance> {
       builder: (c) => const _CardsSheet(),
     );
   }
+
+  Future<void> _recipients() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => const RecipientsSheet(),
+      );
+
+  Future<void> _requests() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => RequestsSheet(onPaid: refresh),
+      );
+
+  Future<void> _topups() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => const TopupsSheet(),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -662,6 +778,24 @@ class _BalanceState extends State<_Balance> {
           subtitle: const Text('Saved cards for adding money'),
           trailing: const Icon(Icons.chevron_right),
           onTap: _cards,
+        ),
+        ListTile(
+          title: const Text('Recipients'),
+          subtitle: const Text('People you pay often'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _recipients,
+        ),
+        ListTile(
+          title: const Text('Requests'),
+          subtitle: const Text('Ask someone to pay, or pay a code'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _requests,
+        ),
+        ListTile(
+          title: const Text('Scheduled top-ups'),
+          subtitle: const Text('Add money from your card every week or month'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _topups,
         ),
         TextButton(onPressed: refresh, child: const Text('Refresh')),
       ]),

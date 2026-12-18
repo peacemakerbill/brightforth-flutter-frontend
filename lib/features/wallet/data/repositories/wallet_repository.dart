@@ -87,6 +87,55 @@ class WalletRepository {
       _map(await Api.put(
           '$wallet/wallet/preferred-currency', {'currency': code}));
 
+  static Future<List<dynamic>> getPayees() async =>
+      _list(await Api.get('$wallet/wallet/payees'));
+
+  static Future<Map<String, dynamic>> postPayee(
+          Map<String, dynamic> body) async =>
+      _map(await Api.post('$wallet/wallet/payees', body));
+
+  static Future<void> deletePayee(String id) async {
+    await Api.delete('$wallet/wallet/payees/$id');
+  }
+
+  static Future<Map<String, dynamic>> getRequests() async =>
+      _map(await Api.get('$wallet/wallet/requests'));
+
+  static Future<Map<String, dynamic>> postRequest(
+          Map<String, dynamic> body) async =>
+      _map(await Api.post('$wallet/wallet/requests', body));
+
+  static Future<Map<String, dynamic>> getPublicRequest(String code) async =>
+      _map(await Api.get(
+          '$wallet/wallet/requests/public/${Uri.encodeComponent(code)}'));
+
+  static Future<Map<String, dynamic>> postPayRequest(String code) async =>
+      _map(await Api.post(
+          '$wallet/wallet/requests/${Uri.encodeComponent(code)}/pay', {}));
+
+  static Future<Map<String, dynamic>> postDeclineRequest(String id) async =>
+      _map(await Api.post('$wallet/wallet/requests/$id/decline', {}));
+
+  static Future<Map<String, dynamic>> postCancelRequest(String id) async =>
+      _map(await Api.post('$wallet/wallet/requests/$id/cancel', {}));
+
+  static Future<List<dynamic>> getTopups() async =>
+      _list(await Api.get('$wallet/wallet/topups'));
+
+  static Future<Map<String, dynamic>> postTopup(
+          Map<String, dynamic> body) async =>
+      _map(await Api.post('$wallet/wallet/topups', body));
+
+  static Future<Map<String, dynamic>> pauseTopup(String id) async =>
+      _map(await Api.post('$wallet/wallet/topups/$id/pause', {}));
+
+  static Future<Map<String, dynamic>> resumeTopup(String id) async =>
+      _map(await Api.post('$wallet/wallet/topups/$id/resume', {}));
+
+  static Future<void> deleteTopup(String id) async {
+    await Api.delete('$wallet/wallet/topups/$id');
+  }
+
   static Future<void> putDefaultCard(String id) async {
     await Api.put('$wallet/wallet/stripe/cards/$id/default');
   }
