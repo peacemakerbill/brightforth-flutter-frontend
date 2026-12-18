@@ -33,7 +33,7 @@ class NotificationsScreen extends StatelessWidget {
                   x['read'] == true
                       ? Icons.notifications_none
                       : Icons.notifications_active,
-                  color: x['read'] == true ? ink : coral),
+                  color: x['read'] == true ? strong : accent),
               title: Text((x['title'] ?? 'Notification').toString()),
               subtitle: x['body'] == null ? null : Text(x['body'].toString()),
               onTap: () => attempt(c, () async {

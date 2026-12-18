@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
@@ -157,8 +158,9 @@ class _StatusesTabState extends State<StatusesTab> {
                   shape: BoxShape.circle,
                   border: Border.all(
                       width: 2.5,
-                      color:
-                          (g['unseenCount'] ?? 0) > 0 ? coral : Colors.black12),
+                      color: (g['unseenCount'] ?? 0) > 0
+                          ? accent
+                          : Colors.black12),
                 ),
                 child: avatar(personName(g['user']), radius: 19),
               ),
@@ -261,7 +263,7 @@ class _StatusViewerState extends State<StatusViewer> {
                 leading: avatar(personName(v['user']), radius: 18),
                 title: Text(personName(v['user'])),
                 trailing: likers.contains(v['user']?['id'])
-                    ? const Icon(Icons.favorite, color: coral)
+                    ? Icon(Icons.favorite, color: accent)
                     : null,
               ),
           ]),
@@ -360,7 +362,7 @@ class _StatusViewerState extends State<StatusViewer> {
           ] else ...[
             IconButton(
                 tooltip: 'Like',
-                color: s['likedByMe'] == true ? coral : paper,
+                color: s['likedByMe'] == true ? accent : paper,
                 icon: Icon(s['likedByMe'] == true
                     ? Icons.favorite
                     : Icons.favorite_border),

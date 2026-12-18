@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -179,7 +180,7 @@ class _PersonScreenState extends State<PersonScreen> {
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text('${n ?? 0}',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        Text(label, style: const TextStyle(color: inkMuted, fontSize: 12)),
+        Text(label, style: TextStyle(color: inkMuted, fontSize: 12)),
       ]);
 
   Widget header() {
@@ -218,12 +219,12 @@ class _PersonScreenState extends State<PersonScreen> {
                     if (headline.isNotEmpty) Text(headline),
                     if (place.isNotEmpty)
                       Row(children: [
-                        const Icon(Icons.location_on_outlined,
+                        Icon(Icons.location_on_outlined,
                             size: 16, color: inkMuted),
                         const SizedBox(width: 4),
                         Flexible(
-                            child: Text(place,
-                                style: const TextStyle(color: inkMuted))),
+                            child:
+                                Text(place, style: TextStyle(color: inkMuted))),
                       ]),
                   ]),
             ),
@@ -239,7 +240,7 @@ class _PersonScreenState extends State<PersonScreen> {
               average == null
                   ? 'No reviews yet'
                   : 'Rated ${average!.toStringAsFixed(1)} out of 5 from $reviews ${reviews == 1 ? 'review' : 'reviews'}',
-              style: const TextStyle(color: inkMuted)),
+              style: TextStyle(color: inkMuted)),
           if (bio.isNotEmpty) ...[const SizedBox(height: 12), Text(bio)],
           if (skills.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -284,7 +285,7 @@ class _PersonScreenState extends State<PersonScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(ago(p['createdAt']),
-              style: const TextStyle(color: inkMuted, fontSize: 12)),
+              style: TextStyle(color: inkMuted, fontSize: 12)),
           const SizedBox(height: 6),
           Text(p['text'].toString()),
           if (media.isNotEmpty) ...[
@@ -293,7 +294,7 @@ class _PersonScreenState extends State<PersonScreen> {
           ],
           const SizedBox(height: 6),
           Text('${p['likes']} likes, ${p['comments']} comments',
-              style: const TextStyle(color: inkMuted, fontSize: 12)),
+              style: TextStyle(color: inkMuted, fontSize: 12)),
         ]),
       ),
     );

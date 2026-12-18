@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -154,8 +155,8 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stack) => Container(
                       color: inkLine,
-                      child: const Icon(Icons.broken_image_outlined,
-                          color: inkMuted))),
+                      child:
+                          Icon(Icons.broken_image_outlined, color: inkMuted))),
             ),
           Padding(
             padding: const EdgeInsets.all(14),
@@ -166,9 +167,9 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                       fontSize: 17, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text('By ${x['ownerName'] ?? 'a Brightforth member'}',
-                  style: const TextStyle(color: inkMuted, fontSize: 12)),
+                  style: TextStyle(color: inkMuted, fontSize: 12)),
               const SizedBox(height: 10),
-              LinearProgressIndicator(value: fraction(x), color: coral),
+              LinearProgressIndicator(value: fraction(x), color: accent),
               const SizedBox(height: 6),
               Text('${money(raised)} of ${money(target)}',
                   style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -177,7 +178,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
                     statusText(x['status']),
                     if (days.isNotEmpty) days,
                   ].join(', '),
-                  style: const TextStyle(color: inkMuted, fontSize: 12)),
+                  style: TextStyle(color: inkMuted, fontSize: 12)),
             ]),
           ),
         ]),

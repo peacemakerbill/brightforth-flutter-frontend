@@ -24,7 +24,7 @@ class AlertsTab extends StatelessWidget {
                 a['severity'] == 'WARNING'
                     ? Icons.warning_amber_outlined
                     : Icons.info_outline,
-                color: a['severity'] == 'WARNING' ? coral : inkMuted),
+                color: a['severity'] == 'WARNING' ? accent : inkMuted),
             title: Text('${a['title']}'),
             subtitle: Text('${a['detail']}'),
           ),

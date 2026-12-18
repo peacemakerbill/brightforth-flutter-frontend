@@ -1,86 +1,101 @@
 import 'package:material_ui/material_ui.dart';
 import '../network/api.dart';
 import '../widgets/brand.dart';
+import 'look.dart';
 
 export '../widgets/brand.dart' show BrandSpinner;
+export 'look.dart';
 
+// The three colours of the Brightforth brand. They never change with the theme, so the logo and the dark panels stay as designed.
 const paper = Color(0xFFF7F7F8);
 const ink = Color(0xFF101014);
 const coral = Color(0xFFFF5A36);
-const inkSoft = Color(0xFF2A2A33);
-const inkMuted = Color(0xFF62626C);
-const inkLine = Color(0xFFE4E4E8);
-const inkField = Color(0xFFD4D4DB);
+
+// Everything else follows the theme and the mode the person chose under Appearance.
+Color get accent => Look.p.accent;
+Color get strong => Look.p.text;
+Color get inkMuted => Look.p.muted;
+Color get inkLine => Look.p.line;
+Color get surface => Look.p.surface;
+Color get tint => Look.p.field.withValues(alpha: Look.dark ? 0.5 : 0.35);
+Color get mineBubble => Look.dark ? Look.p.field : Look.p.deep;
 
 ThemeData brightforthTheme() {
+  final p = Look.p;
+  final dark = Look.dark;
+  final family = Look.font.family;
   OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide(color: c, width: w));
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   const label =
       TextStyle(fontWeight: FontWeight.w600, fontSize: 15, letterSpacing: 0.1);
-  final scheme = ColorScheme.fromSeed(seedColor: coral).copyWith(
-    primary: ink,
-    onPrimary: Colors.white,
-    secondary: coral,
-    onSecondary: Colors.white,
-    surface: Colors.white,
-    onSurface: ink,
-    onSurfaceVariant: inkMuted,
-    outline: inkField,
-    outlineVariant: inkLine,
+  final scheme = ColorScheme.fromSeed(
+    seedColor: p.accent,
+    brightness: dark ? Brightness.dark : Brightness.light,
+  ).copyWith(
+    primary: Look.button,
+    onPrimary: Look.onButton,
+    secondary: p.accent,
+    onSecondary: dark ? p.bg : Colors.white,
+    surface: p.surface,
+    onSurface: p.text,
+    onSurfaceVariant: p.muted,
+    outline: p.field,
+    outlineVariant: p.line,
     surfaceTint: Colors.transparent,
-    error: const Color(0xFFB3261E),
+    error: dark ? const Color(0xFFF2B8B5) : const Color(0xFFB3261E),
   );
-  return ThemeData(
-    fontFamily: 'Inter',
+  final base = ThemeData(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    fontFamily: family,
     colorScheme: scheme,
-    scaffoldBackgroundColor: const Color(0xFFF4F4F6),
-    dividerTheme:
-        const DividerThemeData(color: inkLine, space: 1, thickness: 1),
-    textTheme: const TextTheme(
-      headlineSmall:
-          TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.3),
-      titleLarge: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
-      titleMedium: TextStyle(fontWeight: FontWeight.w600),
-      titleSmall: TextStyle(fontWeight: FontWeight.w600),
-      labelLarge: TextStyle(fontWeight: FontWeight.w600),
-    ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: ink,
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: p.surface,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: BackdropTransitions(),
+      TargetPlatform.iOS: BackdropTransitions(),
+      TargetPlatform.linux: BackdropTransitions(),
+      TargetPlatform.macOS: BackdropTransitions(),
+      TargetPlatform.windows: BackdropTransitions(),
+      TargetPlatform.fuchsia: BackdropTransitions(),
+    }),
+    dividerTheme: DividerThemeData(color: p.line, space: 1, thickness: 1),
+    appBarTheme: AppBarTheme(
+      backgroundColor: p.deep,
       foregroundColor: Colors.white,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      shape: Border(bottom: BorderSide(color: coral, width: 3)),
+      shape: Border(bottom: BorderSide(color: p.accent, width: 3)),
       titleTextStyle: TextStyle(
-          fontFamily: 'Inter',
+          fontFamily: family,
           fontWeight: FontWeight.w600,
           fontSize: 17,
           color: Colors.white),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: p.surface,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: inkLine)),
+          side: BorderSide(color: p.line)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: p.surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      labelStyle: const TextStyle(color: inkMuted),
-      border: border(inkField),
-      enabledBorder: border(inkField),
-      focusedBorder: border(coral, 1.8),
+      labelStyle: TextStyle(color: p.muted),
+      border: border(p.field),
+      enabledBorder: border(p.field),
+      focusedBorder: border(p.accent, 1.8),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-          backgroundColor: ink,
-          foregroundColor: Colors.white,
+          backgroundColor: Look.button,
+          foregroundColor: Look.onButton,
           shape: shape,
           minimumSize: const Size(0, 48),
           textStyle: label,
@@ -88,59 +103,71 @@ ThemeData brightforthTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-          foregroundColor: ink,
-          side: const BorderSide(color: inkField),
+          foregroundColor: p.text,
+          side: BorderSide(color: p.field),
           shape: shape,
           minimumSize: const Size(0, 48),
           textStyle: label,
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14)),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: ink, textStyle: label),
+      style: TextButton.styleFrom(
+          foregroundColor: dark ? p.accent : p.text, textStyle: label),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       height: 68,
-      indicatorColor: coral.withValues(alpha: 0.16),
+      indicatorColor: p.accent.withValues(alpha: 0.18),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: Colors.white,
-      indicatorColor: coral.withValues(alpha: 0.16),
-      selectedIconTheme: const IconThemeData(color: ink),
-      unselectedIconTheme: const IconThemeData(color: inkMuted),
-      selectedLabelTextStyle: const TextStyle(
-          color: ink, fontWeight: FontWeight.w600, fontSize: 12),
-      unselectedLabelTextStyle: const TextStyle(color: inkMuted, fontSize: 12),
+      backgroundColor: p.surface,
+      indicatorColor: p.accent.withValues(alpha: 0.18),
+      selectedIconTheme: IconThemeData(color: p.text),
+      unselectedIconTheme: IconThemeData(color: p.muted),
+      selectedLabelTextStyle:
+          TextStyle(color: p.text, fontWeight: FontWeight.w600, fontSize: 12),
+      unselectedLabelTextStyle: TextStyle(color: p.muted, fontSize: 12),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: Colors.white,
+      backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      titleTextStyle: const TextStyle(
-          fontFamily: 'Inter',
+      titleTextStyle: TextStyle(
+          fontFamily: family,
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: ink),
+          color: p.text),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Colors.white,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: ink,
-      actionTextColor: coral,
-      contentTextStyle: const TextStyle(
-          fontFamily: 'Inter', color: Colors.white, fontSize: 14),
+      backgroundColor: dark ? p.field : p.deep,
+      actionTextColor: dark ? p.text : p.accent,
+      contentTextStyle:
+          TextStyle(fontFamily: family, color: Colors.white, fontSize: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: coral),
-    listTileTheme: const ListTileThemeData(iconColor: inkSoft),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: p.accent),
+    listTileTheme: ListTileThemeData(iconColor: p.text.withValues(alpha: 0.85)),
   );
+  final text = base.textTheme
+      .merge(const TextTheme(
+        headlineSmall:
+            TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+        titleLarge: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+        titleMedium: TextStyle(fontWeight: FontWeight.w600),
+        titleSmall: TextStyle(fontWeight: FontWeight.w600),
+        labelLarge: TextStyle(fontWeight: FontWeight.w600),
+      ))
+      .apply(bodyColor: p.text, displayColor: p.text);
+  return base.copyWith(textTheme: text);
 }
 
 void toast(BuildContext c, String text) =>
@@ -246,7 +273,7 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: 12),
           Text(text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: inkMuted, height: 1.45)),
+              style: TextStyle(color: inkMuted, height: 1.45)),
         ]),
       );
 }

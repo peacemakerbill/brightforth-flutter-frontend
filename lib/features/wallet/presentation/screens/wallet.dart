@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../account/presentation/screens/protect.dart';
@@ -760,8 +761,10 @@ class _BalanceState extends State<_Balance> {
             child: Column(children: [
               const Text('Available balance', style: TextStyle(color: paper)),
               Text(usd(balance),
-                  style: const TextStyle(
-                      color: coral, fontSize: 34, fontWeight: FontWeight.w700)),
+                  style: TextStyle(
+                      color: accent,
+                      fontSize: 34,
+                      fontWeight: FontWeight.w700)),
               if (_equivalent() != null)
                 Text(_equivalent()!, style: const TextStyle(color: paper)),
               if (me['accountNumber'] != null)

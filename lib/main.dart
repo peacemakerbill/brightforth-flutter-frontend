@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/network/api.dart';
 import 'core/ui/ui.dart';
 import 'core/widgets/brand.dart';
+import 'features/account/presentation/screens/appearance.dart';
 import 'features/auth/presentation/widgets/prompt_watcher.dart';
 import 'features/admin/presentation/screens/admin.dart';
 import 'features/funding/presentation/screens/campaigns.dart';
@@ -14,7 +15,11 @@ import 'features/account/presentation/screens/profile.dart';
 import 'features/wallet/presentation/screens/wallet.dart';
 import 'features/account/presentation/screens/sponsor.dart';
 
-void main() => runApp(const Brightforth());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await appearance.load();
+  runApp(const Brightforth());
+}
 
 class Brightforth extends StatefulWidget {
   const Brightforth({super.key});
@@ -22,16 +27,32 @@ class Brightforth extends StatefulWidget {
   State<Brightforth> createState() => _BrightforthState();
 }
 
-class _BrightforthState extends State<Brightforth> {
+class _BrightforthState extends State<Brightforth> with WidgetsBindingObserver {
   late Future<bool> session = Api.restore();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    appearance.addListener(_restyle);
     Api.onSessionEnded = () {
       if (mounted) changed();
     };
   }
+
+  @override
+  void dispose() {
+    appearance.removeListener(_restyle);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _restyle() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangePlatformBrightness() => appearance.deviceChanged();
 
   void changed() => setState(() {
         session = Future.value(Api.token != null);
@@ -43,6 +64,15 @@ class _BrightforthState extends State<Brightforth> {
         title: 'Brightforth',
         debugShowCheckedModeBanner: false,
         theme: brightforthTheme(),
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+                textScaler: TextScaler.linear(
+                    media.textScaler.scale(1) * appearance.scale)),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
         home: FutureBuilder<bool>(
           future: session,
           builder: (c, s) {
@@ -127,11 +157,20 @@ class _HomeState extends State<Home> {
                     color: Color(0xFFCFCFD6))),
           ],
         ]),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.palette_outlined),
+            tooltip: 'Appearance',
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const AppearanceScreen())),
+          ),
+          const SizedBox(width: 6),
+        ],
       ),
       body: wide
           ? Row(children: [
               NavigationRail(
-                backgroundColor: Colors.white,
+                backgroundColor: surface,
                 selectedIndex: index,
                 onDestinationSelected: select,
                 labelType: NavigationRailLabelType.all,

@@ -229,6 +229,17 @@ flutter build windows --release --dart-define-from-file=config/env/production.js
 
 Each one builds on its own operating system.
 
+## Appearance
+
+Under **Appearance** (the palette button at the top right, or Profile) a person picks:
+
+- one of eight themes, each with its own colours and its own animated background pattern: Brightforth (lattice), Ocean (tides), Forest (honeycomb), Dusk (orbits), Sandstone (strata), Slate (halftone), Rose (silk) and Midnight (constellation);
+- light, dark, or whatever the device uses;
+- one of eight fonts: Inter, Poppins, Source Sans, Nunito, Lora, Playfair Display, Space Grotesk and IBM Plex Mono;
+- a text size, and whether the background moves. It stands still when the device asks for reduced motion.
+
+The choice is kept on the device. The colours live in `lib/core/ui/look.dart` as one palette per theme and mode, and screens read them through `accent`, `strong`, `inkMuted`, `inkLine` and `surface` from `core/ui/ui.dart`. `paper`, `ink` and `coral` are the brand colours and never change, so the logo and the dark panels stay as designed. To add a theme, add a `ThemeSpec` to `themes`. To add a font, put its files in `assets/fonts`, list them in `pubspec.yaml` and add an `AppFont` to `fonts`. The font licences are in `assets/fonts/LICENSES.txt`.
+
 ## Icons and splash screens
 
 The icon is the Brightforth mark: the white and coral chevrons on an ink tile.

@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -114,10 +115,10 @@ class _SecondStepDialogState extends State<SecondStepDialog> {
                   if (method == 'prompt')
                     Text('${step['number']}',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 64,
                             fontWeight: FontWeight.w700,
-                            color: ink))
+                            color: strong))
                   else ...[
                     TextField(
                       controller: code,

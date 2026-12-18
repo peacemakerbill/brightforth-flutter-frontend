@@ -70,7 +70,7 @@ class _VoiceButtonState extends State<VoiceButton> {
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: recording ? 'Stop and send' : 'Record a voice note',
-        color: recording ? coral : null,
+        color: recording ? accent : null,
         icon: Icon(recording ? Icons.stop_circle : Icons.mic_none),
         onPressed: sending ? null : toggle,
       );
@@ -115,7 +115,7 @@ class _AudioBubbleState extends State<AudioBubble> {
       Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
             tooltip: playing ? 'Pause' : 'Play',
-            color: coral,
+            color: accent,
             iconSize: 36,
             icon: Icon(playing ? Icons.pause_circle : Icons.play_circle),
             onPressed: toggle),

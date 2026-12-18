@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -262,8 +263,7 @@ class _FeedScreenState extends State<FeedScreen> {
                       Text((p['authorName'] ?? 'Member').toString(),
                           style: const TextStyle(fontWeight: FontWeight.w700)),
                       Text('${ago(p['createdAt'])}$edited',
-                          style:
-                              const TextStyle(color: inkMuted, fontSize: 12)),
+                          style: TextStyle(color: inkMuted, fontSize: 12)),
                     ]),
               ),
             ),

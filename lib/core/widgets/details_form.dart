@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../constants/countries.dart';
 import '../ui/ui.dart';
@@ -122,8 +123,8 @@ class SectionTitle extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: Text(text,
-              style: const TextStyle(
-                  color: ink, fontWeight: FontWeight.w700, fontSize: 16)),
+              style: TextStyle(
+                  color: strong, fontWeight: FontWeight.w700, fontSize: 16)),
         ),
       );
 }

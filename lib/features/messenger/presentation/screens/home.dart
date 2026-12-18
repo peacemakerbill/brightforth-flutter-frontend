@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
 import 'calls.dart';
@@ -9,14 +10,14 @@ class MessagesHome extends StatelessWidget {
   const MessagesHome({super.key});
 
   @override
-  Widget build(BuildContext context) => const DefaultTabController(
+  Widget build(BuildContext context) => DefaultTabController(
         length: 3,
         child: Column(children: [
           Material(
-            color: Colors.white,
+            color: surface,
             child: TabBar(
-              labelColor: ink,
-              indicatorColor: coral,
+              labelColor: strong,
+              indicatorColor: accent,
               tabs: [
                 Tab(text: 'Chats'),
                 Tab(text: 'Statuses'),

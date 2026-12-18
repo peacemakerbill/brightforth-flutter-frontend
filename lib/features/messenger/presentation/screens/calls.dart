@@ -527,7 +527,8 @@ class _IncomingCallsState extends State<IncomingCalls> {
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        icon: Icon(video ? Icons.videocam : Icons.call, color: coral, size: 40),
+        icon:
+            Icon(video ? Icons.videocam : Icons.call, color: accent, size: 40),
         title: Text('$from is calling'),
         content: Text(video ? 'Video call' : 'Voice call',
             textAlign: TextAlign.center),
@@ -640,7 +641,7 @@ class _CallsTabState extends State<CallsTab> {
           return Card(
             child: ListTile(
               leading: Icon(x['type'] == 'VIDEO' ? Icons.videocam : Icons.call,
-                  color: open ? coral : ink),
+                  color: open ? accent : strong),
               title:
                   Text(label(x), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(x['status'].toString().toLowerCase()),

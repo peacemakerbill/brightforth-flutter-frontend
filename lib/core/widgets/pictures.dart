@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../network/api.dart';
 import '../network/media.dart';
@@ -11,8 +12,8 @@ class PictureStrip extends StatelessWidget {
 
   Widget picture(String url, BoxFit fit) => Image.network(url,
       fit: fit,
-      errorBuilder: (context, error, stack) => const Center(
-          child: Icon(Icons.broken_image_outlined, color: inkMuted)));
+      errorBuilder: (context, error, stack) =>
+          Center(child: Icon(Icons.broken_image_outlined, color: inkMuted)));
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +60,7 @@ Future<List<String>?> choosePictures(BuildContext context,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Up to $most pictures, each under 5 MB.',
-                    style: const TextStyle(color: inkMuted)),
+                    style: TextStyle(color: inkMuted)),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (var i = 0; i < ids.length; i++)

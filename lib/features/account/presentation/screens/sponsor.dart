@@ -62,7 +62,7 @@ class _SponsorScreenState extends State<SponsorScreen> {
         ),
       _ => (
           Icons.volunteer_activism,
-          coral,
+          accent,
           'Become a sponsor',
           'Sponsors back the ideas people are building and help others clear their debts.'
         ),

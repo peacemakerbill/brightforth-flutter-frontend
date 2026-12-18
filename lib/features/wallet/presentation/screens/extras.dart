@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../account/presentation/screens/protect.dart';
@@ -772,7 +773,7 @@ class _NotificationsSheetState extends _SheetState<NotificationsSheet> {
               isThreeLine: true,
               trailing: n['read'] == true
                   ? null
-                  : const Icon(Icons.circle, size: 10, color: coral),
+                  : Icon(Icons.circle, size: 10, color: accent),
               enabled: !busy,
               onTap: () => open(n),
             ),

@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -188,7 +189,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
             const SizedBox(height: 4),
             Text(
                 'By ${c['ownerName'] ?? 'a Brightforth member'}${owner ? ' (you)' : ''}',
-                style: const TextStyle(color: inkMuted)),
+                style: TextStyle(color: inkMuted)),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 4, children: [
               Chip(label: Text(statusText(c['status']))),
@@ -201,7 +202,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
                         category[0] + category.substring(1).toLowerCase())),
             ]),
             const SizedBox(height: 12),
-            LinearProgressIndicator(value: fraction(c), color: coral),
+            LinearProgressIndicator(value: fraction(c), color: accent),
             const SizedBox(height: 8),
             Text('${money(raised)} raised of ${money(target)}',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -211,11 +212,11 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
                   '${d['contributions'] ?? 0} contributions',
                   if (days.isNotEmpty) days,
                 ].join(', '),
-                style: const TextStyle(color: inkMuted)),
+                style: TextStyle(color: inkMuted)),
             if (c['status'] == 'LIVE' && !owner) ...[
               const SizedBox(height: 14),
               ended
-                  ? const Text(
+                  ? Text(
                       'This campaign has ended and is not taking contributions.',
                       style: TextStyle(color: inkMuted))
                   : FilledButton(
@@ -274,7 +275,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
                     style:
                         TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
             if (sponsors.isEmpty)
-              const Padding(
+              Padding(
                   padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Text('Be the first to back this campaign.',
                       style: TextStyle(color: inkMuted))),

@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -382,7 +383,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget bubble(Map<String, dynamic> m) {
     final mine = m['senderId'] == Api.user['id'];
     final gone = m['deletedForEveryone'] == true;
-    final fg = mine ? paper : ink;
+    final fg = mine ? paper : strong;
     final text = (m['content'] ?? '').toString();
     final url = m['mediaUrl']?.toString();
     final place = m['location'];
@@ -400,7 +401,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
           constraints: const BoxConstraints(maxWidth: 420),
           decoration: BoxDecoration(
-              color: mine ? ink : Colors.white,
+              color: mine ? mineBubble : surface,
               borderRadius: BorderRadius.circular(16)),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -408,8 +409,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text((m['senderName'] ?? '').toString(),
-                    style: const TextStyle(
-                        color: coral,
+                    style: TextStyle(
+                        color: accent,
                         fontSize: 12,
                         fontWeight: FontWeight.w600)),
               ),
@@ -420,8 +421,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 decoration: BoxDecoration(
                     color: fg.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
-                    border:
-                        const Border(left: BorderSide(color: coral, width: 3))),
+                    border: Border(left: BorderSide(color: accent, width: 3))),
                 child: Text((preview['content'] ?? 'Attachment').toString(),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -473,7 +473,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                               : m['messageType'] == 'VOICE'
                                   ? Icons.mic_none
                                   : Icons.insert_drive_file_outlined,
-                          color: coral),
+                          color: accent),
                       const SizedBox(width: 8),
                       Flexible(
                           child: Text((m['fileName'] ?? 'File').toString(),
@@ -491,7 +491,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.location_on, color: coral),
+                      Icon(Icons.location_on, color: accent),
                       const SizedBox(width: 6),
                       Flexible(
                           child: Text(
@@ -517,7 +517,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
               if (mine && !gone) ...[
                 const SizedBox(width: 4),
                 Icon(read ? Icons.done_all : Icons.done,
-                    size: 14, color: read ? coral : fg.withValues(alpha: 0.55)),
+                    size: 14,
+                    color: read ? accent : fg.withValues(alpha: 0.55)),
               ],
             ]),
             if (reactions is Map && reactions.isNotEmpty && !gone)
@@ -576,8 +577,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 16)),
               if (otherTyping)
-                const Text('typing...',
-                    style: TextStyle(fontSize: 12, color: coral)),
+                Text('typing...',
+                    style: TextStyle(fontSize: 12, color: accent)),
             ]),
           ),
         ]),
@@ -633,11 +634,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
         if (banner != null)
           Container(
-            color: Colors.white,
+            color: surface,
             padding: const EdgeInsets.only(left: 16),
             child: Row(children: [
               Icon(editing != null ? Icons.edit_outlined : Icons.reply,
-                  size: 18, color: coral),
+                  size: 18, color: accent),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -688,7 +689,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send, color: coral),
+                      : Icon(Icons.send, color: accent),
                   onPressed: sending ? null : send),
             ]),
           ),

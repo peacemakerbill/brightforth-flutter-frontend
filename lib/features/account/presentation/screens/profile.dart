@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'account_activity.dart';
 import 'privacy.dart';
 import 'protect.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/constants/countries.dart';
 import '../../../../core/ui/ui.dart';
+import 'appearance.dart';
 import 'edit_details.dart';
 import '../../../auth/presentation/screens/password.dart';
 import '../../../funding/data/repositories/ai_repository.dart';
@@ -54,7 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
 
   Widget section(String title, List<(IconData, String, String)> rows) => Card(
-        color: Colors.white,
+        color: surface,
         margin: const EdgeInsets.only(top: 16),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -63,28 +65,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
               child: Text(title,
-                  style: const TextStyle(
-                      color: ink, fontWeight: FontWeight.w700, fontSize: 16)),
+                  style: TextStyle(
+                      color: strong,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16)),
             ),
             for (final (icon, label, text) in rows)
               ListTile(
-                leading: Icon(icon, color: coral),
+                leading: Icon(icon, color: accent),
                 title: Text(label,
-                    style:
-                        const TextStyle(fontSize: 12, color: Colors.black54)),
+                    style: TextStyle(fontSize: 12, color: inkMuted)),
                 subtitle: SelectableText(text,
-                    style:
-                        const TextStyle(fontSize: 15, color: Colors.black87)),
+                    style: TextStyle(fontSize: 15, color: strong)),
               ),
           ]),
         ),
       );
 
   Widget action(IconData icon, String text, VoidCallback onTap) => Card(
-        color: Colors.white,
+        color: surface,
         margin: const EdgeInsets.only(top: 10),
         child: ListTile(
-          leading: Icon(icon, color: ink),
+          leading: Icon(icon, color: strong),
           title: Text(text),
           trailing: const Icon(Icons.chevron_right),
           onTap: onTap,
@@ -173,7 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(children: [
                   CircleAvatar(
                     radius: 48,
-                    backgroundColor: coral,
+                    backgroundColor: accent,
                     child: Text(initials,
                         style: const TextStyle(
                             fontSize: 34,
@@ -189,7 +191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           color: paper)),
                   if (Api.user['username'] != null)
                     SelectableText('@${Api.user['username']}',
-                        style: const TextStyle(color: coral, fontSize: 16)),
+                        style: TextStyle(color: accent, fontSize: 16)),
                   const SizedBox(height: 14),
                   Wrap(
                       spacing: 8,
@@ -237,6 +239,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ]),
               const SizedBox(height: 8),
+              action(
+                  Icons.palette_outlined,
+                  'Appearance',
+                  () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const AppearanceScreen()))),
               action(Icons.edit_outlined, 'Edit my details', edit),
               action(Icons.badge_outlined, 'Verify my identity', verify),
               action(Icons.public, 'Edit public profile', publicProfile),

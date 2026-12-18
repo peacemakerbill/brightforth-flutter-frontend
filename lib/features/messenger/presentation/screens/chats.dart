@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -214,7 +215,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           const SizedBox(width: 8),
           PopupMenuButton<String>(
             tooltip: 'New',
-            icon: const Icon(Icons.add_circle, color: coral, size: 36),
+            icon: Icon(Icons.add_circle, color: accent, size: 36),
             onSelected: (v) {
               switch (v) {
                 case 'chat':
@@ -280,12 +281,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 if (c['chatType'] != 'GROUP' &&
                     c['otherUser'] is Map &&
                     c['otherUser']['online'] == true)
-                  const Positioned(
+                  Positioned(
                       right: 0,
                       bottom: 0,
                       child: CircleAvatar(
                           radius: 7,
-                          backgroundColor: Colors.white,
+                          backgroundColor: surface,
                           child: CircleAvatar(
                               radius: 5, backgroundColor: Colors.green))),
               ]),
@@ -298,7 +299,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
               trailing: (c['unreadCount'] ?? 0) > 0
                   ? Badge(
                       label: Text('${c['unreadCount']}'),
-                      backgroundColor: coral)
+                      backgroundColor: accent)
                   : null,
               onTap: () =>
                   open(c['id'].toString(), title(c), c['groupId']?.toString()),

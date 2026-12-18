@@ -149,9 +149,9 @@ class BrandMarkPainter extends CustomPainter {
 
 /// The two chevrons lighting up in turn, for anywhere the app is waiting.
 class BrandSpinner extends StatefulWidget {
-  const BrandSpinner({super.key, this.size = 44, this.small = ink});
+  const BrandSpinner({super.key, this.size = 44, this.small});
   final double size;
-  final Color small;
+  final Color? small;
 
   @override
   State<BrandSpinner> createState() => _BrandSpinnerState();
@@ -196,7 +196,8 @@ class _BrandSpinnerState extends State<BrandSpinner>
           builder: (context, _) => CustomPaint(
             size: Size.square(widget.size),
             painter: BrandMarkPainter(
-              small: widget.small.withValues(alpha: still ? 1 : _glow(0)),
+              small: (widget.small ?? strong)
+                  .withValues(alpha: still ? 1 : _glow(0)),
               big: coral.withValues(alpha: still ? 1 : _glow(0.18)),
             ),
           ),

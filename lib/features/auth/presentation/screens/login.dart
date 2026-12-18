@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/brand.dart';
@@ -58,14 +59,14 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         padding: const EdgeInsets.all(48),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             BrandLogo(height: 68),
             SizedBox(height: 28),
             Text("Your future doesn't have to look like your past.",
-                style: TextStyle(fontSize: 22, color: coral, height: 1.4)),
+                style: TextStyle(fontSize: 22, color: accent, height: 1.4)),
             SizedBox(height: 36),
             _Point(Icons.lightbulb_outline, 'Get your ideas funded'),
             _Point(Icons.handshake_outlined, 'Get help clearing a debt'),
@@ -82,21 +83,21 @@ class _LoginScreenState extends State<LoginScreen> {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: register ? 680 : 440),
             child: Card(
-              color: Colors.white,
+              color: surface,
               child: Padding(
                 padding: const EdgeInsets.all(28),
                 child: Form(
                   key: form,
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (MediaQuery.sizeOf(context).width < 1000) ...const [
-                      BrandLogo(height: 46, onDark: false),
+                    if (MediaQuery.sizeOf(context).width < 1000) ...[
+                      BrandLogo(height: 46, onDark: Look.dark),
                       SizedBox(height: 24),
                     ],
                     Text(register ? 'Create your account' : 'Welcome back',
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
-                            color: ink)),
+                            color: strong)),
                     const SizedBox(height: 6),
                     Text(
                         register
@@ -235,7 +236,7 @@ class _Point extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(children: [
-          Icon(icon, color: coral),
+          Icon(icon, color: accent),
           const SizedBox(width: 12),
           Flexible(
               child: Text(text,

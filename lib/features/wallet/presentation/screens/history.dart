@@ -320,7 +320,7 @@ class _HistoryTabState extends State<HistoryTab> {
             trailing: Text(_signed(e['amount']),
                 style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: ((e['amount'] as num?) ?? 0) < 0 ? ink : coral)),
+                    color: ((e['amount'] as num?) ?? 0) < 0 ? strong : accent)),
             onTap: () => _show(e),
           ),
         if (loading)
