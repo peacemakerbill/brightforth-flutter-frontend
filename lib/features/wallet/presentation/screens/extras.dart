@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
@@ -357,7 +358,9 @@ class _RequestsSheetState extends _SheetState<RequestsSheet> {
       return;
     }
     await run(() async {
-      await WalletRepository.postPayRequest(code);
+      await confirmed(context, () async {
+        await WalletRepository.postPayRequest(code);
+      });
       await widget.onPaid();
       return 'Paid ${_money(sum)} to $who.';
     });
@@ -525,8 +528,11 @@ class _TopupsSheetState extends _SheetState<TopupsSheet> {
     });
     if (frequency == null || !mounted) return;
     await run(() async {
-      final t = await WalletRepository.postTopup(
-          {'amount': amount, 'frequency': frequency});
+      late Map<String, dynamic> t;
+      await confirmed(context, () async {
+        t = await WalletRepository.postTopup(
+            {'amount': amount, 'frequency': frequency});
+      });
       return '${usd(amount)} ${frequency == 'WEEKLY' ? 'every week' : 'every month'} is set. The first charge is on ${_stamp(t['nextRunAt'])}.';
     });
   }
@@ -604,6 +610,181 @@ class _TopupsSheetState extends _SheetState<TopupsSheet> {
             enabled: !busy,
             onTap: add,
           ),
+        ],
+      );
+}
+
+// -------------------------------------------------------------------- limits
+
+/// How much can leave the wallet. The platform sets a limit for one payment and one for any 24 hours, and a person may
+/// set a lower daily limit of their own.
+class LimitsSheet extends StatefulWidget {
+  const LimitsSheet({super.key});
+  @override
+  State<LimitsSheet> createState() => _LimitsSheetState();
+}
+
+class _LimitsSheetState extends _SheetState<LimitsSheet> {
+  Map<String, dynamic> limits = {};
+
+  @override
+  Future<void> load() async {
+    limits = await WalletRepository.getLimits();
+  }
+
+  Future<void> change() async {
+    final v = await ask(context, 'My daily limit',
+        ['Most to send or withdraw in 24 hours, in USD']);
+    if (v == null || !mounted) return;
+    final amount = _amount(v[0]);
+    if (amount <= 0) {
+      toast(context, 'Enter an amount');
+      return;
+    }
+    await run(() async {
+      await confirmed(context, () async {
+        await WalletRepository.postLimit(amount);
+      });
+      return 'Your daily limit is now ${usd(amount)}.';
+    });
+  }
+
+  Future<void> clear() async {
+    if (!await _sure(context, 'Remove your own limit?',
+            'The platform limit of ${_money(limits['platformDailyUsd'])} will apply.',
+            yes: 'Remove') ||
+        !mounted) {
+      return;
+    }
+    await run(() async {
+      await confirmed(context, () async {
+        await WalletRepository.postLimit(null);
+      });
+      return 'Your own limit was removed.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final own = limits['myDailyUsd'];
+    return frame(
+      'Spending limits',
+      'These apply to withdrawals, transfers and paid requests, fee included. The 24 hours roll, so there is no midnight reset. '
+          'A lower limit of your own protects you if someone else ever gets into your session.',
+      [
+        if (limits.isNotEmpty) ...[
+          ListTile(
+            title: const Text('One payment'),
+            subtitle: Text('Up to ${_money(limits['perTransactionUsd'])}'),
+          ),
+          ListTile(
+            title: const Text('Any 24 hours'),
+            subtitle: Text(
+                'Up to ${_money(limits['dailyUsd'])}. Used ${_money(limits['spentUsd'])}, ${_money(limits['leftUsd'])} left'),
+          ),
+          ListTile(
+            title: const Text('My own daily limit'),
+            subtitle: Text(own == null
+                ? 'None set. The platform limit of ${_money(limits['platformDailyUsd'])} applies'
+                : _money(own)),
+          ),
+        ],
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.speed),
+          title: const Text('Set my daily limit'),
+          subtitle: const Text('Asks for your password'),
+          enabled: !busy,
+          onTap: change,
+        ),
+        if (own != null)
+          ListTile(
+            leading: const Icon(Icons.close),
+            title: const Text('Remove my own limit'),
+            enabled: !busy,
+            onTap: clear,
+          ),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------ notifications
+
+/// Money received, requests, top-ups and limit changes. Tapping a line marks it as read.
+class NotificationsSheet extends StatefulWidget {
+  const NotificationsSheet({super.key});
+  @override
+  State<NotificationsSheet> createState() => _NotificationsSheetState();
+}
+
+class _NotificationsSheetState extends _SheetState<NotificationsSheet> {
+  List<Map<String, dynamic>> items = [];
+  int unread = 0;
+
+  @override
+  Future<void> load() async {
+    final r = await WalletRepository.getNotifications();
+    items = [
+      for (final n in (r['items'] as List?) ?? const [])
+        if (n is Map) Map<String, dynamic>.from(n),
+    ];
+    unread = ((r['unread'] as num?) ?? 0).toInt();
+  }
+
+  static IconData _icon(String kind) => switch (kind) {
+        'MONEY_IN' => Icons.south_west,
+        'MONEY_OUT' => Icons.north_east,
+        'REQUEST' => Icons.request_quote_outlined,
+        'TOPUP' => Icons.event_repeat,
+        _ => Icons.shield_outlined,
+      };
+
+  Future<void> open(Map<String, dynamic> n) async {
+    if (n['read'] == true) return;
+    await run(() async {
+      await WalletRepository.postNotificationRead('${n['id']}');
+      return '';
+    });
+  }
+
+  Future<void> readAll() => run(() async {
+        await WalletRepository.postNotificationsReadAll();
+        return '';
+      });
+
+  @override
+  Widget build(BuildContext context) => frame(
+        'Notifications',
+        'The last 50, kept for 90 days.',
+        [
+          if (!loading && items.isEmpty && problem == null)
+            const ListTile(title: Text('Nothing yet')),
+          for (final n in items)
+            ListTile(
+              leading: Icon(_icon('${n['kind']}')),
+              title: Text('${n['title']}',
+                  style: TextStyle(
+                      fontWeight: n['read'] == true
+                          ? FontWeight.w400
+                          : FontWeight.w700)),
+              subtitle: Text('${n['text']}\n${_stamp(n['createdAt'])}'),
+              isThreeLine: true,
+              trailing: n['read'] == true
+                  ? null
+                  : const Icon(Icons.circle, size: 10, color: coral),
+              enabled: !busy,
+              onTap: () => open(n),
+            ),
+          if (unread > 0) ...[
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.done_all),
+              title: Text('Mark all $unread as read'),
+              enabled: !busy,
+              onTap: readAll,
+            ),
+          ],
         ],
       );
 }

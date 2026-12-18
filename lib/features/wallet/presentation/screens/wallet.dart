@@ -127,6 +127,18 @@ class _BalanceState extends State<_Balance> {
     refresh();
     _loadProviders();
     _loadRates();
+    _loadUnread();
+  }
+
+  int unread = 0;
+
+  Future<void> _loadUnread() async {
+    try {
+      final n = await WalletRepository.getUnread();
+      if (mounted) setState(() => unread = n);
+    } catch (_) {
+      // The count is only a hint, so a failure just leaves it as it was.
+    }
   }
 
   Future<void> _loadRates() async {
@@ -707,6 +719,21 @@ class _BalanceState extends State<_Balance> {
         builder: (c) => const TopupsSheet(),
       );
 
+  Future<void> _limits() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => const LimitsSheet(),
+      );
+
+  Future<void> _notifications() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => const NotificationsSheet(),
+    );
+    await _loadUnread();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (problem != null) {
@@ -721,7 +748,10 @@ class _BalanceState extends State<_Balance> {
               ])));
     }
     return RefreshIndicator(
-      onRefresh: refresh,
+      onRefresh: () async {
+        await refresh();
+        await _loadUnread();
+      },
       child: ListView(padding: const EdgeInsets.all(16), children: [
         Card(
           color: ink,
@@ -796,6 +826,20 @@ class _BalanceState extends State<_Balance> {
           subtitle: const Text('Add money from your card every week or month'),
           trailing: const Icon(Icons.chevron_right),
           onTap: _topups,
+        ),
+        ListTile(
+          title: const Text('Spending limits'),
+          subtitle: const Text('The most that can leave your wallet'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _limits,
+        ),
+        ListTile(
+          title: const Text('Notifications'),
+          subtitle: Text(unread > 0
+              ? '$unread unread'
+              : 'Money received, requests and top-ups'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _notifications,
         ),
         TextButton(onPressed: refresh, child: const Text('Refresh')),
       ]),

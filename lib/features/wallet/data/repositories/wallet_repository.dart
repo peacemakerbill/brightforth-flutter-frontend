@@ -136,6 +136,30 @@ class WalletRepository {
     await Api.delete('$wallet/wallet/topups/$id');
   }
 
+  static Future<Map<String, dynamic>> getLimits() async =>
+      _map(await Api.get('$wallet/wallet/limits'));
+
+  /// A null amount removes the person's own limit.
+  static Future<Map<String, dynamic>> postLimit(num? dailyUsd) async =>
+      _map(await Api.post('$wallet/wallet/limits', {'dailyUsd': dailyUsd}));
+
+  static Future<Map<String, dynamic>> getNotifications() async =>
+      _map(await Api.get('$wallet/wallet/notifications'));
+
+  static Future<int> getUnread() async =>
+      ((_map(await Api.get('$wallet/wallet/notifications/unread'))['unread']
+                  as num?) ??
+              0)
+          .toInt();
+
+  static Future<void> postNotificationRead(String id) async {
+    await Api.post('$wallet/wallet/notifications/$id/read', {});
+  }
+
+  static Future<void> postNotificationsReadAll() async {
+    await Api.post('$wallet/wallet/notifications/read-all', {});
+  }
+
   static Future<void> putDefaultCard(String id) async {
     await Api.put('$wallet/wallet/stripe/cards/$id/default');
   }
