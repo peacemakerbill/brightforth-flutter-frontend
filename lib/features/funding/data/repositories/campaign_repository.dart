@@ -41,6 +41,9 @@ class CampaignRepository {
   static Future<dynamic> getCampaigns(Object? suffix) =>
       Api.get('$funding/campaigns$suffix');
 
+  static Future<dynamic> getCampaignById(Object? id) =>
+      Api.get('$funding/campaigns/$id');
+
   static Future<dynamic> postCampaignsMilestonesEvidence(
           Object? campaignId, Object? milestoneId, Object? body,
           {String? key}) =>
