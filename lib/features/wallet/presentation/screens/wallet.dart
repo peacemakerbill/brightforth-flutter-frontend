@@ -4,6 +4,7 @@ import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'history.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
 class WalletScreen extends StatelessWidget {
@@ -11,10 +12,16 @@ class WalletScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const DefaultTabController(
-        length: 2,
+        length: 3,
         child: Column(children: [
-          TabBar(tabs: [Tab(text: 'Wallet'), Tab(text: 'Activity')]),
-          Expanded(child: TabBarView(children: [_Balance(), _Activity()])),
+          TabBar(tabs: [
+            Tab(text: 'Wallet'),
+            Tab(text: 'Activity'),
+            Tab(text: 'History'),
+          ]),
+          Expanded(
+              child: TabBarView(
+                  children: [_Balance(), _Activity(), HistoryTab()])),
         ]),
       );
 }
@@ -104,12 +111,138 @@ class _BalanceState extends State<_Balance> {
   final Map<String, String> keys = {};
   Set<String> noDeposit = {};
   Set<String> noWithdraw = {};
+  Map<String, dynamic> rates = {};
 
   @override
   void initState() {
     super.initState();
     refresh();
     _loadProviders();
+    _loadRates();
+  }
+
+  Future<void> _loadRates() async {
+    try {
+      final r = await WalletRepository.getRates();
+      if (mounted) {
+        setState(() => rates = Map<String, dynamic>.from(r['rates'] as Map));
+      }
+    } catch (_) {
+      // Without rates the balance simply shows in US dollars only.
+    }
+  }
+
+  String get _preferred => (me['preferredCurrency'] ?? 'USD').toString();
+
+  /// The balance in the display currency, or null when that is US dollars or the rate is not known.
+  String? _equivalent() {
+    final rate = rates[_preferred];
+    if (_preferred == 'USD' || rate is! num) return null;
+    return 'About $_preferred ${(balance * rate).toStringAsFixed(2)}';
+  }
+
+  Future<void> _setCurrency() async {
+    const common = [
+      'USD',
+      'KES',
+      'EUR',
+      'GBP',
+      'NGN',
+      'GHS',
+      'UGX',
+      'TZS',
+      'ZAR'
+    ];
+    final options = <String, String>{
+      for (final c in common)
+        if (c == 'USD' || rates.containsKey(c)) c: c,
+      'OTHER': 'Another currency',
+    };
+    var code = await _pick(context, 'Show my balance in', options);
+    if (code == null || !mounted) return;
+    if (code == 'OTHER') {
+      final v =
+          await ask(context, 'Currency code', ['Three letters, e.g. CAD']);
+      if (v == null || v[0].length != 3) return;
+      code = v[0].toUpperCase();
+    }
+    if (!mounted) return;
+    final chosen = code;
+    await attempt(context, () async {
+      final w = await WalletRepository.putPreferredCurrency(chosen);
+      if (mounted) setState(() => me = w);
+    });
+  }
+
+  /// Shows what a payment will cost and deliver before it is made. A server that cannot answer never blocks it.
+  Future<bool> _confirmQuote(
+      String type, String provider, double amount, String currency) async {
+    Map<String, dynamic> q;
+    try {
+      q = await WalletRepository.postQuote({
+        'type': type,
+        'provider': provider,
+        'amount': amount,
+        'currency': currency,
+      });
+    } catch (_) {
+      return true;
+    }
+    if (!mounted) return false;
+    String money(Object? v, Object? code) =>
+        '$code ${((v as num?) ?? 0).toStringAsFixed(2)}';
+    final enough = q['enoughBalance'] != false;
+    final lines = <String>[
+      if (type == 'DEPOSIT') ...[
+        'You pay: ${money(q['amount'], q['currency'])}',
+        'Your wallet gets: ${money(q['payoutAmount'], q['payoutCurrency'])}',
+      ] else ...[
+        'They receive: ${money(q['payoutAmount'], q['payoutCurrency'])}',
+        'Fee: ${money(q['fee'], q['feeCurrency'])}',
+        'Your wallet pays: ${money(q['totalUsd'], 'USD')}',
+      ],
+      if (q['rate'] is num && q['currency'] != q['payoutCurrency'])
+        'Rate: 1 ${q['currency']} = ${(q['rate'] as num).toStringAsFixed(4)} ${q['payoutCurrency']}',
+      'Arrives: ${q['arrival']}',
+      if (!enough)
+        'Your balance is ${money(q['balanceUsd'], 'USD')}, which is not enough.',
+    ];
+    final note = (q['note'] ?? '').toString();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(switch (type) {
+          'DEPOSIT' => 'Confirm the deposit',
+          'TRANSFER' => 'Confirm the transfer',
+          _ => 'Confirm the withdrawal',
+        }),
+        content: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final l in lines)
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Text(l)),
+                if (note.isNotEmpty)
+                  Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child:
+                          Text(note, style: Theme.of(c).textTheme.bodySmall)),
+              ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: enough ? () => Navigator.pop(c, true) : null,
+              child: const Text('Confirm')),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   /// Asks which providers this server can use, so the pickers show the rest as unavailable.
@@ -201,6 +334,11 @@ class _BalanceState extends State<_Balance> {
       },
       if (method == 'NOWPAYMENTS') 'nowPaymentsPriceCurrency': 'usd',
     };
+    if (!await _confirmQuote('DEPOSIT', method, amount,
+            method == 'NOWPAYMENTS' ? 'USD' : (body['currency'] as String)) ||
+        !mounted) {
+      return;
+    }
     await attempt(context, () async {
       final r = await WalletRepository.postDeposit(body);
       await _afterDeposit(method, r);
@@ -369,6 +507,11 @@ class _BalanceState extends State<_Balance> {
       toast(context, 'Enter an amount');
       return;
     }
+    if (!await _confirmQuote('WITHDRAWAL', method, body['amount'] as double,
+            body['currency'] as String) ||
+        !mounted) {
+      return;
+    }
     final slot = body.values.join(':');
     final key = keys.putIfAbsent(slot, Api.newKey);
     body['reference'] = key;
@@ -392,6 +535,9 @@ class _BalanceState extends State<_Balance> {
     final amount = _number(v[1]);
     if (v[0].isEmpty || amount <= 0) {
       toast(context, 'Enter their email and an amount');
+      return;
+    }
+    if (!await _confirmQuote('TRANSFER', 'WALLET', amount, 'USD') || !mounted) {
       return;
     }
     final slot = 'send:${v.join(':')}';
@@ -470,6 +616,8 @@ class _BalanceState extends State<_Balance> {
               Text(usd(balance),
                   style: const TextStyle(
                       color: coral, fontSize: 34, fontWeight: FontWeight.w700)),
+              if (_equivalent() != null)
+                Text(_equivalent()!, style: const TextStyle(color: paper)),
               if (me['accountNumber'] != null)
                 Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -502,6 +650,12 @@ class _BalanceState extends State<_Balance> {
           subtitle: Text((me['paypalEmail'] ?? 'Not set').toString()),
           trailing: const Icon(Icons.edit_outlined),
           onTap: _setPaypalEmail,
+        ),
+        ListTile(
+          title: const Text('Display currency'),
+          subtitle: Text('$_preferred. Your money is always kept in USD'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _setCurrency,
         ),
         ListTile(
           title: const Text('Cards'),

@@ -63,6 +63,30 @@ class WalletRepository {
       _map(await Api.post(
           '$wallet/wallet/stripe/card-setup/simulate', {'card': key}));
 
+  static Future<Map<String, dynamic>> getHistoryPage(
+      Map<String, String> query) async {
+    final q = Uri(queryParameters: query).query;
+    return _map(await Api.get('$wallet/transactions/search?$q'));
+  }
+
+  static Future<Map<String, dynamic>> getReceipt(String id) async =>
+      _map(await Api.get('$wallet/transactions/$id'));
+
+  static Future<Map<String, dynamic>> getStatementExport(
+          String from, String to) async =>
+      _map(await Api.get('$wallet/wallet/statement/export?from=$from&to=$to'));
+
+  static Future<Map<String, dynamic>> postQuote(
+          Map<String, dynamic> body) async =>
+      _map(await Api.post('$wallet/wallet/quote', body));
+
+  static Future<Map<String, dynamic>> getRates() async =>
+      _map(await Api.get('$wallet/wallet/rates'));
+
+  static Future<Map<String, dynamic>> putPreferredCurrency(String code) async =>
+      _map(await Api.put(
+          '$wallet/wallet/preferred-currency', {'currency': code}));
+
   static Future<void> putDefaultCard(String id) async {
     await Api.put('$wallet/wallet/stripe/cards/$id/default');
   }
