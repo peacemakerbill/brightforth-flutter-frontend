@@ -159,6 +159,22 @@ class _PersonScreenState extends State<PersonScreen> {
     });
   }
 
+  Future<void> changePicture() async {
+    final p = profile;
+    await attempt(context, () async {
+      final id = await Media.pickAndUpload();
+      if (id == null) return;
+      await SocialRepository.putProfilesMe({
+        'headline': p['headline'],
+        'bio': p['bio'],
+        'location': p['location'],
+        'avatarUrl': '/api/v1/media/$id',
+        'skills': (p['skills'] as List?) ?? const [],
+      });
+      await load();
+    });
+  }
+
   Widget count(String label, Object? n) =>
       Column(mainAxisSize: MainAxisSize.min, children: [
         Text('${n ?? 0}',
@@ -174,6 +190,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final headline = (p['headline'] ?? '').toString();
     final bio = (p['bio'] ?? '').toString();
     final place = (p['location'] ?? '').toString();
+    final avatar = Media.avatar(p['avatarUrl']);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -182,11 +199,14 @@ class _PersonScreenState extends State<PersonScreen> {
             CircleAvatar(
                 radius: 30,
                 backgroundColor: ink,
-                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w700))),
+                backgroundImage: avatar == null ? null : NetworkImage(avatar),
+                child: avatar != null
+                    ? null
+                    : Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700))),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -234,6 +254,11 @@ class _PersonScreenState extends State<PersonScreen> {
                   icon: const Icon(Icons.edit_outlined),
                   label: const Text('Edit profile'),
                   onPressed: editProfile),
+            if (mine)
+              OutlinedButton.icon(
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Change picture'),
+                  onPressed: changePicture),
             if (!mine)
               following
                   ? OutlinedButton(
