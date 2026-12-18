@@ -35,6 +35,28 @@ class WalletRepository {
           {String? key}) async =>
       _map(await Api.post('$wallet/wallet/transfer', body, key: key));
 
+  static Future<Map<String, dynamic>> getProviders() async =>
+      _map(await Api.get('$wallet/wallet/providers'));
+
+  static Future<Map<String, dynamic>> getStripeConnectAccount() async =>
+      _map(await Api.get('$wallet/wallet/stripe/connect/account'));
+
+  static Future<Map<String, dynamic>> postStripeConnectRefresh() async =>
+      _map(await Api.post('$wallet/wallet/stripe/connect/refresh', {}));
+
+  static Future<Map<String, dynamic>> postStripeConnectLink() async =>
+      _map(await Api.post('$wallet/wallet/stripe/connect/link', {}));
+
+  static Future<Map<String, dynamic>> postReconcileDeposit(Object? id) async =>
+      _map(await Api.post('$wallet/wallet/reconcile/deposit/$id', {}));
+
+  static Future<Map<String, dynamic>> postCancelDeposit(Object? id) async =>
+      _map(await Api.post('$wallet/wallet/reconcile/deposit/$id/cancel', {}));
+
+  static Future<Map<String, dynamic>> postReconcileWithdrawal(
+          Object? id) async =>
+      _map(await Api.post('$wallet/wallet/reconcile/withdrawal/$id', {}));
+
   static Future<List<dynamic>> getDeposits() async =>
       _list(await Api.get('$wallet/deposits/history'));
 

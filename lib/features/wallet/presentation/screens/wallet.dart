@@ -5,7 +5,7 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
 
-/// Every balance here is in US dollars. M-Pesa deposits are typed in shillings and converted.
+/// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
 
@@ -23,19 +23,52 @@ const _depositMethods = {
   'MPESA': 'M-Pesa',
   'STRIPE': 'Card',
   'PAYPAL': 'PayPal',
-  'FLUTTERWAVE': 'Mobile money or bank (Flutterwave)',
+  'FLUTTERWAVE': 'Mobile money (Flutterwave)',
   'NOWPAYMENTS': 'Crypto',
 };
 
 const _withdrawMethods = {
   'MPESA': 'M-Pesa',
+  'STRIPE': 'Bank account (Stripe)',
   'PAYPAL': 'PayPal',
-  'FLUTTERWAVE': 'Bank account (Flutterwave)',
+  'FLUTTERWAVE': 'Bank account or mobile money (Flutterwave)',
   'NOWPAYMENTS': 'Crypto',
 };
 
+/// A mobile money network Flutterwave can charge. It wants the country code and the local currency with it.
+class _Network {
+  const _Network(this.label, this.dialCode, this.network, this.currency);
+  final String label;
+  final String dialCode;
+  final String network;
+  final String currency;
+}
+
+const _networks = [
+  _Network('Ghana, MTN', '233', 'MTN', 'GHS'),
+  _Network('Ghana, Vodafone', '233', 'VODAFONE', 'GHS'),
+  _Network('Ghana, AirtelTigo', '233', 'AIRTELTIGO', 'GHS'),
+  _Network('Uganda, MTN', '256', 'MTN', 'UGX'),
+  _Network('Uganda, Airtel', '256', 'AIRTEL', 'UGX'),
+  _Network('Rwanda, MTN', '250', 'MTN', 'RWF'),
+  _Network('Rwanda, Airtel', '250', 'AIRTEL', 'RWF'),
+  _Network('Zambia, MTN', '260', 'MTN', 'ZMW'),
+  _Network('Zambia, Airtel', '260', 'AIRTEL', 'ZMW'),
+  _Network('Tanzania, Airtel', '255', 'AIRTEL', 'TZS'),
+];
+
+/// The number as Flutterwave wants it for a charge: no country code and no leading zero.
+String _national(String phone, String dialCode) {
+  var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.startsWith(dialCode) && digits.length > dialCode.length + 6) {
+    digits = digits.substring(dialCode.length);
+  }
+  return digits.startsWith('0') ? digits.substring(1) : digits;
+}
+
 Future<String?> _pick(
-    BuildContext context, String title, Map<String, String> options) {
+    BuildContext context, String title, Map<String, String> options,
+    {Set<String> unavailable = const {}}) {
   return showModalBottomSheet<String>(
     context: context,
     builder: (c) => SafeArea(
@@ -44,7 +77,14 @@ Future<String?> _pick(
             padding: const EdgeInsets.all(16),
             child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
         for (final e in options.entries)
-          ListTile(title: Text(e.value), onTap: () => Navigator.pop(c, e.key)),
+          ListTile(
+            title: Text(e.value),
+            subtitle: unavailable.contains(e.key)
+                ? const Text('Not set up on this server yet')
+                : null,
+            enabled: !unavailable.contains(e.key),
+            onTap: () => Navigator.pop(c, e.key),
+          ),
       ]),
     ),
   );
@@ -62,11 +102,37 @@ class _BalanceState extends State<_Balance> {
   Map<String, dynamic> me = {};
   String? problem;
   final Map<String, String> keys = {};
+  Set<String> noDeposit = {};
+  Set<String> noWithdraw = {};
 
   @override
   void initState() {
     super.initState();
     refresh();
+    _loadProviders();
+  }
+
+  /// Asks which providers this server can use, so the pickers show the rest as unavailable.
+  Future<void> _loadProviders() async {
+    try {
+      final p = await WalletRepository.getProviders();
+      final noD = <String>{};
+      final noW = <String>{};
+      for (final x in (p['providers'] as List?) ?? const []) {
+        if (x is! Map) continue;
+        final name = x['provider'].toString();
+        if (x['deposit'] != true) noD.add(name);
+        if (x['withdraw'] != true) noW.add(name);
+      }
+      if (mounted) {
+        setState(() {
+          noDeposit = noD;
+          noWithdraw = noW;
+        });
+      }
+    } catch (_) {
+      // A server without the list simply offers every provider.
+    }
   }
 
   num get balance => (me['balance'] as num?) ?? 0;
@@ -87,16 +153,23 @@ class _BalanceState extends State<_Balance> {
   }
 
   Future<void> deposit() async {
-    final method = await _pick(context, 'Add money with', _depositMethods);
+    final method = await _pick(context, 'Add money with', _depositMethods,
+        unavailable: noDeposit);
     if (method == null || !mounted) return;
+    _Network? network;
     final List<String>? v;
     switch (method) {
       case 'MPESA':
         v = await ask(context, 'Add money with M-Pesa',
             ['Phone, e.g. 254712345678', 'Amount in KES']);
       case 'FLUTTERWAVE':
-        v = await ask(context, 'Add money with Flutterwave',
-            ['Amount in USD', 'Your name', 'Your phone number']);
+        network = await _pickNetwork();
+        if (network == null || !mounted) return;
+        v = await ask(context, 'Add money with ${network.label}', [
+          'Amount in ${network.currency}',
+          'Your name',
+          'Phone number, without ${network.dialCode}',
+        ]);
       case 'NOWPAYMENTS':
         v = await ask(context, 'Add money with crypto',
             ['Amount in USD', 'Coin to pay in, e.g. usdttrc20']);
@@ -109,17 +182,23 @@ class _BalanceState extends State<_Balance> {
       toast(context, 'Enter an amount');
       return;
     }
+    final net = network;
     final body = <String, dynamic>{
       'provider': method,
       'amount': amount,
-      'currency': method == 'MPESA'
-          ? 'KES'
-          : method == 'NOWPAYMENTS'
-              ? v[1]
-              : 'USD',
+      'currency': switch (method) {
+        'MPESA' => 'KES',
+        'NOWPAYMENTS' => v[1],
+        'FLUTTERWAVE' => net?.currency ?? 'USD',
+        _ => 'USD',
+      },
       if (method == 'MPESA') 'phoneNumber': v[0],
-      if (method == 'FLUTTERWAVE') 'customerName': v[1],
-      if (method == 'FLUTTERWAVE') 'customerPhone': v[2],
+      if (method == 'FLUTTERWAVE' && net != null) ...{
+        'customerName': v[1],
+        'customerPhone': _national(v[2], net.dialCode),
+        'flutterwaveCountryCode': net.dialCode,
+        'flutterwaveMobileNetwork': net.network,
+      },
       if (method == 'NOWPAYMENTS') 'nowPaymentsPriceCurrency': 'usd',
     };
     await attempt(context, () async {
@@ -127,6 +206,13 @@ class _BalanceState extends State<_Balance> {
       await _afterDeposit(method, r);
       await refresh();
     });
+  }
+
+  Future<_Network?> _pickNetwork() async {
+    final key = await _pick(context, 'Mobile money network', {
+      for (var i = 0; i < _networks.length; i++) '$i': _networks[i].label,
+    });
+    return key == null ? null : _networks[int.parse(key)];
   }
 
   Future<void> _afterDeposit(String method, Map<String, dynamic> r) async {
@@ -139,20 +225,24 @@ class _BalanceState extends State<_Balance> {
     if (id.startsWith('http')) {
       await launchUrl(Uri.parse(id), mode: LaunchMode.externalApplication);
       if (mounted) {
-        toast(context, 'Finish the payment in your browser, then tap Refresh');
+        toast(context,
+            'Finish the payment in your browser, then tap it in Activity to check it');
       }
     } else if (method == 'STRIPE' && id.contains('_secret_')) {
       await launchUrl(Uri.parse('$walletUrl/pay/stripe.html#cs=$id'),
           mode: LaunchMode.externalApplication);
       if (mounted) {
-        toast(context, 'Enter your card in your browser, then tap Refresh');
+        toast(context,
+            'Enter your card in your browser, then tap the payment in Activity to check it');
       }
-    } else if (method == 'NOWPAYMENTS') {
+    } else if (method == 'NOWPAYMENTS' || method == 'FLUTTERWAVE') {
       if (!mounted) return;
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('Send the payment'),
+          title: Text(method == 'NOWPAYMENTS'
+              ? 'Send the payment'
+              : 'Approve the payment'),
           content: SelectableText(message),
           actions: [
             FilledButton(
@@ -169,8 +259,53 @@ class _BalanceState extends State<_Balance> {
     }
   }
 
+  /// A bank account through Stripe has to be set up once, on Stripe's own pages, before money can be sent to it.
+  Future<bool> _stripeReady() async {
+    var ready = false;
+    await attempt(context, () async {
+      var info = await WalletRepository.getStripeConnectAccount();
+      if (info['linked'] == true && info['payoutsEnabled'] != true) {
+        info = await WalletRepository.postStripeConnectRefresh();
+      }
+      if (info['linked'] == true && info['payoutsEnabled'] == true) {
+        ready = true;
+        return;
+      }
+      if (!mounted) return;
+      final linked = info['linked'] == true;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Set up your bank account'),
+          content: Text(linked
+              ? 'Stripe has not finished checking your bank account. Finish the steps with Stripe, then come back and withdraw.'
+              : 'To withdraw to a bank account you first set one up with Stripe. It takes a few minutes and is done once.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Not now')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (go != true) return;
+      final link = await WalletRepository.postStripeConnectLink();
+      final url = (link['onboardingUrl'] ?? '').toString();
+      if (url.isEmpty) return;
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (mounted) {
+        toast(context,
+            'Finish the steps with Stripe, then start the withdrawal again');
+      }
+    });
+    return ready;
+  }
+
   Future<void> withdraw() async {
-    final method = await _pick(context, 'Withdraw to', _withdrawMethods);
+    final method = await _pick(context, 'Withdraw to', _withdrawMethods,
+        unavailable: noWithdraw);
     if (method == null || !mounted) return;
     final body = <String, dynamic>{'provider': method, 'currency': 'USD'};
     switch (method) {
@@ -183,6 +318,12 @@ class _BalanceState extends State<_Balance> {
         final w1 = await ask(context, 'Withdraw to M-Pesa', ['Amount in USD']);
         if (w1 == null) return;
         body['amount'] = _number(w1[0]);
+      case 'STRIPE':
+        if (!await _stripeReady() || !mounted) return;
+        final w5 = await ask(
+            context, 'Withdraw to your bank account', ['Amount in USD']);
+        if (w5 == null) return;
+        body['amount'] = _number(w5[0]);
       case 'PAYPAL':
         if ((me['paypalEmail'] ?? '').toString().isEmpty &&
             !await _setPaypalEmail()) {
@@ -193,17 +334,25 @@ class _BalanceState extends State<_Balance> {
         if (w2 == null) return;
         body['amount'] = _number(w2[0]);
       case 'FLUTTERWAVE':
-        final w3 = await ask(context, 'Withdraw to a bank account', [
+        final type = await _pick(context, 'Send to', {
+          'BANK': 'A bank account',
+          'MOBILE_MONEY': 'A mobile money number',
+        });
+        if (type == null || !mounted) return;
+        final bank = type == 'BANK';
+        final w3 = await ask(context,
+            bank ? 'Withdraw to a bank account' : 'Withdraw to mobile money', [
           'Amount',
-          'Currency of the amount and payout, e.g. KES',
-          'Account number',
-          'Bank code',
+          'Currency of the amount and payout, e.g. ${bank ? 'NGN' : 'GHS'}',
+          bank ? 'Account number' : 'Phone number with country code',
+          bank ? 'Bank code' : 'Network, e.g. MTN',
           'Account holder name',
         ]);
         if (w3 == null) return;
         body['amount'] = _number(w3[0]);
         body['currency'] = w3[1].toUpperCase();
         body['destination'] = w3[2];
+        body['flutterwaveTransferType'] = type;
         body['flutterwaveAccountNumber'] = w3[2];
         body['flutterwaveAccountBank'] = w3[3];
         body['flutterwaveBeneficiaryName'] = w3[4];
@@ -229,8 +378,9 @@ class _BalanceState extends State<_Balance> {
         r = await WalletRepository.postWithdrawal(body, key: key);
       });
       keys.remove(slot);
-      if (mounted)
+      if (mounted) {
         toast(context, (r['message'] ?? 'Withdrawal requested').toString());
+      }
       await refresh();
     });
   }
@@ -358,7 +508,9 @@ class _Activity extends StatelessWidget {
     final rows = <Map<String, dynamic>>[];
     for (final d in await WalletRepository.getDeposits()) {
       rows.add({
-        'title': 'Deposit by ${_name(d['provider'])}',
+        'kind': 'deposit',
+        'id': d['id'],
+        'title': 'Deposit by ${_name(d['provider'], _depositMethods)}',
         'amount': d['amount'],
         'status': d['status'],
         'at': d['createdAt'],
@@ -367,7 +519,9 @@ class _Activity extends StatelessWidget {
     }
     for (final d in await WalletRepository.getWithdrawals()) {
       rows.add({
-        'title': 'Withdrawal to ${_name(d['provider'])}',
+        'kind': 'withdrawal',
+        'id': d['id'],
+        'title': 'Withdrawal to ${_name(d['provider'], _withdrawMethods)}',
         'amount': d['totalDebited'] ?? d['amount'],
         'status': d['status'],
         'at': d['createdAt'],
@@ -377,6 +531,7 @@ class _Activity extends StatelessWidget {
     for (final t in await WalletRepository.getTransfers()) {
       final sent = t['direction'] == 'SENT';
       rows.add({
+        'kind': 'transfer',
         'title': sent
             ? 'Sent to ${t['recipientEmail']}'
             : 'Received from ${t['senderEmail']}',
@@ -390,23 +545,77 @@ class _Activity extends StatelessWidget {
     return rows;
   }
 
-  static String _name(Object? provider) {
+  static String _name(Object? provider, Map<String, String> names) {
     final p = provider.toString();
-    return _depositMethods[p] ?? p;
+    return names[p] ?? p;
+  }
+
+  /// A payment that is still waiting can be checked with its provider, and a deposit nobody paid can be cancelled.
+  Future<void> _manage(
+      BuildContext context, Map<String, dynamic> r, VoidCallback reload) async {
+    final deposit = r['kind'] == 'deposit';
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.refresh),
+            title: const Text('Check with the provider'),
+            subtitle: const Text('Asks what happened to this payment'),
+            onTap: () => Navigator.pop(c, 'check'),
+          ),
+          if (deposit)
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('Cancel this deposit'),
+              subtitle: const Text('Only if you did not pay it'),
+              onTap: () => Navigator.pop(c, 'cancel'),
+            ),
+        ]),
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    await attempt(context, () async {
+      final id = r['id'];
+      final Map<String, dynamic> o;
+      if (choice == 'cancel') {
+        o = await WalletRepository.postCancelDeposit(id);
+      } else if (deposit) {
+        o = await WalletRepository.postReconcileDeposit(id);
+      } else {
+        o = await WalletRepository.postReconcileWithdrawal(id);
+      }
+      final url = (o['actionUrl'] ?? '').toString();
+      if (url.startsWith('http')) {
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      }
+      if (context.mounted) {
+        toast(context, (o['message'] ?? 'Checked').toString());
+      }
+      reload();
+    });
   }
 
   @override
   Widget build(BuildContext context) => Loader(
         load: load,
         empty: 'No money has moved yet',
-        item: (c, r, reload) => ListTile(
-          title: Text(r['title'].toString()),
-          subtitle: Text([
-            r['status'],
-            r['at'].toString().split('.').first.replaceFirst('T', ' '),
-            if (r['note'] != null && r['note'].toString().isNotEmpty) r['note'],
-          ].join('   ')),
-          trailing: Text(usd((r['amount'] as num?) ?? 0)),
-        ),
+        item: (c, r, reload) {
+          final waiting = r['status'].toString() == 'PENDING' &&
+              r['id'] != null &&
+              r['kind'] != 'transfer';
+          return ListTile(
+            title: Text(r['title'].toString()),
+            subtitle: Text([
+              r['status'],
+              r['at'].toString().split('.').first.replaceFirst('T', ' '),
+              if (r['note'] != null && r['note'].toString().isNotEmpty)
+                r['note'],
+              if (waiting) 'Tap to check',
+            ].join('   ')),
+            trailing: Text(usd((r['amount'] as num?) ?? 0)),
+            onTap: waiting ? () => _manage(c, r, reload) : null,
+          );
+        },
       );
 }
