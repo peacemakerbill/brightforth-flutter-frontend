@@ -437,6 +437,14 @@ class _BalanceState extends State<_Balance> {
     return done;
   }
 
+  Future<void> _cards() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => const _CardsSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (problem != null) {
@@ -494,6 +502,12 @@ class _BalanceState extends State<_Balance> {
           subtitle: Text((me['paypalEmail'] ?? 'Not set').toString()),
           trailing: const Icon(Icons.edit_outlined),
           onTap: _setPaypalEmail,
+        ),
+        ListTile(
+          title: const Text('Cards'),
+          subtitle: const Text('Saved cards for adding money'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _cards,
         ),
         TextButton(onPressed: refresh, child: const Text('Refresh')),
       ]),
@@ -618,4 +632,223 @@ class _Activity extends StatelessWidget {
           );
         },
       );
+}
+
+String _brandName(Object? brand) {
+  final b = (brand ?? '').toString().toLowerCase();
+  return switch (b) {
+    'visa' => 'Visa',
+    'mastercard' => 'Mastercard',
+    'amex' => 'American Express',
+    'discover' => 'Discover',
+    'diners' => 'Diners Club',
+    'jcb' => 'JCB',
+    'unionpay' => 'UnionPay',
+    '' => 'Card',
+    _ => b[0].toUpperCase() + b.substring(1),
+  };
+}
+
+/// The cards saved for adding money. On a sandbox server it also lists Stripe's test cards, one tap each.
+class _CardsSheet extends StatefulWidget {
+  const _CardsSheet();
+  @override
+  State<_CardsSheet> createState() => _CardsSheetState();
+}
+
+class _CardsSheetState extends State<_CardsSheet> {
+  List<Map<String, dynamic>> cards = [];
+  List<Map<String, dynamic>> testCards = [];
+  bool loading = true;
+  bool busy = false;
+  String? problem;
+  String? notice;
+  String? waitingFor;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  static bool _isDefault(Map<String, dynamic> c) =>
+      c['default'] == true || c['isDefault'] == true;
+
+  Future<void> load() async {
+    try {
+      final list = await WalletRepository.getCards();
+      final mode = await WalletRepository.getCardMode();
+      if (!mounted) return;
+      setState(() {
+        cards = [
+          for (final c in list)
+            if (c is Map) Map<String, dynamic>.from(c),
+        ];
+        testCards = [
+          for (final c in (mode['testCards'] as List?) ?? const [])
+            if (c is Map) Map<String, dynamic>.from(c),
+        ];
+        problem = null;
+        loading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          problem = Api.message(e);
+          loading = false;
+        });
+      }
+    }
+  }
+
+  /// Runs one change, shows what it said inside the sheet, then reloads the list.
+  Future<void> run(Future<String> Function() action) async {
+    if (busy) return;
+    setState(() => busy = true);
+    String said;
+    try {
+      said = await action();
+    } catch (e) {
+      said = Api.message(e);
+    }
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      notice = said.isEmpty ? null : said;
+    });
+    await load();
+  }
+
+  Future<void> addTest(Map<String, dynamic> c) => run(() async {
+        final r = await WalletRepository.postTestCard(c['key'].toString());
+        return '${c['label']} saved, ending ${r['last4'] ?? ''}. It is now the card used for deposits.';
+      });
+
+  Future<void> openStripe() => run(() async {
+        final r = await WalletRepository.postCardCheckout();
+        waitingFor = r['sessionId']?.toString();
+        await launchUrl(Uri.parse(r['url'].toString()),
+            mode: LaunchMode.externalApplication);
+        return 'Enter your card on Stripe, then come back and tap "I have added it".';
+      });
+
+  Future<void> checkStripe() => run(() async {
+        final id = waitingFor;
+        if (id == null) return '';
+        final r = await WalletRepository.getCardCheckout(id);
+        switch ((r['status'] ?? '').toString()) {
+          case 'saved':
+            waitingFor = null;
+            return 'Card saved, ending ${r['last4'] ?? ''}.';
+          case 'expired':
+            waitingFor = null;
+            return 'That card page expired. Add the card again.';
+          default:
+            return 'Stripe does not have the card yet. Finish the form there, then tap again.';
+        }
+      });
+
+  Future<void> manage(Map<String, dynamic> c) async {
+    final id = c['paymentMethodId'].toString();
+    final choice =
+        await _pick(context, '${_brandName(c['brand'])} ending ${c['last4']}', {
+      if (!_isDefault(c)) 'default': 'Use this card for adding money',
+      'remove': 'Remove this card',
+    });
+    if (choice == null || !mounted) return;
+    if (choice == 'default') {
+      await run(() async {
+        await WalletRepository.putDefaultCard(id);
+        return 'That card is now used for adding money.';
+      });
+    } else {
+      await run(() async {
+        await WalletRepository.deleteCard(id);
+        return 'Card removed.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('Cards', style: text.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+                'The default card is charged straight away when you add money with a card.',
+                style: text.bodySmall),
+            if (busy || loading)
+              const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: LinearProgressIndicator()),
+            if (notice != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(notice!)),
+            if (problem != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(problem!)),
+            const SizedBox(height: 8),
+            if (!loading && cards.isEmpty && problem == null)
+              const ListTile(title: Text('No card saved yet')),
+            for (final c in cards)
+              ListTile(
+                leading: const Icon(Icons.credit_card),
+                title: Text('${_brandName(c['brand'])} ending ${c['last4']}'),
+                subtitle:
+                    _isDefault(c) ? const Text('Used for adding money') : null,
+                trailing: const Icon(Icons.more_horiz),
+                enabled: !busy,
+                onTap: () => manage(c),
+              ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.add_card),
+              title: const Text('Add a card on Stripe'),
+              subtitle: const Text(
+                  'Opens Stripe\'s own page in your browser. Card numbers never reach this app.'),
+              enabled: !busy,
+              onTap: openStripe,
+            ),
+            if (waitingFor != null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: FilledButton(
+                      onPressed: busy ? null : checkStripe,
+                      child: const Text('I have added it'))),
+            if (testCards.isNotEmpty) ...[
+              const Divider(),
+              Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child:
+                      Text('Test cards, sandbox only', style: text.titleSmall)),
+              const SizedBox(height: 4),
+              Text(
+                  'These are Stripe\'s test cards. No money moves. Tap one to save it. '
+                  'On Stripe\'s own page you can also type 4242 4242 4242 4242 with any future date and any security code.',
+                  style: text.bodySmall),
+              for (final t in testCards)
+                ListTile(
+                  leading: const Icon(Icons.science_outlined),
+                  title: Text((t['label'] ?? '').toString()),
+                  subtitle: Text((t['note'] ?? '').toString()),
+                  trailing: const Icon(Icons.add),
+                  enabled: !busy,
+                  onTap: () => addTest(t),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
