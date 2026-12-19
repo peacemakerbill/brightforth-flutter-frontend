@@ -37,6 +37,12 @@ class AuthRepository {
   static Future<dynamic> putMe([Object? body]) =>
       Api.put('$auth/auth/me', body);
 
+  static Future<dynamic> getUsernameCheck(String name) => Api.get(
+      '$auth/auth/username/check?name=${Uri.encodeQueryComponent(name)}');
+
+  static Future<dynamic> putUsername(Object? body) =>
+      Api.put('$auth/auth/username', body);
+
   static Future<dynamic> postSecurityVerifySend(Object? verifyId, Object? body,
           {String? key}) =>
       Api.post('$auth/auth/security/verify/$verifyId/send', body, key: key);

@@ -8,6 +8,7 @@ import '../../../../core/network/api.dart';
 import '../../../../core/constants/countries.dart';
 import '../../../../core/ui/ui.dart';
 import 'appearance.dart';
+import 'change_username.dart';
 import 'edit_details.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../../core/widgets/sign_out.dart';
@@ -162,6 +163,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
+  Future<void> renameUser() async {
+    if (await changeUsername(context) && mounted) {
+      setState(() {});
+      toast(context, 'Your username is now @${Api.user['username']}');
+    }
+  }
+
   Future<void> publicProfile() async {
     if (await editPublicProfile(context, socialProfile)) await loadSocial();
   }
@@ -257,6 +265,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
+                          icon: const Icon(Icons.alternate_email, size: 18),
+                          label: const Text('Change username'),
+                          onPressed: renameUser)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
                           icon: const Icon(Icons.logout, size: 18),
                           label: const Text('Sign out'),
                           onPressed: () =>
@@ -319,6 +334,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ]),
                 section('Account', [
+                  (Icons.alternate_email, 'Username', value('username')),
                   (
                     Icons.fingerprint,
                     'User ID (share this to start a chat)',
