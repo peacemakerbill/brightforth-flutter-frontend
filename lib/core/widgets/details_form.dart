@@ -1,7 +1,9 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../constants/countries.dart';
+import '../network/places_repository.dart';
 import '../ui/ui.dart';
+import 'place_search.dart';
 
 /// Personal and address fields, shared by sign up and edit profile.
 class DetailsController {
@@ -138,6 +140,32 @@ class DetailsFields extends StatefulWidget {
 }
 
 class _DetailsFieldsState extends State<DetailsFields> {
+  late final countryBox =
+      TextEditingController(text: countries[widget.data.country] ?? '');
+
+  @override
+  void dispose() {
+    countryBox.dispose();
+    super.dispose();
+  }
+
+  /// Fills the address fields from the place that was picked.
+  void _filled(PlaceHit hit) {
+    final d = widget.data;
+    d.address1.text = hit.address1 ?? hit.title;
+    d.address2.text = hit.address2 ?? '';
+    d.city.text = hit.city ?? '';
+    d.region.text = hit.region ?? '';
+    d.postalCode.text = hit.postalCode ?? '';
+    final code = hit.country;
+    if (code != null && countries.containsKey(code)) {
+      d.country = code;
+      countryBox.text = countries[code]!;
+    }
+    toast(context,
+        'Address filled in. Check it and change anything that is not right.');
+  }
+
   Future<void> pickDate() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -180,6 +208,7 @@ class _DetailsFieldsState extends State<DetailsFields> {
           menuHeight: 320,
           enableFilter: true,
           requestFocusOnTap: true,
+          controller: countryBox,
           label: const Text('Country'),
           leadingIcon: const Icon(Icons.public),
           initialSelection: d.country,
@@ -192,6 +221,8 @@ class _DetailsFieldsState extends State<DetailsFields> {
           ],
         ),
       ),
+      const SizedBox(height: 12),
+      PlaceSearchBox(country: () => d.country, onPicked: _filled),
       const SizedBox(height: 12),
       Field(d.address1, 'Address line 1', Icons.home_outlined,
           validator: notEmpty),
