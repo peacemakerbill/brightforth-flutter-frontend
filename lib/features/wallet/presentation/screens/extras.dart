@@ -22,38 +22,18 @@ String _money(Object? v) => usd((v as num?) ?? 0);
 String requestLink(String code) => '$walletUrl/pay/request.html?c=$code';
 
 Future<String?> _choose(
-    BuildContext context, String title, Map<String, String> options) {
-  return showModalBottomSheet<String>(
-    context: context,
-    builder: (c) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
-        for (final e in options.entries)
-          ListTile(title: Text(e.value), onTap: () => Navigator.pop(c, e.key)),
-      ]),
-    ),
-  );
-}
+        BuildContext context, String title, Map<String, String> options) =>
+    pickOne<String>(context, title, [
+      for (final e in options.entries) PickOption<String>(e.key, e.value),
+    ]);
 
 Future<bool> _sure(BuildContext context, String title, String text,
-    {String yes = 'Confirm'}) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: Text(text),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(yes)),
-      ],
-    ),
-  );
-  return ok == true;
-}
+        {String yes = 'Confirm'}) =>
+    confirmPanel(context,
+        title: title,
+        message: text,
+        confirm: yes,
+        danger: yes.startsWith('Remove') || yes.startsWith('Delete'));
 
 /// What the three sheets share: a title, a line of help, a progress bar, the last message and the way to run a change.
 abstract class _SheetState<T extends StatefulWidget> extends State<T> {

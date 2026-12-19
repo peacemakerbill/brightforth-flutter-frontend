@@ -3,10 +3,13 @@ import '../network/api.dart';
 import '../widgets/brand.dart';
 import 'filters.dart';
 import 'look.dart';
+import 'panels.dart';
 
 export '../widgets/brand.dart' show BrandSpinner;
 export 'look.dart';
 export 'filters.dart';
+export 'panels.dart';
+export 'currencies.dart';
 
 // The three colours of the Brightforth brand. They never change with the style, so the logo and the dark panels stay as designed.
 const paper = Color(0xFFF7F7F8);
@@ -365,32 +368,45 @@ void toast(BuildContext c, String text) {
       width: wide ? 460 : null));
 }
 
-/// Asks for some text fields in a dialog. Returns null if cancelled.
+/// Asks for some text fields in a panel. Returns null if cancelled. A label such as "Phone, e.g. 2547..." becomes a label with a hint, and the keyboard follows the label.
 Future<List<String>?> ask(
     BuildContext context, String title, List<String> labels) {
-  final fields = [for (final _ in labels) TextEditingController()];
-  return showDialog<List<String>>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < labels.length; i++)
-            TextField(
-                controller: fields[i],
-                decoration: InputDecoration(labelText: labels[i])),
-        ]),
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-        FilledButton(
-            onPressed: () =>
-                Navigator.pop(c, [for (final f in fields) f.text.trim()]),
-            child: const Text('OK')),
-      ],
-    ),
-  );
+  return askForm(context, title, [for (final l in labels) _fieldFor(l)],
+      confirm: 'OK');
+}
+
+PanelField _fieldFor(String raw) {
+  var label = raw;
+  String? hint;
+  final eg = raw.indexOf(', e.g. ');
+  final open = raw.indexOf(' (');
+  if (eg > 0) {
+    label = raw.substring(0, eg);
+    hint = raw.substring(eg + 7);
+  } else if (open > 0 && raw.endsWith(')')) {
+    label = raw.substring(0, open);
+    hint = raw.substring(open + 2, raw.length - 1);
+  }
+  final low = label.toLowerCase();
+  TextInputType? keyboard;
+  IconData? icon;
+  if (low.contains('email')) {
+    keyboard = TextInputType.emailAddress;
+    icon = Icons.alternate_email;
+  } else if (low.startsWith('phone') || low.contains('phone number')) {
+    keyboard = TextInputType.phone;
+    icon = Icons.phone_outlined;
+  } else if (low.startsWith('amount')) {
+    keyboard = TextInputType.numberWithOptions(decimal: true);
+  }
+  return PanelField(label,
+      hint: hint,
+      keyboard: keyboard,
+      icon: icon,
+      capitalize:
+          low == 'name' || low.startsWith('your name') || low.endsWith(' name')
+              ? TextCapitalization.words
+              : TextCapitalization.none);
 }
 
 /// Loads a list and rebuilds with pull to refresh. With [searchHint] the list gets a search box that narrows it as you type.

@@ -9,7 +9,9 @@ import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/wallet_repository.dart';
 import 'extras.dart';
+import 'gateways.dart';
 import 'history.dart';
+import 'wallet_missing.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
 class WalletScreen extends StatefulWidget {
@@ -20,12 +22,19 @@ class WalletScreen extends StatefulWidget {
 
 class _WalletScreenState extends State<WalletScreen> {
   int tab = 0;
+  int version = 0;
   final Set<int> opened = {0};
 
   void pick(int i) => setState(() {
         tab = i;
         opened.add(i);
       });
+
+  Future<void> _openCards() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (c) => const _CardsSheet(),
+      );
 
   @override
   Widget build(BuildContext context) => Center(
@@ -36,16 +45,25 @@ class _WalletScreenState extends State<WalletScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: SegmentedPills(
                   value: tab,
-                  options: const ['Wallet', 'Activity', 'History'],
+                  options: const ['Wallet', 'Gateways', 'Activity', 'History'],
                   onChanged: pick),
             ),
             Expanded(
               child: IndexedStack(index: tab, children: [
-                _Balance(onSeeAll: () => pick(1)),
+                _Balance(
+                    key: ValueKey(version),
+                    onSeeAll: () => pick(2),
+                    onGateways: () => pick(1)),
                 opened.contains(1)
+                    ? GatewaysTab(
+                        active: tab == 1,
+                        onChanged: () => setState(() => version++),
+                        onCards: _openCards)
+                    : const SizedBox.shrink(),
+                opened.contains(2)
                     ? const _Activity()
                     : const SizedBox.shrink(),
-                opened.contains(2) ? HistoryTab() : const SizedBox.shrink(),
+                opened.contains(3) ? HistoryTab() : const SizedBox.shrink(),
               ]),
             ),
           ]),
@@ -55,18 +73,28 @@ class _WalletScreenState extends State<WalletScreen> {
 
 const _depositMethods = {
   'MPESA': 'M-Pesa',
-  'STRIPE': 'Card',
+  'STRIPE': 'Stripe (card)',
   'PAYPAL': 'PayPal',
-  'FLUTTERWAVE': 'Mobile money (Flutterwave)',
-  'NOWPAYMENTS': 'Crypto',
+  'FLUTTERWAVE': 'Flutterwave (mobile money)',
+  'NOWPAYMENTS': 'NOWPayments (crypto)',
 };
 
 const _withdrawMethods = {
   'MPESA': 'M-Pesa',
-  'STRIPE': 'Bank account (Stripe)',
+  'POCHI': 'M-Pesa Pochi la Biashara',
+  'STRIPE': 'Stripe (bank account)',
   'PAYPAL': 'PayPal',
-  'FLUTTERWAVE': 'Bank account or mobile money (Flutterwave)',
-  'NOWPAYMENTS': 'Crypto',
+  'FLUTTERWAVE': 'Flutterwave (bank or mobile money)',
+  'NOWPAYMENTS': 'NOWPayments (crypto)',
+};
+
+const _gatewayIcons = {
+  'MPESA': Icons.phone_android,
+  'POCHI': Icons.storefront_outlined,
+  'STRIPE': Icons.credit_card,
+  'PAYPAL': Icons.alternate_email,
+  'FLUTTERWAVE': Icons.swap_horiz,
+  'NOWPAYMENTS': Icons.currency_bitcoin,
 };
 
 /// A mobile money network Flutterwave can charge. It wants the country code and the local currency with it.
@@ -103,25 +131,13 @@ String _national(String phone, String dialCode) {
 Future<String?> _pick(
     BuildContext context, String title, Map<String, String> options,
     {Set<String> unavailable = const {}}) {
-  return showModalBottomSheet<String>(
-    context: context,
-    builder: (c) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(title, style: Theme.of(c).textTheme.titleMedium)),
-        for (final e in options.entries)
-          ListTile(
-            title: Text(e.value),
-            subtitle: unavailable.contains(e.key)
-                ? const Text('Not set up on this server yet')
-                : null,
-            enabled: !unavailable.contains(e.key),
-            onTap: () => Navigator.pop(c, e.key),
-          ),
-      ]),
-    ),
-  );
+  return pickOne<String>(context, title, [
+    for (final e in options.entries)
+      PickOption<String>(e.key, e.value,
+          icon: _gatewayIcons[e.key],
+          enabled: !unavailable.contains(e.key),
+          note: unavailable.contains(e.key) ? 'Not set up yet' : null),
+  ]);
 }
 
 /// A recipient picked from the saved ones. An empty name means the person chose to type a new one.
@@ -134,8 +150,9 @@ class _Recipient {
 double _number(String text) => double.tryParse(text.replaceAll(',', '')) ?? 0;
 
 class _Balance extends StatefulWidget {
-  const _Balance({required this.onSeeAll});
+  const _Balance({super.key, required this.onSeeAll, required this.onGateways});
   final VoidCallback onSeeAll;
+  final VoidCallback onGateways;
   @override
   State<_Balance> createState() => _BalanceState();
 }
@@ -191,34 +208,13 @@ class _BalanceState extends State<_Balance> {
   }
 
   Future<void> _setCurrency() async {
-    const common = [
-      'USD',
-      'KES',
-      'EUR',
-      'GBP',
-      'NGN',
-      'GHS',
-      'UGX',
-      'TZS',
-      'ZAR'
-    ];
-    final options = <String, String>{
-      for (final c in common)
-        if (c == 'USD' || rates.containsKey(c)) c: c,
-      'OTHER': 'Another currency',
-    };
-    var code = await _pick(context, 'Show my balance in', options);
-    if (code == null || !mounted) return;
-    if (code == 'OTHER') {
-      final v =
-          await ask(context, 'Currency code', ['Three letters, e.g. CAD']);
-      if (v == null || v[0].length != 3) return;
-      code = v[0].toUpperCase();
-    }
-    if (!mounted) return;
-    final chosen = code;
+    final code = await pickCurrency(context,
+        available: ['USD', ...rates.keys],
+        current: _preferred,
+        title: 'Show my balance in');
+    if (code == null || !mounted || code == _preferred) return;
     await attempt(context, () async {
-      final w = await WalletRepository.putPreferredCurrency(chosen);
+      final w = await WalletRepository.putPreferredCurrency(code);
       if (mounted) setState(() => me = w);
     });
   }
@@ -257,40 +253,25 @@ class _BalanceState extends State<_Balance> {
         'Your balance is ${money(q['balanceUsd'], 'USD')}, which is not enough.',
     ];
     final note = (q['note'] ?? '').toString();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(switch (type) {
+    final ok = await showPanel<bool>(context,
+        title: switch (type) {
           'DEPOSIT' => 'Confirm the deposit',
           'TRANSFER' => 'Confirm the transfer',
           _ => 'Confirm the withdrawal',
-        }),
-        content: SingleChildScrollView(
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final l in lines)
-                  Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Text(l)),
-                if (note.isNotEmpty)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child:
-                          Text(note, style: Theme.of(c).textTheme.bodySmall)),
-              ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: enough ? () => Navigator.pop(c, true) : null,
-              child: const Text('Confirm')),
-        ],
-      ),
-    );
+        },
+        icon: Icons.receipt_long_outlined,
+        builder: (c) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final l in lines) _QuoteRow(l),
+              if (note.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                PanelNote(note, icon: Icons.info_outline),
+              ],
+              const SizedBox(height: 18),
+              PanelActions(
+                  onConfirm: enough ? () => Navigator.pop(c, true) : null,
+                  confirm: 'Confirm'),
+            ]));
     return ok == true;
   }
 
@@ -320,28 +301,37 @@ class _BalanceState extends State<_Balance> {
   num get balance => (me['balance'] as num?) ?? 0;
   bool get frozen => me['frozen'] == true || me['isFrozen'] == true;
 
+  bool get frozenByStaff => me['frozenByStaff'] == true;
+
   Future<void> freezeMine() async {
-    final yes = await showDialog<bool>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('Freeze your wallet?'),
-            content: const Text(
-                'Nothing can leave or enter it until support staff unfreeze it. Use this if your phone or account may be in the wrong hands.'),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(c, false),
-                  child: const Text('Cancel')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(c, true),
-                  child: const Text('Freeze it')),
-            ],
-          ),
-        ) ??
-        false;
+    final yes = await confirmPanel(context,
+        title: 'Freeze your wallet?',
+        message:
+            'Nothing can leave or enter it until you unfreeze it. Use this if your phone or account may be in the wrong hands.',
+        confirm: 'Freeze it',
+        danger: true,
+        icon: Icons.ac_unit);
     if (!yes || !mounted) return;
     await attempt(context, () async {
       await WalletRepository.putFreeze();
       if (mounted) toast(context, 'Your wallet is frozen');
+      await refresh();
+    });
+  }
+
+  Future<void> unfreezeMine() async {
+    final yes = await confirmPanel(context,
+        title: 'Unfreeze your wallet?',
+        message:
+            'Money will be able to move again. Only do this when your phone and account are safe.',
+        confirm: 'Unfreeze',
+        icon: Icons.lock_open_outlined);
+    if (!yes || !mounted) return;
+    await attempt(context, () async {
+      await confirmed(context, () async {
+        await WalletRepository.putUnfreeze();
+      });
+      if (mounted) toast(context, 'Your wallet is unfrozen');
       await refresh();
     });
   }
@@ -450,19 +440,24 @@ class _BalanceState extends State<_Balance> {
       }
     } else if (method == 'NOWPAYMENTS' || method == 'FLUTTERWAVE') {
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(method == 'NOWPAYMENTS'
+      await showPanel<void>(context,
+          title: method == 'NOWPAYMENTS'
               ? 'Send the payment'
-              : 'Approve the payment'),
-          content: SelectableText(message),
-          actions: [
-            FilledButton(
-                onPressed: () => Navigator.pop(c), child: const Text('Done')),
-          ],
-        ),
-      );
+              : 'Approve the payment',
+          icon: method == 'NOWPAYMENTS'
+              ? Icons.currency_bitcoin
+              : Icons.phone_android,
+          builder: (c) =>
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SelectableText(message,
+                    style:
+                        TextStyle(fontSize: 15.5, height: 1.5, color: strong)),
+                const SizedBox(height: 18),
+                PanelActions(
+                    onConfirm: () => Navigator.pop(c),
+                    confirm: 'Done',
+                    cancel: null),
+              ]));
     } else if (mounted) {
       toast(
           context,
@@ -486,24 +481,15 @@ class _BalanceState extends State<_Balance> {
       }
       if (!mounted) return;
       final linked = info['linked'] == true;
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Set up your bank account'),
-          content: Text(linked
+      final go = await confirmPanel(context,
+          title: 'Set up your bank account',
+          message: linked
               ? 'Stripe has not finished checking your bank account. Finish the steps with Stripe, then come back and withdraw.'
-              : 'To withdraw to a bank account you first set one up with Stripe. It takes a few minutes and is done once.'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: const Text('Not now')),
-            FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Continue')),
-          ],
-        ),
-      );
-      if (go != true) return;
+              : 'To withdraw to a bank account you first set one up with Stripe. It takes a few minutes and is done once.',
+          confirm: 'Continue',
+          cancel: 'Not now',
+          icon: Icons.account_balance_outlined);
+      if (!go) return;
       final link = await WalletRepository.postStripeConnectLink();
       final url = (link['onboardingUrl'] ?? '').toString();
       if (url.isEmpty) return;
@@ -561,8 +547,11 @@ class _BalanceState extends State<_Balance> {
   }
 
   Future<void> withdraw() async {
-    final method = await _pick(context, 'Withdraw to', _withdrawMethods,
-        unavailable: noWithdraw);
+    final method =
+        await _pick(context, 'Withdraw to', _withdrawMethods, unavailable: {
+      ...noWithdraw,
+      if (noWithdraw.contains('MPESA')) 'POCHI',
+    });
     if (method == null || !mounted) return;
     final body = <String, dynamic>{'provider': method, 'currency': 'USD'};
     Map<String, String>? fresh;
@@ -576,6 +565,16 @@ class _BalanceState extends State<_Balance> {
         final w1 = await ask(context, 'Withdraw to M-Pesa', ['Amount in USD']);
         if (w1 == null) return;
         body['amount'] = _number(w1[0]);
+      case 'POCHI':
+        if ((me['pochiPhoneNumber'] ?? '').toString().isEmpty) {
+          if (!await editPhoneNumber(context, pochi: true) || !mounted) return;
+          await refresh();
+        }
+        if (!mounted) return;
+        final w8 = await ask(
+            context, 'Withdraw to Pochi la Biashara', ['Amount in USD']);
+        if (w8 == null) return;
+        body['amount'] = _number(w8[0]);
       case 'STRIPE':
         if (!await _stripeReady() || !mounted) return;
         final w5 = await ask(
@@ -657,8 +656,8 @@ class _BalanceState extends State<_Balance> {
       toast(context, 'Enter an amount');
       return;
     }
-    if (!await _confirmQuote('WITHDRAWAL', method, body['amount'] as double,
-            body['currency'] as String) ||
+    if (!await _confirmQuote('WITHDRAWAL', method == 'POCHI' ? 'MPESA' : method,
+            body['amount'] as double, body['currency'] as String) ||
         !mounted) {
       return;
     }
@@ -670,7 +669,12 @@ class _BalanceState extends State<_Balance> {
     await attempt(context, () async {
       late Map<String, dynamic> r;
       await confirmed(context, () async {
-        r = await WalletRepository.postWithdrawal(body, key: key);
+        if (method == 'POCHI') {
+          body.remove('provider');
+          r = await WalletRepository.postPochiWithdrawal(body, key: key);
+        } else {
+          r = await WalletRepository.postWithdrawal(body, key: key);
+        }
       });
       keys.remove(slot);
       paid = true;
@@ -723,16 +727,10 @@ class _BalanceState extends State<_Balance> {
   }
 
   Future<bool> _setMpesaPhone() async {
-    final v = await ask(context, 'M-Pesa number', ['Phone, e.g. 254712345678']);
-    if (v == null || v[0].isEmpty) return false;
-    var done = false;
-    if (!mounted) return false;
-    await attempt(context, () async {
-      final w = await WalletRepository.putMpesaPhone(v[0]);
-      if (mounted) setState(() => me = w);
-      done = true;
-    });
-    return done;
+    final saved = await editPhoneNumber(context,
+        pochi: false, initial: (me['mpesaPhoneNumber'] ?? '').toString());
+    if (saved && mounted) await refresh();
+    return saved;
   }
 
   Future<bool> _setPaypalEmail() async {
@@ -746,14 +744,6 @@ class _BalanceState extends State<_Balance> {
       done = true;
     });
     return done;
-  }
-
-  Future<void> _cards() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => const _CardsSheet(),
-    );
   }
 
   Future<void> _recipients() => showModalBottomSheet<void>(
@@ -787,6 +777,20 @@ class _BalanceState extends State<_Balance> {
       builder: (c) => const NotificationsSheet(),
     );
     await _loadUnread();
+  }
+
+  /// Which gateways already have something saved, or what can be connected.
+  String get _gatewaySummary {
+    bool has(String k) => (me[k] ?? '').toString().isNotEmpty;
+    final names = <String>[
+      if (has('mpesaPhoneNumber')) 'M-Pesa',
+      if (has('pochiPhoneNumber')) 'Pochi la Biashara',
+      if (me['hasPaypalConnected'] == true || has('paypalEmail')) 'PayPal',
+      if (me['hasSavedCard'] == true) 'Stripe',
+    ];
+    return names.isEmpty
+        ? 'M-Pesa, PayPal, Stripe, Flutterwave and NOWPayments'
+        : names.join(', ');
   }
 
   Widget balanceCard() {
@@ -931,6 +935,16 @@ class _BalanceState extends State<_Balance> {
   @override
   Widget build(BuildContext context) {
     if (problem != null) {
+      final said = problem!.toLowerCase();
+      final staff = const ['ADMIN', 'FINANCE'].contains(Api.user['role']);
+      if (me.isEmpty &&
+          (staff ||
+              (said.contains('wallet') &&
+                  (said.contains('not found') ||
+                      said.contains('no wallet') ||
+                      said.contains('not exist'))))) {
+        return WalletMissing(onCreated: refresh);
+      }
       return Center(
           child: Padding(
               padding: const EdgeInsets.all(24),
@@ -962,40 +976,16 @@ class _BalanceState extends State<_Balance> {
                       Icons.request_quote_outlined, 'Request', _requests)),
             ]),
             if (frozen)
-              Container(
-                margin: const EdgeInsets.only(top: 12),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                    color: Colors.lightBlueAccent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(16)),
-                child: Row(children: [
-                  Icon(Icons.ac_unit, color: strong, size: 20),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                        'This wallet is frozen. Money cannot move until staff unfreeze it.',
-                        style: TextStyle(color: strong, height: 1.35)),
-                  ),
-                ]),
-              ),
+              _FrozenBanner(byStaff: frozenByStaff, onUnfreeze: unfreezeMine),
             _heading('Recent activity',
                 trailing: TextButton(
                     onPressed: widget.onSeeAll, child: const Text('See all'))),
             _Recent(key: ValueKey('$tick-$balance'), onTap: widget.onSeeAll),
-            _heading('Payment accounts'),
+            _heading('Payment gateways'),
             _Group([
-              _Row(Icons.phone_android, 'M-Pesa number',
-                  (me['mpesaPhoneNumber'] ?? 'Not set').toString(),
-                  onTap: _setMpesaPhone,
-                  trailing:
-                      Icon(Icons.edit_outlined, size: 20, color: inkMuted)),
-              _Row(Icons.alternate_email, 'PayPal email',
-                  (me['paypalEmail'] ?? 'Not set').toString(),
-                  onTap: _setPaypalEmail,
-                  trailing:
-                      Icon(Icons.edit_outlined, size: 20, color: inkMuted)),
-              _Row(Icons.credit_card, 'Cards', 'Saved cards for adding money',
-                  onTap: _cards),
+              _Row(Icons.link, 'Connect your accounts', _gatewaySummary,
+                  onTap: widget.onGateways,
+                  trailing: Icon(Icons.chevron_right, color: inkMuted)),
             ]),
             _heading('Manage'),
             _Group([
@@ -1039,87 +1029,198 @@ class _BalanceState extends State<_Balance> {
               if (!frozen)
                 _Row(Icons.ac_unit, 'Freeze my wallet',
                     'Stop all money moving if you fear a break in',
-                    onTap: freezeMine, danger: true),
+                    onTap: freezeMine, danger: true)
+              else if (!frozenByStaff)
+                _Row(Icons.lock_open_outlined, 'Unfreeze my wallet',
+                    'Let money move again',
+                    onTap: unfreezeMine),
             ]),
           ]),
     );
   }
 }
 
-class _Activity extends StatelessWidget {
-  const _Activity();
+String _providerName(Object? provider, Map<String, String> names) {
+  final p = provider.toString();
+  return names[p] ?? p;
+}
 
-  Future<List<dynamic>> load() async {
-    final rows = <Map<String, dynamic>>[];
-    for (final d in await WalletRepository.getDeposits()) {
-      rows.add({
-        'kind': 'deposit',
-        'id': d['id'],
-        'title': 'Deposit by ${_name(d['provider'], _depositMethods)}',
-        'amount': d['amount'],
-        'status': d['status'],
-        'at': d['createdAt'],
-        'note': d['failureReason'],
-      });
-    }
-    for (final d in await WalletRepository.getWithdrawals()) {
-      rows.add({
-        'kind': 'withdrawal',
-        'id': d['id'],
-        'title': 'Withdrawal to ${_name(d['provider'], _withdrawMethods)}',
-        'amount': d['totalDebited'] ?? d['amount'],
-        'status': d['status'],
-        'at': d['createdAt'],
-        'note': d['failureReason'],
-      });
-    }
-    for (final t in await WalletRepository.getTransfers()) {
-      final sent = t['direction'] == 'SENT';
-      rows.add({
-        'kind': 'transfer',
-        'title': sent
-            ? 'Sent to ${t['recipientEmail']}'
-            : 'Received from ${t['senderEmail']}',
-        'amount': t['amount'],
-        'status': t['status'],
-        'at': t['createdAt'],
-        'note': t['failureReason'] ?? t['description'],
-      });
-    }
-    rows.sort((a, b) => '${b['at']}'.compareTo('${a['at']}'));
-    return rows;
+/// Every deposit, withdrawal and transfer as one list of rows, newest first.
+Future<List<Map<String, dynamic>>> _loadActivity() async {
+  final rows = <Map<String, dynamic>>[];
+  for (final d in await WalletRepository.getDeposits()) {
+    rows.add({
+      'kind': 'deposit',
+      'id': d['id'],
+      'title': 'Deposit by ${_providerName(d['provider'], _depositMethods)}',
+      'amount': d['amount'],
+      'status': d['status'],
+      'at': d['createdAt'],
+      'note': d['failureReason'],
+    });
+  }
+  for (final d in await WalletRepository.getWithdrawals()) {
+    rows.add({
+      'kind': 'withdrawal',
+      'id': d['id'],
+      'title':
+          'Withdrawal to ${_providerName(d['provider'], _withdrawMethods)}',
+      'amount': d['totalDebited'] ?? d['amount'],
+      'status': d['status'],
+      'at': d['createdAt'],
+      'note': d['failureReason'],
+    });
+  }
+  for (final t in await WalletRepository.getTransfers()) {
+    final sent = t['direction'] == 'SENT';
+    rows.add({
+      'kind': 'transfer',
+      'title': sent
+          ? 'Sent to ${t['recipientEmail']}'
+          : 'Received from ${t['senderEmail']}',
+      'amount': t['amount'],
+      'status': t['status'],
+      'at': t['createdAt'],
+      'note': t['failureReason'] ?? t['description'],
+    });
+  }
+  rows.sort((a, b) => '${b['at']}'.compareTo('${a['at']}'));
+  return rows;
+}
+
+const _activityKinds = {
+  'all': 'All types',
+  'deposit': 'Deposits',
+  'withdrawal': 'Withdrawals',
+  'transfer': 'Transfers',
+};
+
+const _activityStatuses = {
+  'all': 'Any status',
+  'done': 'Completed',
+  'pending': 'Pending',
+  'failed': 'Failed',
+};
+
+const _activityPeriods = {
+  'all': 'Any time',
+  '7': 'Last 7 days',
+  '30': 'Last 30 days',
+  '90': 'Last 90 days',
+};
+
+String _statusClass(Object? status) {
+  final s = status.toString().toUpperCase();
+  if (const ['COMPLETED', 'SUCCESS', 'SUCCEEDED', 'DONE'].contains(s)) {
+    return 'done';
+  }
+  if (const ['FAILED', 'CANCELLED', 'REJECTED', 'EXPIRED'].contains(s)) {
+    return 'failed';
+  }
+  return 'pending';
+}
+
+String _dayHeading(DateTime d) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final that = DateTime(d.year, d.month, d.day);
+  final gap = today.difference(that).inDays;
+  if (gap == 0) return 'Today';
+  if (gap == 1) return 'Yesterday';
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
+  ];
+  final year = d.year == now.year ? '' : ' ${d.year}';
+  return '${d.day} ${months[d.month - 1]}$year';
+}
+
+/// Every payment that has moved, with a search box and filters for the type, the status and the time.
+class _Activity extends StatefulWidget {
+  const _Activity();
+  @override
+  State<_Activity> createState() => _ActivityState();
+}
+
+class _ActivityState extends State<_Activity> {
+  List<Map<String, dynamic>> rows = [];
+  bool loading = true;
+  String? problem;
+  String query = '';
+  String kind = 'all';
+  String status = 'all';
+  String period = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    load();
   }
 
-  static String _name(Object? provider, Map<String, String> names) {
-    final p = provider.toString();
-    return names[p] ?? p;
+  Future<void> load() async {
+    try {
+      final all = await _loadActivity();
+      if (!mounted) return;
+      setState(() {
+        rows = all;
+        problem = null;
+        loading = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          problem = Api.message(e);
+          loading = false;
+        });
+      }
+    }
+  }
+
+  bool get filtered => kind != 'all' || status != 'all' || period != 'all';
+
+  List<Map<String, dynamic>> get shown {
+    final cutoff = period == 'all'
+        ? null
+        : DateTime.now().subtract(Duration(days: int.parse(period)));
+    return [
+      for (final r in rows)
+        if ((kind == 'all' || r['kind'] == kind) &&
+            (status == 'all' || _statusClass(r['status']) == status) &&
+            (cutoff == null ||
+                (DateTime.tryParse('${r['at']}')?.isAfter(cutoff) ?? false)) &&
+            matchesSearch(r, query))
+          r,
+    ];
   }
 
   /// A payment that is still waiting can be checked with its provider, and a deposit nobody paid can be cancelled.
-  Future<void> _manage(
-      BuildContext context, Map<String, dynamic> r, VoidCallback reload) async {
+  Future<void> _manage(Map<String, dynamic> r) async {
     final deposit = r['kind'] == 'deposit';
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.refresh),
-            title: const Text('Check with the provider'),
-            subtitle: const Text('Asks what happened to this payment'),
-            onTap: () => Navigator.pop(c, 'check'),
-          ),
+    final choice = await pickOne<String>(
+        context,
+        'This payment',
+        [
+          PickOption<String>('check', 'Check with the provider',
+              subtitle: 'Asks what happened to this payment',
+              icon: Icons.refresh),
           if (deposit)
-            ListTile(
-              leading: const Icon(Icons.close),
-              title: const Text('Cancel this deposit'),
-              subtitle: const Text('Only if you did not pay it'),
-              onTap: () => Navigator.pop(c, 'cancel'),
-            ),
-        ]),
-      ),
-    );
-    if (choice == null || !context.mounted) return;
+            PickOption<String>('cancel', 'Cancel this deposit',
+                subtitle: 'Only if you did not pay it',
+                icon: Icons.close,
+                danger: true),
+        ],
+        icon: Icons.receipt_long_outlined);
+    if (choice == null || !mounted) return;
     await attempt(context, () async {
       final id = r['id'];
       final Map<String, dynamic> o;
@@ -1134,30 +1235,110 @@ class _Activity extends StatelessWidget {
       if (url.startsWith('http')) {
         await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       }
-      if (context.mounted) {
-        toast(context, (o['message'] ?? 'Checked').toString());
-      }
-      reload();
+      if (mounted) toast(context, (o['message'] ?? 'Checked').toString());
+      await load();
     });
   }
 
+  Widget list(List<Map<String, dynamic>> items) {
+    final children = <Widget>[];
+    String? last;
+    for (final r in items) {
+      final at = DateTime.tryParse('${r['at']}')?.toLocal();
+      final heading = at == null ? 'Earlier' : _dayHeading(at);
+      if (heading != last) {
+        last = heading;
+        children.add(Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          child: Text(heading,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                  color: inkMuted)),
+        ));
+      }
+      final waiting = r['status'].toString() == 'PENDING' &&
+          r['id'] != null &&
+          r['kind'] != 'transfer';
+      children.add(_ActivityTile(r,
+          waiting: waiting, onTap: waiting ? () => _manage(r) : null));
+      children
+          .add(Divider(height: 1, thickness: 1, indent: 74, color: inkLine));
+    }
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 40),
+      children: children,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Loader(
-        load: load,
-        empty: 'No money has moved yet',
-        searchHint: 'Search activity',
-        item: (c, r, reload) {
-          final waiting = r['status'].toString() == 'PENDING' &&
-              r['id'] != null &&
-              r['kind'] != 'transfer';
-          return Column(children: [
-            _ActivityTile(r,
-                waiting: waiting,
-                onTap: waiting ? () => _manage(c, r, reload) : null),
-            Divider(height: 1, thickness: 1, indent: 62, color: inkLine),
-          ]);
-        },
-      );
+  Widget build(BuildContext context) {
+    final items = shown;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: LiveSearch(
+            hint: 'Search by name, provider, amount or status',
+            delay: const Duration(milliseconds: 150),
+            onQuery: (q) => setState(() => query = q)),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: FilterBar(
+          onClear: filtered
+              ? () => setState(() {
+                    kind = 'all';
+                    status = 'all';
+                    period = 'all';
+                  })
+              : null,
+          children: [
+            FilterPill<String>(
+                label: 'Type',
+                icon: Icons.swap_vert,
+                value: kind,
+                options: _activityKinds,
+                onChanged: (v) => setState(() => kind = v)),
+            FilterPill<String>(
+                label: 'Status',
+                icon: Icons.flag_outlined,
+                value: status,
+                options: _activityStatuses,
+                onChanged: (v) => setState(() => status = v)),
+            FilterPill<String>(
+                label: 'Time',
+                icon: Icons.schedule,
+                value: period,
+                options: _activityPeriods,
+                onChanged: (v) => setState(() => period = v)),
+          ],
+        ),
+      ),
+      const SizedBox(height: 4),
+      Expanded(
+        child: loading
+            ? const Center(child: BrandSpinner())
+            : RefreshIndicator(
+                onRefresh: load,
+                child: problem != null
+                    ? ListView(children: [
+                        EmptyState(problem!, icon: Icons.cloud_off_outlined)
+                      ])
+                    : items.isEmpty
+                        ? ListView(children: [
+                            EmptyState(
+                                rows.isEmpty
+                                    ? 'No money has moved yet'
+                                    : 'Nothing matches your search and filters',
+                                icon: Icons.receipt_long_outlined)
+                          ])
+                        : list(items),
+              ),
+      ),
+    ]);
+  }
 }
 
 String _brandName(Object? brand) {
@@ -1589,7 +1770,7 @@ class _Recent extends StatefulWidget {
 }
 
 class _RecentState extends State<_Recent> {
-  late final Future<List<dynamic>> rows = const _Activity().load();
+  late final Future<List<dynamic>> rows = _loadActivity();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
@@ -1622,4 +1803,88 @@ class _RecentState extends State<_Recent> {
           ]);
         },
       );
+}
+
+/// What the wallet page shows while the wallet is frozen. The owner can lift a freeze they made themselves.
+class _FrozenBanner extends StatelessWidget {
+  const _FrozenBanner({required this.byStaff, required this.onUnfreeze});
+  final bool byStaff;
+  final VoidCallback onUnfreeze;
+
+  @override
+  Widget build(BuildContext context) {
+    final blue = Colors.lightBlueAccent;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: BoxDecoration(
+          color: blue.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: blue.withValues(alpha: 0.4))),
+      child: Row(children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle, color: blue.withValues(alpha: 0.25)),
+          child: Icon(Icons.ac_unit, color: strong, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Wallet frozen',
+                style: TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 15, color: strong)),
+            const SizedBox(height: 2),
+            Text(
+                byStaff
+                    ? 'Support froze this wallet. Contact support to have it unfrozen.'
+                    : 'Money cannot move until you unfreeze it.',
+                style:
+                    TextStyle(color: inkMuted, height: 1.35, fontSize: 13.5)),
+          ]),
+        ),
+        if (!byStaff) ...[
+          const SizedBox(width: 10),
+          PillButton('Unfreeze',
+              icon: Icons.lock_open_outlined, onTap: onUnfreeze),
+        ],
+      ]),
+    );
+  }
+}
+
+/// One line of a quote: the name on the left, the figure on the right.
+class _QuoteRow extends StatelessWidget {
+  const _QuoteRow(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = text.indexOf(': ');
+    if (i < 0) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(text,
+            style: TextStyle(
+                color: _negative, fontWeight: FontWeight.w600, height: 1.4)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child: Text(text.substring(0, i),
+                style: TextStyle(color: inkMuted, fontSize: 14.5))),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(text.substring(i + 2),
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                  color: strong, fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
 }

@@ -263,4 +263,53 @@ class WalletRepository {
 
   static Future<dynamic> postCreditorPayout(Object? campaignId, Object? body) =>
       Api.post('$wallet/admin/creditor-payouts/$campaignId', body);
+
+  static Future<Map<String, dynamic>> postCreateWallet() async =>
+      _map(await Api.post('$wallet/wallet/create', {}));
+
+  static Future<Map<String, dynamic>> putUnfreeze() async =>
+      _map(await Api.put('$wallet/wallet/unfreeze', {}));
+
+  static Future<Map<String, dynamic>> putPochiPhone(String phone) async => _map(
+      await Api.put('$wallet/wallet/pochi-phone', {'pochiPhoneNumber': phone}));
+
+  static Future<Map<String, dynamic>> deleteMpesaPhone() async =>
+      _map(await Api.delete('$wallet/wallet/mpesa-phone'));
+
+  static Future<Map<String, dynamic>> deletePochiPhone() async =>
+      _map(await Api.delete('$wallet/wallet/pochi-phone'));
+
+  /// Looks up who a phone number is registered to. A number that cannot be checked comes back as {found: false, message}.
+  static Future<Map<String, dynamic>> postPhoneOwner(
+      String phone, String expectedName) async {
+    final r = await Api.post('$wallet/wallet/phone-owner/check', {
+      'phoneNumber': phone,
+      if (expectedName.trim().isNotEmpty) 'expectedName': expectedName.trim(),
+    });
+    final d = _data(r);
+    if (d is Map) return Map<String, dynamic>.from(d);
+    return {
+      'found': false,
+      'message': (r is Map ? r['message'] : null) ??
+          'This number could not be checked',
+    };
+  }
+
+  static Future<Map<String, dynamic>> postPaypalLink() async =>
+      _map(await Api.post('$wallet/wallet/paypal/link', {}));
+
+  static Future<void> postPaypalLinkConfirm(String setupTokenId) async {
+    await Api.post(
+        '$wallet/wallet/paypal/link/confirm', {'setupTokenId': setupTokenId});
+  }
+
+  static Future<Map<String, dynamic>> putPaypalDisconnect() async =>
+      _map(await Api.put('$wallet/wallet/paypal/disconnect', {}));
+
+  static Future<Map<String, dynamic>> deleteStripeConnect() async =>
+      _map(await Api.delete('$wallet/wallet/stripe/connect/link'));
+
+  static Future<Map<String, dynamic>> postPochiWithdrawal(Object? body,
+          {String? key}) async =>
+      _map(await Api.post('$wallet/disbursements/b2pochi', body, key: key));
 }
