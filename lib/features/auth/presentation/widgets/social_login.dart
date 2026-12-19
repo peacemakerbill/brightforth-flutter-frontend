@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -7,182 +8,166 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
-import '../../../../core/widgets/details_form.dart';
 import '../../data/repositories/auth_repository.dart';
 
-const _names = {
-  'google': 'Google',
-  'facebook': 'Facebook',
-  'github': 'GitHub',
-  'apple': 'Apple',
-};
-const _icons = {
-  'google': Icons.g_mobiledata,
-  'facebook': Icons.facebook,
-  'github': Icons.code,
-  'apple': Icons.apple,
-};
+const _store = FlutterSecureStorage();
 
-/// "Continue with ..." buttons. Shows only the providers the server has keys for and the admin has on.
-class SocialButtons extends StatefulWidget {
-  const SocialButtons({super.key, required this.onSignedIn});
-  final VoidCallback onSignedIn;
-  @override
-  State<SocialButtons> createState() => _SocialButtonsState();
+class SocialProvider {
+  const SocialProvider(this.id, this.name);
+  final String id;
+  final String name;
 }
 
-class _SocialButtonsState extends State<SocialButtons> {
-  static const _store = FlutterSecureStorage();
-  static bool _ticketUsed = false;
-  static bool _errorShown = false;
-  List providers = [];
+/// The four sign-in providers. The buttons always show; the server says which ones are set up.
+const socialProviders = <SocialProvider>[
+  SocialProvider('google', 'Google'),
+  SocialProvider('github', 'GitHub'),
+  SocialProvider('facebook', 'Facebook'),
+  SocialProvider('apple', 'Apple'),
+];
 
-  @override
-  void initState() {
-    super.initState();
-    load();
-    final error = Uri.base.queryParameters['bf_error'];
-    if (kIsWeb && error != null && !_errorShown) {
-      _errorShown = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) toast(context, error);
-      });
-    }
-    final ticket = Uri.base.queryParameters['bf_ticket'];
-    if (kIsWeb && ticket != null && !_ticketUsed) {
-      _ticketUsed = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final verifier = await _store.read(key: 'socialVerifier');
-        if (verifier == null || !mounted) return;
-        await finish({'verifier': verifier, 'ticket': ticket});
-      });
-    }
+/// The providers the server has keys for and the admin has switched on. Null when the server cannot be reached.
+Future<Set<String>?> loadSocialProviders() async {
+  try {
+    final list = await AuthRepository.getSocialProviders() as List;
+    return {for (final p in list) p.toString()};
+  } catch (_) {
+    return null;
   }
+}
 
-  Future<void> load() async {
+/// The secret kept before the person left for the provider. Only its hash was sent.
+Future<String?> savedSocialVerifier() => _store.read(key: 'socialVerifier');
+
+/// What a returning web page was given by the provider: a one time ticket, or an error to show.
+String? returnedTicket() =>
+    kIsWeb ? Uri.base.queryParameters['bf_ticket'] : null;
+String? returnedError() => kIsWeb ? Uri.base.queryParameters['bf_error'] : null;
+
+/// Asks the person for the rest of their details when a provider did not give enough to create an account.
+typedef NeedDetails = Future<Map<String, dynamic>?> Function(
+    Map<String, dynamic> known);
+
+/// Sends the person to the provider. On the web the page is replaced and comes back with a ticket.
+/// On a phone or desktop the browser shows an 8 digit code, which is asked for here.
+Future<void> startSocial(BuildContext context, String provider,
+    {required NeedDetails details, required VoidCallback signedIn}) async {
+  final verifier = '${Api.newKey()}${Api.newKey()}';
+  await _store.write(key: 'socialVerifier', value: verifier);
+  final challenge = sha256.convert(utf8.encode(verifier)).toString();
+  final query = {
+    'challenge': challenge,
+    if (kIsWeb)
+      'returnTo': Uri(
+              scheme: Uri.base.scheme,
+              host: Uri.base.host,
+              port: Uri.base.port,
+              path: Uri.base.path)
+          .toString(),
+  };
+  final url = Uri.parse('$auth/auth/social/$provider/start')
+      .replace(queryParameters: query);
+  await launchUrl(url,
+      mode: LaunchMode.externalApplication, webOnlyWindowName: '_self');
+  if (kIsWeb || !context.mounted) return;
+  final v = await ask(
+      context,
+      'Finish in your browser, then type the code it shows you',
+      ['8-digit code']);
+  if (v == null || !context.mounted) return;
+  await finishSocial(context, {'verifier': verifier, 'code': v[0]},
+      details: details, signedIn: signedIn);
+}
+
+/// The last step: trade the ticket or code for a session, asking for more details or a security code when the server needs them.
+Future<void> finishSocial(BuildContext context, Map<String, dynamic> proof,
+    {required NeedDetails details, required VoidCallback signedIn}) async {
+  var extra = <String, dynamic>{};
+  while (true) {
     try {
-      final list = await AuthRepository.getSocialProviders() as List;
-      if (mounted) setState(() => providers = list);
-    } catch (_) {
-      // No buttons if the server cannot be reached. Password sign-in still works.
+      final r = await AuthRepository.postSocialFinish({...proof, ...extra});
+      if (r['signup'] != null) {
+        final given = await details(Map<String, dynamic>.from(r['signup']));
+        if (given == null) return;
+        extra = {'details': given};
+        continue;
+      }
+      await Api.adopt(r);
+      signedIn();
+      return;
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 428 || !context.mounted) rethrow;
+      final v = await ask(context, Api.message(e), ['Code']);
+      if (v == null) return;
+      extra = {
+        'details': {'code': v[0]}
+      };
     }
   }
+}
 
-  Future<void> start(String provider) => attempt(context, () async {
-        final verifier = '${Api.newKey()}${Api.newKey()}';
-        await _store.write(key: 'socialVerifier', value: verifier);
-        final challenge = sha256.convert(utf8.encode(verifier)).toString();
-        final query = {
-          'challenge': challenge,
-          if (kIsWeb)
-            'returnTo': Uri(
-                    scheme: Uri.base.scheme,
-                    host: Uri.base.host,
-                    port: Uri.base.port,
-                    path: Uri.base.path)
-                .toString(),
-        };
-        final url = Uri.parse('$auth/auth/social/$provider/start')
-            .replace(queryParameters: query);
-        await launchUrl(url,
-            mode: LaunchMode.externalApplication, webOnlyWindowName: '_self');
-        if (kIsWeb || !mounted) return;
-        final v = await ask(
-            context,
-            'Finish in your browser, then type the code it shows you',
-            ['8-digit code']);
-        if (v == null || !mounted) return;
-        await finish({'verifier': verifier, 'code': v[0]});
-      });
-
-  Future<void> finish(Map<String, dynamic> proof) => attempt(context, () async {
-        var extra = <String, dynamic>{};
-        while (true) {
-          try {
-            final r =
-                await AuthRepository.postSocialFinish({...proof, ...extra});
-            if (r['signup'] != null) {
-              if (!mounted) return;
-              final details = await Navigator.push<Map<String, dynamic>>(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => _CompleteSignup(
-                          Map<String, dynamic>.from(r['signup']))));
-              if (details == null) return;
-              extra = {'details': details};
-              continue;
-            }
-            await Api.adopt(r);
-            widget.onSignedIn();
-            return;
-          } on DioException catch (e) {
-            if (e.response?.statusCode != 428 || !mounted) rethrow;
-            final v = await ask(context, Api.message(e), ['Code']);
-            if (v == null) return;
-            extra = {
-              'details': {'code': v[0]}
-            };
-          }
-        }
-      });
+class _Mark extends StatelessWidget {
+  const _Mark(this.id);
+  final String id;
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        for (final p in providers)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => start(p.toString()),
-                icon: Icon(_icons[p] ?? Icons.login),
-                label: Text('Continue with ${_names[p] ?? p}'),
+  Widget build(BuildContext context) {
+    switch (id) {
+      case 'google':
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (r) => const LinearGradient(
+            colors: [
+              Color(0xFF4285F4),
+              Color(0xFFEA4335),
+              Color(0xFFFBBC05),
+              Color(0xFF34A853)
+            ],
+            stops: [0.0, 0.35, 0.65, 1.0],
+          ).createShader(r),
+          child: const Text('G',
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, height: 1)),
+        );
+      case 'facebook':
+        return const Icon(Icons.facebook, color: Color(0xFF1877F2));
+      case 'apple':
+        return Icon(Icons.apple, color: strong);
+      default:
+        return Icon(Icons.hub_outlined, color: strong);
+    }
+  }
+}
+
+/// "Continue with" buttons for all four providers. One the server has no keys for looks quieter and explains itself when pressed.
+class SocialButtons extends StatelessWidget {
+  const SocialButtons(
+      {super.key,
+      required this.enabled,
+      required this.onPick,
+      this.busy = false});
+
+  /// Null while the list is loading or when the server could not be reached.
+  final Set<String>? enabled;
+  final ValueChanged<String> onPick;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (c, box) {
+        final width = (box.maxWidth - 10) / 2;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final p in socialProviders)
+            SizedBox(
+              width: width,
+              child: Opacity(
+                opacity: enabled != null && !enabled!.contains(p.id) ? 0.6 : 1,
+                child: OutlinedButton.icon(
+                  onPressed: busy ? null : () => onPick(p.id),
+                  icon: _Mark(p.id),
+                  label: Text(p.name),
+                ),
               ),
             ),
-          ),
-      ]);
-}
-
-class _CompleteSignup extends StatefulWidget {
-  const _CompleteSignup(this.known);
-  final Map<String, dynamic> known;
-  @override
-  State<_CompleteSignup> createState() => _CompleteSignupState();
-}
-
-class _CompleteSignupState extends State<_CompleteSignup> {
-  final form = GlobalKey<FormState>();
-  late final details = DetailsController(widget.known);
-
-  @override
-  void dispose() {
-    details.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Almost there')),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Form(
-              key: form,
-              child: ListView(padding: const EdgeInsets.all(20), children: [
-                Text('Creating your account for ${widget.known['email']}'),
-                DetailsFields(details),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: () {
-                    if (form.currentState!.validate()) {
-                      Navigator.pop(context, details.toJson());
-                    }
-                  },
-                  child: const Text('Create account'),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      );
+        ]);
+      });
 }

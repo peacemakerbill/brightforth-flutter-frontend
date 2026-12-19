@@ -146,7 +146,7 @@ lib/
 └── features/
     ├── account/               profile, security, privacy, KYC, sponsorship
     ├── admin/                 staff tools
-    ├── auth/                  sign-in, second step, password reset
+    ├── auth/                  the sign-in page, second step, change password
     ├── funding/               campaigns, AI assistance
     ├── messenger/             chats, groups, statuses, calls
     │   ├── data/
@@ -234,6 +234,12 @@ Each one builds on its own operating system.
 The home tab is the feed, with Everyone, Following and Saved. A post is drawn by one widget, `PostCard` in `features/social/presentation/widgets`, which the feed and the profile page share. It shows words, a grid of pictures or GIFs, or a video, and for a short text-only post one of 14 backgrounds from `core/ui/backgrounds.dart`. Tap to like, hold to pick another reaction. Repost offers a plain repost or a quote, which opens the composer with the shared post inside it.
 
 Opening a post shows its comments in threads: replies sit under the comment they answer, can be opened and closed, and the comments can be sorted by top, newest or oldest. A comment can carry a picture or GIF. Videos are uploaded as they are, up to 60 MB, in MP4, MOV or WebM.
+
+## Signing in
+
+Signing in, creating an account, forgot password, setting a new password and resending the activation link are all one page, `features/auth/presentation/screens/login.dart`. The brand panel stays where it is and only the content area changes, with a short fade, so nothing opens in a new window and the browser back button steps back inside the page. Creating an account takes two steps: the sign-in details first, then the personal and address details.
+
+Google, GitHub, Facebook and Apple are always shown. A provider works once its client id and secret are in the auth service environment and the admin has switched it on; until then its button explains that it is not set up yet instead of vanishing. On the web the page goes to the provider and comes back with a one-time ticket; on a phone or desktop the browser shows an 8 digit code that is typed in. If a provider does not give enough to make an account, the page asks for the rest in place.
 
 ## Appearance
 
