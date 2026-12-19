@@ -4,6 +4,7 @@ import 'core/network/api.dart';
 import 'core/ui/ui.dart';
 import 'core/widgets/brand.dart';
 import 'core/widgets/my_picture.dart';
+import 'core/widgets/sign_out.dart';
 import 'features/account/presentation/screens/security.dart';
 import 'features/account/presentation/screens/appearance.dart';
 import 'features/auth/presentation/widgets/prompt_watcher.dart';
@@ -240,19 +241,6 @@ class _AccountMenu extends StatelessWidget {
   const _AccountMenu({required this.onProfile, required this.onSignedOut});
   final VoidCallback onProfile, onSignedOut;
 
-  Future<void> _signOut(BuildContext context) async {
-    final yes = await confirmPanel(context,
-        title: 'Sign out of Brightforth?',
-        message:
-            'You will need to sign in again to use your account on this device.',
-        confirm: 'Sign out',
-        danger: true,
-        icon: Icons.logout);
-    if (!yes) return;
-    await Api.logout();
-    onSignedOut();
-  }
-
   static PopupMenuItem<String> _item(String value, IconData icon, String label,
           {bool danger = false}) =>
       PopupMenuItem<String>(
@@ -286,7 +274,7 @@ class _AccountMenu extends StatelessWidget {
             await Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const SecurityScreen()));
           case 'out':
-            await _signOut(context);
+            await confirmSignOut(context, onSignedOut);
         }
       },
       itemBuilder: (c) => [

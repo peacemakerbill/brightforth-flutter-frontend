@@ -1,8 +1,11 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/status_backdrops.dart';
@@ -90,11 +93,13 @@ class _StatusesTabState extends State<StatusesTab> {
         })));
   }
 
-  Future<void> view(String title, List<Map<String, dynamic>> items) async {
+  Future<void> view(String title, List<Map<String, dynamic>> items,
+      {Object? photo}) async {
     await Navigator.push(
         context,
         MaterialPageRoute(
-            builder: (_) => StatusViewer(title: title, items: items)));
+            builder: (_) =>
+                StatusViewer(title: title, items: items, photo: photo)));
     load();
   }
 
@@ -143,7 +148,8 @@ class _StatusesTabState extends State<StatusesTab> {
       final n = (g['unseenCount'] ?? 0) as num;
       final time = latest == null ? '' : ago(latest);
       return InkWell(
-        onTap: () => view(personName(user), items),
+        onTap: () => view(personName(user), items,
+            photo: user is Map ? user['profilePictureUrl'] : null),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(children: [
@@ -292,24 +298,58 @@ class _StatusesTabState extends State<StatusesTab> {
 }
 
 class StatusViewer extends StatefulWidget {
-  const StatusViewer({super.key, required this.title, required this.items});
+  const StatusViewer(
+      {super.key, required this.title, required this.items, this.photo});
   final String title;
+  final Object? photo;
   final List<Map<String, dynamic>> items;
   @override
   State<StatusViewer> createState() => _StatusViewerState();
 }
 
-class _StatusViewerState extends State<StatusViewer> {
+class _StatusViewerState extends State<StatusViewer>
+    with SingleTickerProviderStateMixin {
   int index = 0;
   late final List<Map<String, dynamic>> items = [...widget.items];
+  late final AnimationController clock = AnimationController(vsync: this);
+  final ValueNotifier<double> progress = ValueNotifier<double>(0);
+  final List<StreamSubscription<dynamic>> subs = [];
+  VideoPlayerController? video;
+  AudioPlayer? audio;
+
+  /// Counts the items shown, so a late answer for an earlier one is ignored.
+  int turn = 0;
+
+  /// More than zero while a finger is held down or a sheet is open.
+  int stops = 0;
+  bool usesClock = false;
+  bool broken = false;
+  bool finished = false;
 
   Map<String, dynamic> get current => items[index];
-  String get path => '$_status/${current['id']}';
+  String? get url => current['mediaUrl']?.toString();
+  String get words => (current['text'] ?? current['caption'] ?? '').toString();
 
   @override
   void initState() {
     super.initState();
+    clock.addListener(() => progress.value = clock.value);
+    clock.addStatusListener((s) {
+      if (s == AnimationStatus.completed) go(1);
+    });
     seen();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) play();
+    });
+  }
+
+  @override
+  void dispose() {
+    turn++;
+    clear();
+    clock.dispose();
+    progress.dispose();
+    super.dispose();
   }
 
   void seen() {
@@ -318,15 +358,169 @@ class _StatusViewerState extends State<StatusViewer> {
         .then((_) {}, onError: (_) {});
   }
 
+  /// Lets go of whatever the last item was playing.
+  void clear() {
+    clock.stop();
+    clock.reset();
+    for (final s in subs) {
+      s.cancel();
+    }
+    subs.clear();
+    video?.removeListener(onVideo);
+    video?.dispose();
+    video = null;
+    audio?.dispose();
+    audio = null;
+    usesClock = false;
+    broken = false;
+    finished = false;
+    progress.value = 0;
+  }
+
+  void runClock(Duration length) {
+    if (!mounted) return;
+    usesClock = true;
+    clock.duration = length;
+    if (stops == 0) clock.forward(from: 0);
+  }
+
+  Future<void> play() async {
+    clear();
+    final mine = ++turn;
+    final s = current;
+    final link = url;
+    if (s['type'] == 'VIDEO' && link != null) {
+      await playVideo(link, mine);
+    } else if (s['type'] == 'AUDIO' && link != null) {
+      await playAudio(link, mine);
+    } else if (s['type'] == 'IMAGE' && link != null) {
+      try {
+        await precacheImage(NetworkImage(link), context);
+      } catch (_) {
+        // The picture shows its own error below.
+      }
+      if (mine == turn) runClock(const Duration(seconds: 6));
+    } else {
+      final n = (4500 + words.length * 55).clamp(5000, 12000).toInt();
+      runClock(Duration(milliseconds: n));
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> playVideo(String link, int mine) async {
+    final made = VideoPlayerController.networkUrl(Uri.parse(link));
+    try {
+      await made.initialize();
+    } catch (_) {
+      await made.dispose();
+      if (mine == turn && mounted) {
+        setState(() => broken = true);
+        runClock(const Duration(seconds: 3));
+      }
+      return;
+    }
+    if (mine != turn || !mounted) {
+      await made.dispose();
+      return;
+    }
+    video = made;
+    made.addListener(onVideo);
+    setState(() {});
+    if (stops == 0) await made.play();
+  }
+
+  /// Moves the bar with the video, and moves on when it has played to its end.
+  void onVideo() {
+    final v = video;
+    if (v == null || !v.value.isInitialized || finished) return;
+    if (v.value.hasError) {
+      finished = true;
+      setState(() => broken = true);
+      runClock(const Duration(seconds: 3));
+      return;
+    }
+    final total = v.value.duration.inMilliseconds;
+    if (total <= 0) return;
+    final at = v.value.position.inMilliseconds;
+    progress.value = (at / total).clamp(0.0, 1.0).toDouble();
+    if (at >= total - 80 && !v.value.isPlaying) {
+      finished = true;
+      go(1);
+    }
+  }
+
+  Future<void> playAudio(String link, int mine) async {
+    final player = AudioPlayer();
+    audio = player;
+    Duration? total;
+    subs.add(player.onDurationChanged.listen((d) => total = d));
+    subs.add(player.onPositionChanged.listen((at) {
+      final t = total;
+      if (t != null && t.inMilliseconds > 0) {
+        progress.value =
+            (at.inMilliseconds / t.inMilliseconds).clamp(0.0, 1.0).toDouble();
+      }
+    }));
+    subs.add(player.onPlayerComplete.listen((_) {
+      if (mine == turn) go(1);
+    }));
+    try {
+      await player.play(UrlSource(link));
+      if (stops > 0) await player.pause();
+    } catch (_) {
+      if (mine == turn && mounted) {
+        setState(() => broken = true);
+        runClock(const Duration(seconds: 3));
+      }
+    }
+  }
+
+  /// Holds everything still: the bar, the video and the sound.
+  void hold() {
+    stops++;
+    clock.stop();
+    video?.pause();
+    audio?.pause();
+    if (mounted) setState(() {});
+  }
+
+  void release() {
+    if (stops > 0) stops--;
+    if (stops > 0 || !mounted) return;
+    if (usesClock && clock.value < 1) clock.forward();
+    video?.play();
+    audio?.resume();
+    setState(() {});
+  }
+
+  Future<T> whilePaused<T>(Future<T> Function() job) async {
+    hold();
+    try {
+      return await job();
+    } finally {
+      if (mounted) release();
+    }
+  }
+
   void go(int step) {
+    if (!mounted) return;
     final next = index + step;
-    if (next < 0) return;
     if (next >= items.length) {
       Navigator.pop(context);
       return;
     }
+    if (next < 0) {
+      play();
+      return;
+    }
     setState(() => index = next);
     seen();
+    play();
+  }
+
+  void tap(TapUpDetails d) {
+    final width = MediaQuery.sizeOf(context).width;
+    go(d.localPosition.dx < width * 0.3 ? -1 : 1);
   }
 
   Future<void> like() => attempt(context, () async {
@@ -349,16 +543,16 @@ class _StatusViewerState extends State<StatusViewer> {
         }
       });
 
-  Future<void> comments() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _Comments(statusId: current['id'].toString()),
-    );
-  }
+  Future<void> comments() => whilePaused(() async {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          builder: (_) => _Comments(statusId: current['id'].toString()),
+        );
+      });
 
-  Future<void> insights() => attempt(context, () async {
+  Future<void> insights() => whilePaused(() => attempt(context, () async {
         final r = await StatusRepository.getStatusInsights(current['id']);
         if (!mounted) return;
         final viewers = (r['viewers'] as List? ?? []);
@@ -375,7 +569,8 @@ class _StatusViewerState extends State<StatusViewer> {
                     : 'Seen by ${viewers.length} people')),
             for (final v in viewers)
               ListTile(
-                leading: avatar(personName(v['user']), radius: 18),
+                leading: avatar(personName(v['user']),
+                    radius: 18, url: v['user']?['profilePictureUrl']),
                 title: Text(personName(v['user'])),
                 trailing: likers.contains(v['user']?['id'])
                     ? Icon(Icons.favorite, color: accent)
@@ -383,18 +578,28 @@ class _StatusViewerState extends State<StatusViewer> {
               ),
           ]),
         );
-      });
+      }));
 
-  Future<void> delete() => attempt(context, () async {
-        await StatusRepository.deleteStatusById(current['id']);
-        if (!mounted) return;
-        if (items.length == 1) {
-          Navigator.pop(context);
-          return;
-        }
-        setState(() {
-          items.removeAt(index);
-          if (index >= items.length) index = items.length - 1;
+  Future<void> delete() => whilePaused(() async {
+        final yes = await confirmPanel(context,
+            title: 'Delete this status?',
+            message: 'People will no longer be able to see it.',
+            confirm: 'Delete',
+            danger: true,
+            icon: Icons.delete_outline);
+        if (!yes || !mounted) return;
+        await attempt(context, () async {
+          await StatusRepository.deleteStatusById(current['id']);
+          if (!mounted) return;
+          if (items.length == 1) {
+            Navigator.pop(context);
+            return;
+          }
+          setState(() {
+            items.removeAt(index);
+            if (index >= items.length) index = items.length - 1;
+          });
+          play();
         });
       });
 
@@ -404,39 +609,58 @@ class _StatusViewerState extends State<StatusViewer> {
     return n == null ? ink : Color(0xFF000000 | n);
   }
 
+  Widget notice(IconData icon, String text) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, color: Colors.white70, size: 56),
+        const SizedBox(height: 12),
+        Text(text, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+      ]);
+
   Widget body() {
     final s = current;
     final backdrop = statusBackdropFor(s['backgroundColor']);
-    final url = s['mediaUrl']?.toString();
-    final words = (s['text'] ?? s['caption'] ?? '').toString();
+    final link = url;
+    final type = s['type'];
     Widget? media;
-    if (url != null && s['type'] == 'IMAGE') {
-      media = Image.network(url,
+    if (link != null && type == 'IMAGE') {
+      media = Image.network(link,
           fit: BoxFit.contain,
-          errorBuilder: (context, error, stack) =>
-              const Icon(Icons.broken_image_outlined, color: paper, size: 64));
-    } else if (url != null) {
-      media = FilledButton.icon(
-        icon: Icon(s['type'] == 'AUDIO' ? Icons.graphic_eq : Icons.play_arrow),
-        label: Text(s['type'] == 'AUDIO' ? 'Play audio' : 'Play video'),
-        onPressed: () =>
-            launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-      );
+          errorBuilder: (context, error, stack) => notice(
+              Icons.broken_image_outlined, 'This picture cannot be shown'));
+    } else if (link != null && type == 'VIDEO') {
+      final v = video;
+      media = broken
+          ? notice(Icons.videocam_off_outlined, 'This video cannot be played')
+          : v != null && v.value.isInitialized
+              ? AspectRatio(
+                  aspectRatio: v.value.aspectRatio, child: VideoPlayer(v))
+              : const SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 3, color: Colors.white));
+    } else if (link != null) {
+      media = broken
+          ? notice(Icons.music_off_outlined, 'This audio cannot be played')
+          : notice(Icons.graphic_eq, 'Voice status');
     }
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (media != null) Flexible(child: media),
           if (words.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 16),
+              padding: EdgeInsets.only(top: media == null ? 0 : 16),
               child: Text(words,
                   textAlign: TextAlign.center,
                   style: backdrop != null && media == null
                       ? statusTextStyle(backdrop, words)
                       : TextStyle(
                           color: Colors.white,
+                          shadows: const [
+                            Shadow(blurRadius: 8, color: Colors.black54)
+                          ],
                           fontSize: media == null ? 28 : 17)),
             ),
         ]),
@@ -444,61 +668,126 @@ class _StatusViewerState extends State<StatusViewer> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final s = current;
-    final own = s['mine'] == true;
-    final backdrop = statusBackdropFor(s['backgroundColor']);
-    final arrows = backdrop?.text ?? paper;
-    return Scaffold(
-      backgroundColor: background(s['backgroundColor']),
-      extendBody: true,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.black26,
-        foregroundColor: Colors.white,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: Text('${widget.title}  ${index + 1}/${items.length}'),
+  /// The bars, the back arrow, who it is and how long ago. It sits on a dark fade so it reads on any background.
+  Widget header(bool own) {
+    final created = current['createdAt'];
+    final when = created == null ? '' : ago(created);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xB3000000), Color(0x00000000)]),
       ),
-      body: Stack(children: [
-        if (backdrop != null)
-          Positioned.fill(child: StatusBackdropView(backdrop: backdrop)),
-        Padding(
-          padding: EdgeInsets.only(
-              top: kToolbarHeight + MediaQuery.paddingOf(context).top,
-              bottom: 56 + MediaQuery.paddingOf(context).bottom),
-          child: Row(children: [
-            IconButton(
-                color: arrows,
-                icon: const Icon(Icons.chevron_left),
-                onPressed: index == 0 ? null : () => go(-1)),
-            Expanded(child: body()),
-            IconButton(
-                color: arrows,
-                icon: const Icon(Icons.chevron_right),
-                onPressed: () => go(1)),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 22),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: ValueListenableBuilder<double>(
+                valueListenable: progress,
+                builder: (context, value, _) => Row(children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                              value: i < index
+                                  ? 1
+                                  : i == index
+                                      ? value
+                                      : 0,
+                              minHeight: 3,
+                              backgroundColor: Colors.white30,
+                              valueColor:
+                                  const AlwaysStoppedAnimation(Colors.white)),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(children: [
+              IconButton(
+                  tooltip: 'Close',
+                  color: Colors.white,
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.pop(context)),
+              own
+                  ? const MyAvatar(radius: 18)
+                  : avatar(widget.title, radius: 18, url: widget.photo),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              shadows: [
+                                Shadow(blurRadius: 6, color: Colors.black54)
+                              ])),
+                      if (when.isNotEmpty)
+                        Text(when,
+                            style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 12.5,
+                                shadows: [
+                                  Shadow(blurRadius: 6, color: Colors.black54)
+                                ])),
+                    ]),
+              ),
+              if (stops > 0)
+                const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child:
+                      Icon(Icons.pause_circle_outline, color: Colors.white70),
+                ),
+            ]),
           ]),
         ),
-      ]),
-      bottomNavigationBar: Container(
-        color: Colors.black26,
-        child: SafeArea(
+      ),
+    );
+  }
+
+  Widget actions(bool own) {
+    final s = current;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color(0xB3000000), Color(0x00000000)]),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 28, 8, 6),
           child: Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
             if (own) ...[
               IconButton(
                   tooltip: 'Who saw this',
-                  color: paper,
+                  color: Colors.white,
                   icon: const Icon(Icons.visibility_outlined),
                   onPressed: insights),
               IconButton(
                   tooltip: 'Delete',
-                  color: paper,
+                  color: Colors.white,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: delete),
             ] else ...[
               IconButton(
                   tooltip: 'Like',
-                  color: s['likedByMe'] == true ? accent : paper,
+                  color: s['likedByMe'] == true ? accent : Colors.white,
                   icon: Icon(s['likedByMe'] == true
                       ? Icons.favorite
                       : Icons.favorite_border),
@@ -514,21 +803,98 @@ class _StatusViewerState extends State<StatusViewer> {
                         style: TextStyle(
                             fontSize: s['myReaction'] == e ? 30 : 22)),
                     onPressed: () => react(e)),
-            ],
-            if (!own)
               IconButton(
                   tooltip: 'Report',
-                  color: paper,
+                  color: Colors.white,
                   icon: const Icon(Icons.flag_outlined),
-                  onPressed: () =>
-                      report(context, 'STATUS', current['id'].toString())),
+                  onPressed: () => whilePaused(() =>
+                      report(context, 'STATUS', current['id'].toString()))),
+            ],
             IconButton(
                 tooltip: 'Comments',
-                color: paper,
+                color: Colors.white,
                 icon: const Icon(Icons.mode_comment_outlined),
                 onPressed: comments),
           ]),
         ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = current;
+    final own = s['mine'] == true;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final backdrop = statusBackdropFor(s['backgroundColor']);
+    final pad = MediaQuery.paddingOf(context);
+    return Scaffold(
+      backgroundColor: background(s['backgroundColor']),
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: (node, e) {
+          if (e is! KeyDownEvent) return KeyEventResult.ignored;
+          if (e.logicalKey == LogicalKeyboardKey.arrowRight) {
+            go(1);
+          } else if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
+            go(-1);
+          } else if (e.logicalKey == LogicalKeyboardKey.escape) {
+            Navigator.pop(context);
+          } else {
+            return KeyEventResult.ignored;
+          }
+          return KeyEventResult.handled;
+        },
+        child: Stack(children: [
+          if (backdrop != null)
+            Positioned.fill(child: StatusBackdropView(backdrop: backdrop)),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: EdgeInsets.only(
+                    top: 110 + pad.top, bottom: 90 + pad.bottom),
+                child: body(),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTapUp: tap,
+              onLongPressStart: (_) => hold(),
+              onLongPressEnd: (_) => release(),
+              onVerticalDragEnd: (d) {
+                if ((d.primaryVelocity ?? 0) > 400) Navigator.pop(context);
+              },
+            ),
+          ),
+          Positioned(top: 0, left: 0, right: 0, child: header(own)),
+          Positioned(bottom: 0, left: 0, right: 0, child: actions(own)),
+          if (wide) ...[
+            Positioned(
+              left: 24,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: IconButton.filledTonal(
+                    tooltip: 'Previous',
+                    icon: const Icon(Icons.chevron_left),
+                    onPressed: () => go(-1)),
+              ),
+            ),
+            Positioned(
+              right: 24,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: IconButton.filledTonal(
+                    tooltip: 'Next',
+                    icon: const Icon(Icons.chevron_right),
+                    onPressed: () => go(1)),
+              ),
+            ),
+          ],
+        ]),
       ),
     );
   }

@@ -10,6 +10,7 @@ import '../../../../core/ui/ui.dart';
 import 'appearance.dart';
 import 'edit_details.dart';
 import '../../../../core/widgets/my_picture.dart';
+import '../../../../core/widgets/sign_out.dart';
 import '../../../auth/presentation/screens/password.dart';
 import '../../../funding/data/repositories/ai_repository.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
@@ -236,18 +237,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     badge(
                         Icons.mark_email_unread_outlined, 'Not activated yet'),
                 ],
-                actions: Row(children: [
-                  Expanded(
-                      child: FilledButton.icon(
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          label: const Text('Edit profile'),
-                          onPressed: publicProfile)),
-                  const SizedBox(width: 8),
-                  Expanded(
+                actions: Column(children: [
+                  Row(children: [
+                    Expanded(
+                        child: FilledButton.icon(
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Edit profile'),
+                            onPressed: publicProfile)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: OutlinedButton.icon(
+                            icon: const Icon(Icons.badge_outlined, size: 18),
+                            label: const Text('My details'),
+                            onPressed: edit)),
+                  ]),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                      width: double.infinity,
                       child: OutlinedButton.icon(
-                          icon: const Icon(Icons.badge_outlined, size: 18),
-                          label: const Text('My details'),
-                          onPressed: edit)),
+                          icon: const Icon(Icons.logout, size: 18),
+                          label: const Text('Sign out'),
+                          onPressed: () =>
+                              confirmSignOut(context, widget.onSignedOut))),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -414,10 +425,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         context,
                         MaterialPageRoute(
                             builder: (_) => const PrivacyScreen()))),
-                action(Icons.logout, 'Sign out', () async {
-                  await Api.logout();
-                  widget.onSignedOut();
-                }),
+                action(Icons.logout, 'Sign out',
+                    () => confirmSignOut(context, widget.onSignedOut)),
               ],
               const SizedBox(height: 32),
             ]),

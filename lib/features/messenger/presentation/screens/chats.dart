@@ -6,6 +6,7 @@ import '../../../../core/ui/ui.dart';
 import 'conversation.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
+import '../widgets/group_form.dart';
 import '../widgets/people.dart';
 import '../widgets/pills.dart';
 import '../widgets/rich.dart';
@@ -247,24 +248,21 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> newGroup() async {
-    final v = await ask(
-        context, 'New group', ['Group name', 'Description (optional)']);
-    if (v == null || v[0].isEmpty || !mounted) return;
-    final picked = await pickPeople(context, title: 'Add people', many: true);
-    if (picked == null || !mounted) return;
+    final g = await askNewGroup(context);
+    if (g == null || !mounted) return;
     await attempt(context, () async {
       final query = Uri(queryParameters: {
-        'name': v[0],
-        if (v[1].isNotEmpty) 'description': v[1],
-        if (picked.isNotEmpty)
-          'memberIds': [for (final p in picked) p['id'].toString()],
+        'name': g.name,
+        if (g.description.isNotEmpty) 'description': g.description,
+        if (g.members.isNotEmpty)
+          'memberIds': [for (final p in g.members) p['id'].toString()],
       }).query;
-      final g = await GroupRepository.postGroups(query, {});
+      final made = await GroupRepository.postGroups(query, {});
       if (mounted) {
         await open(ChatTarget(
-            chatId: g['chatId'].toString(),
-            title: v[0],
-            groupId: g['id'].toString()));
+            chatId: made['chatId'].toString(),
+            title: g.name,
+            groupId: made['id'].toString()));
         await load();
       }
     });
