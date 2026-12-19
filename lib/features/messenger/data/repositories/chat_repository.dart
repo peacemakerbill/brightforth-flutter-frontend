@@ -89,6 +89,10 @@ class ChatRepository {
           {String? key}) =>
       Api.post('$messenger/messages/$messageId/reply', body, key: key);
 
+  static Future<dynamic> postMessagesForward(Object? messageId, Object? body,
+          {String? key}) =>
+      Api.post('$messenger/messages/$messageId/forward', body, key: key);
+
   static Future<dynamic> deleteMessagesReaction(Object? messageId) =>
       Api.delete('$messenger/messages/$messageId/reaction');
 

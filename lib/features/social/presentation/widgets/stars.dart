@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/emoji/emoji.dart';
 import '../../../../core/ui/ui.dart';
 
 const _words = [
@@ -56,26 +57,33 @@ class StarPicker extends StatelessWidget {
 }
 
 /// Asks for a rating in a floating panel: the stars to tap, and what it was like if the person wants to say.
-/// Returns {stars, text}, or null when the panel is closed.
+/// Pass the earlier [stars] and [text] to edit a review. Returns {stars, text}, or null when the panel is closed.
 Future<Map<String, dynamic>?> askForReview(BuildContext context,
-        {String? name}) =>
+        {String? name, int stars = 0, String text = ''}) =>
     showPanel<Map<String, dynamic>>(context,
-        title: 'Review this person',
-        subtitle: name == null || name.trim().isEmpty
-            ? 'Choose the stars, then say what it was like.'
-            : 'How was it with ${name.trim()}?',
+        title: stars > 0 ? 'Edit your review' : 'Review this person',
+        subtitle: stars > 0
+            ? 'Change the stars or the words. This replaces your earlier review.'
+            : (name == null || name.trim().isEmpty
+                ? 'Choose the stars, then say what it was like.'
+                : 'How was it with ${name.trim()}? You can review a person once, and edit it later.'),
         icon: Icons.star_outline_rounded,
         maxWidth: 440,
-        builder: (c) => _ReviewForm());
+        builder: (c) => _ReviewForm(stars: stars, text: text));
 
 class _ReviewForm extends StatefulWidget {
+  const _ReviewForm({required this.stars, required this.text});
+  final int stars;
+  final String text;
+
   @override
   State<_ReviewForm> createState() => _ReviewFormState();
 }
 
 class _ReviewFormState extends State<_ReviewForm> {
-  final text = TextEditingController();
-  int stars = 0;
+  late final TextEditingController text =
+      TextEditingController(text: widget.text);
+  late int stars = widget.stars;
 
   @override
   void dispose() {
@@ -96,11 +104,13 @@ class _ReviewFormState extends State<_ReviewForm> {
           maxLength: 2000,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-              hintText: 'What was it like? (optional)', counterText: ''),
+              hintText: 'What was it like? (optional)',
+              counterText: '',
+              suffixIcon: EmojiButton(controller: text)),
         ),
         SizedBox(height: 18),
         PanelActions(
-            confirm: 'Submit review',
+            confirm: widget.stars > 0 ? 'Save changes' : 'Submit review',
             onConfirm: stars == 0
                 ? null
                 : () => Navigator.pop(context, <String, dynamic>{

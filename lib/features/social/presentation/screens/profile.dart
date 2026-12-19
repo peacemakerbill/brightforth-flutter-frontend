@@ -156,14 +156,31 @@ class _PersonScreenState extends State<PersonScreen> {
     });
   }
 
+  /// The review the signed-in person already left for this profile, if any. There is one each, and it can be edited.
+  Map<String, dynamic>? get myReview {
+    for (final r in reviewRows) {
+      if (r['authorId'].toString() == myId) return r;
+    }
+    return null;
+  }
+
   Future<void> review() async {
-    final v =
-        await askForReview(context, name: (data?['name'] ?? '').toString());
+    final old = myReview;
+    final v = await askForReview(context,
+        name: (data?['name'] ?? '').toString(),
+        stars: ((old?['stars'] as num?) ?? 0).toInt(),
+        text: (old?['text'] ?? '').toString());
     if (v == null || !mounted) return;
     await attempt(context, () async {
       await SocialRepository.postReviewsById(
           widget.userId, {'stars': v['stars'], 'text': v['text']});
-      if (mounted) toast(context, 'Thank you for the review');
+      if (mounted) {
+        toast(
+            context,
+            old == null
+                ? 'Thank you for the review'
+                : 'Your review is updated');
+      }
       await load();
     });
   }
@@ -201,7 +218,7 @@ class _PersonScreenState extends State<PersonScreen> {
       SizedBox(width: 8),
       OutlinedButton.icon(
           icon: Icon(Icons.star_outline_rounded, size: 18),
-          label: Text('Review'),
+          label: Text(myReview == null ? 'Review' : 'Edit review'),
           onPressed: review),
     ]);
   }
@@ -279,7 +296,23 @@ class _PersonScreenState extends State<PersonScreen> {
                 child:
                     Text(name, style: TextStyle(fontWeight: FontWeight.w700))),
             SizedBox(height: 2),
-            StarRow((r['stars'] as num?) ?? 0, size: 15),
+            Row(children: [
+              StarRow((r['stars'] as num?) ?? 0, size: 15),
+              if (r['authorId'].toString() == myId) ...[
+                SizedBox(width: 10),
+                Text('Your review',
+                    style: TextStyle(color: inkMuted, fontSize: 12.5)),
+                SizedBox(width: 8),
+                InkWell(
+                  onTap: review,
+                  child: Text('Edit',
+                      style: TextStyle(
+                          color: accent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ]),
             if (text.isNotEmpty)
               Padding(padding: EdgeInsets.only(top: 4), child: Text(text)),
           ]),
@@ -307,6 +340,15 @@ class _PersonScreenState extends State<PersonScreen> {
                     ? 'Nobody has reviewed you yet.'
                     : 'No reviews yet. Be the first to review this person.',
                 icon: Icons.star_outline_rounded),
+          if (!mine && reviewRows.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                  myReview == null
+                      ? 'You can leave one review for each person.'
+                      : 'You can leave one review for each person. Yours can be edited.',
+                  style: TextStyle(color: inkMuted, fontSize: 13)),
+            ),
           for (final r in reviewRows) reviewTile(r),
         ];
       default:

@@ -133,7 +133,7 @@ class _PersonPanelState extends State<_PersonPanel> {
     final chips = contactChipsFor(contact);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(
-        height: 120 + ring / 2,
+        height: 186,
         child: Stack(children: [
           Positioned(
             left: 0,
@@ -163,7 +163,7 @@ class _PersonPanelState extends State<_PersonPanel> {
           Positioned(
             left: 14 + ring + 8,
             right: 0,
-            top: 120,
+            top: 122,
             bottom: 0,
             child: Center(
               child: Row(

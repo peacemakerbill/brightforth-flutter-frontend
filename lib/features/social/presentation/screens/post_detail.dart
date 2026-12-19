@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/format.dart';
@@ -485,7 +486,8 @@ class _PostScreenState extends State<PostScreen> {
                   decoration: InputDecoration(
                       hintText:
                           target == null ? 'Write a comment' : 'Write a reply',
-                      isDense: true),
+                      isDense: true,
+                      suffixIcon: EmojiButton(controller: text)),
                 ),
               ),
               IconButton(

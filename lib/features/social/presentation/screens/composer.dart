@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/backgrounds.dart';
@@ -158,7 +159,8 @@ class _ComposerScreenState extends State<ComposerScreen> {
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
           filled: false,
-          hintText: quoting ? 'Add your thoughts' : 'What are you working on?'),
+          hintText: quoting ? 'Add your thoughts' : 'What are you working on?',
+          suffixIcon: EmojiButton(controller: text)),
     );
   }
 

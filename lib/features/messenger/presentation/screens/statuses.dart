@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/status_backdrops.dart';
@@ -1032,8 +1033,10 @@ class _CommentsState extends State<_Comments> {
                 onSubmitted: (_) => send(),
                 decoration: InputDecoration(
                     hintText: 'Add a comment',
-                    suffixIcon: IconButton(
-                        icon: const Icon(Icons.send), onPressed: send)),
+                    suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                      EmojiButton(controller: input),
+                      IconButton(icon: const Icon(Icons.send), onPressed: send),
+                    ])),
               ),
             ),
           ]),

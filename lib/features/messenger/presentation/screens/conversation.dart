@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show TextSelection;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, TextSelection;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
@@ -15,6 +17,8 @@ import 'calls.dart';
 import 'extras.dart';
 import 'group_info.dart';
 import '../../data/services/live.dart';
+import '../widgets/forward.dart';
+import '../widgets/hover_actions.dart';
 import '../widgets/mention_rules.dart';
 import '../widgets/mentions.dart';
 import '../widgets/people.dart';
@@ -56,6 +60,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final scroll = ScrollController();
   final ChatPeople people = ChatPeople();
   List<Map<String, dynamic>> picks = [];
+
+  /// Where the pointer last pressed, so a reaction can pop up from there.
+  Offset pointer = Offset.zero;
+  bool emojiOpen = false;
   final Map<String, Map<String, dynamic>> byId = {};
   Map<String, dynamic>? replyTo, editing;
   int pages = 1;
@@ -335,87 +343,175 @@ class _ConversationScreenState extends State<ConversationScreen> {
         if (who is List && who.contains(Api.user['id'])) {
           await ChatRepository.deleteMessagesReaction(m['id']);
         } else {
+          if (mounted) showReactionBurst(context, emoji, pointer);
           await ChatRepository.putMessagesReaction(m['id'], {'emoji': emoji});
         }
         await load();
       });
 
-  Future<void> remove(Map<String, dynamic> m, {required bool everyone}) async {
-    final sure = await confirmPanel(context,
-        title: everyone ? 'Delete for everyone?' : 'Delete for you?',
-        message: everyone
-            ? 'Nobody in this chat will be able to see it.'
-            : 'It stays visible to the other people in this chat.',
-        confirm: 'Delete',
-        danger: true);
-    if (sure != true || !mounted) return;
-    await attempt(context, () async {
-      await ChatRepository.deleteMessages(m['id'], everyone ? '' : '/me');
-      await load();
-    });
+  Future<void> remove(Map<String, dynamic> m, {required bool everyone}) =>
+      attempt(context, () async {
+        await ChatRepository.deleteMessages(m['id'], everyone ? '' : '/me');
+        await load();
+      });
+
+  /// Asks who the message should disappear for, then deletes it.
+  Future<void> askDelete(Map<String, dynamic> m,
+      {required bool mine, required bool gone}) async {
+    final everyone = mine && !gone;
+    final choice = await showPanel<String>(context,
+        title: 'Delete message',
+        subtitle: everyone
+            ? 'Choose who this message disappears for.'
+            : 'It is removed from your view. Other people in this chat still see it.',
+        icon: Icons.delete_outline,
+        maxWidth: 400,
+        builder: (c) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (everyone)
+                FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: coral),
+                    onPressed: () => Navigator.pop(c, 'everyone'),
+                    child: Text('Delete for everyone')),
+              if (everyone) SizedBox(height: 10),
+              OutlinedButton(
+                  onPressed: () => Navigator.pop(c, 'me'),
+                  child: Text('Delete for me')),
+              SizedBox(height: 6),
+              TextButton(
+                  onPressed: () => Navigator.pop(c), child: Text('Cancel')),
+            ]));
+    if (choice == null || !mounted) return;
+    await remove(m, everyone: choice == 'everyone');
   }
 
+  /// The menu of a message: react with any emoji, reply, forward, copy, edit, pin, star, report and delete.
   void menu(Map<String, dynamic> m) {
     final mine = m['senderId'] == Api.user['id'];
     final gone = m['deletedForEveryone'] == true;
     final text = (m['content'] ?? '').toString();
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (!gone)
-            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              for (final e in const [
-                '\u{1F44D}',
-                '\u{2764}\u{FE0F}',
-                '\u{1F602}',
-                '\u{1F62E}',
-                '\u{1F622}',
-                '\u{1F64F}'
-              ])
-                IconButton(
-                  icon: Text(e, style: const TextStyle(fontSize: 26)),
-                  onPressed: () {
-                    Navigator.pop(c);
-                    react(m, e);
-                  },
-                ),
-            ]),
-          if (!gone && m['location'] is Map)
-            ListTile(
-              leading: const Icon(Icons.map_outlined),
-              title: const Text('Open in maps'),
-              onTap: () {
-                Navigator.pop(c);
+    final reactions = m['reactions'];
+    String? chosen;
+    if (reactions is Map) {
+      for (final e in reactions.entries) {
+        final who = e.value;
+        if (who is List && who.contains(Api.user['id'])) {
+          chosen = e.key.toString();
+        }
+      }
+    }
+    const quick = [
+      '\u{1F44D}',
+      '\u{2764}\u{FE0F}',
+      '\u{1F602}',
+      '\u{1F62E}',
+      '\u{1F622}',
+      '\u{1F64F}',
+    ];
+    showPanel<void>(context,
+        title: 'Message',
+        icon: Icons.chat_bubble_outline,
+        maxWidth: 400, builder: (c) {
+      Widget item(IconData icon, String label, VoidCallback run,
+              {bool danger = false}) =>
+          ListTile(
+            contentPadding: EdgeInsets.symmetric(horizontal: 6),
+            leading: Icon(icon, color: danger ? coral : strong),
+            title: Text(label,
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: danger ? coral : strong)),
+            onTap: () {
+              Navigator.pop(c);
+              run();
+            },
+          );
+      return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!gone)
+              Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final e in quick)
+                        InkResponse(
+                          radius: 26,
+                          onTap: () {
+                            Navigator.pop(c);
+                            react(m, e);
+                          },
+                          child: Container(
+                            padding: EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: chosen == e
+                                    ? accent.withValues(alpha: 0.2)
+                                    : Colors.transparent),
+                            child: AnimatedEmoji(e, size: 36),
+                          ),
+                        ),
+                      InkResponse(
+                        radius: 26,
+                        onTap: () async {
+                          Navigator.pop(c);
+                          final e = await pickEmoji(context);
+                          if (e != null && mounted) react(m, e);
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle, color: tint),
+                          child: Icon(Icons.add, color: inkMuted),
+                        ),
+                      ),
+                    ]),
+              ),
+            if (!gone)
+              item(Icons.reply, 'Reply', () {
+                setState(() {
+                  editing = null;
+                  replyTo = m;
+                });
+              }),
+            if (!gone && m['messageType'] != 'CALL')
+              item(Icons.shortcut, 'Forward', () => forwardMessage(context, m)),
+            if (!gone && text.isNotEmpty)
+              item(Icons.copy_outlined, 'Copy', () async {
+                await Clipboard.setData(ClipboardData(text: text));
+                if (mounted) toast(context, 'Copied');
+              }),
+            if (!gone && mine && m['editableUntil'] != null && text.isNotEmpty)
+              item(Icons.edit_outlined, 'Edit', () {
+                setState(() {
+                  replyTo = null;
+                  editing = m;
+                  input.text = text;
+                });
+              }),
+            if (!gone && m['location'] is Map)
+              item(Icons.map_outlined, 'Open in maps', () {
                 launchUrl(
                     Uri.parse(
                         'https://www.google.com/maps?q=${m['location']['latitude']},${m['location']['longitude']}'),
                     mode: LaunchMode.externalApplication);
-              },
-            ),
-          if (!gone &&
-              mine &&
-              m['location'] is Map &&
-              m['location']['active'] == true)
-            ListTile(
-              leading: const Icon(Icons.location_off_outlined),
-              title: const Text('Stop sharing my location'),
-              onTap: () {
-                Navigator.pop(c);
+              }),
+            if (!gone &&
+                mine &&
+                m['location'] is Map &&
+                m['location']['active'] == true)
+              item(Icons.location_off_outlined, 'Stop sharing my location', () {
                 attempt(context, () async {
                   LocationSharing.stopTimer(m['id'].toString());
                   await ChatRepository.deleteMessagesLocation(m['id']);
                   await load();
                 });
-              },
-            ),
-          if (!gone)
-            ListTile(
-              leading: const Icon(Icons.push_pin_outlined),
-              title: const Text('Pin or unpin'),
-              onTap: () {
-                Navigator.pop(c);
+              }),
+            if (!gone)
+              item(Icons.push_pin_outlined, 'Pin or unpin', () {
                 attempt(context, () async {
                   final pins =
                       await ChatRepository.getChatsPins(widget.chatId) as List;
@@ -429,14 +525,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     if (mounted) toast(context, 'Pinned');
                   }
                 });
-              },
-            ),
-          if (!gone)
-            ListTile(
-              leading: const Icon(Icons.star_border),
-              title: const Text('Star or unstar'),
-              onTap: () {
-                Navigator.pop(c);
+              }),
+            if (!gone)
+              item(Icons.star_border, 'Star or unstar', () {
                 attempt(context, () async {
                   final stars = await ChatRepository.getStarred() as List;
                   if (stars.any((s) => s['id'] == m['id'])) {
@@ -447,62 +538,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     if (mounted) toast(context, 'Starred');
                   }
                 });
-              },
-            ),
-          if (!gone && !mine)
-            ListTile(
-              leading: const Icon(Icons.flag_outlined),
-              title: const Text('Report'),
-              onTap: () {
-                Navigator.pop(c);
+              }),
+            if (!gone && !mine)
+              item(Icons.flag_outlined, 'Report', () {
                 report(context, 'MESSAGE', m['id'].toString());
-              },
-            ),
-          if (!gone)
-            ListTile(
-              leading: const Icon(Icons.reply),
-              title: const Text('Reply'),
-              onTap: () {
-                Navigator.pop(c);
-                setState(() {
-                  editing = null;
-                  replyTo = m;
-                });
-              },
-            ),
-          if (!gone && mine && m['editableUntil'] != null && text.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit'),
-              onTap: () {
-                Navigator.pop(c);
-                setState(() {
-                  replyTo = null;
-                  editing = m;
-                  input.text = text;
-                });
-              },
-            ),
-          ListTile(
-            leading: const Icon(Icons.visibility_off_outlined),
-            title: const Text('Delete for me'),
-            onTap: () {
-              Navigator.pop(c);
-              remove(m, everyone: false);
-            },
-          ),
-          if (!gone && mine)
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Delete for everyone'),
-              onTap: () {
-                Navigator.pop(c);
-                remove(m, everyone: true);
-              },
-            ),
-        ]),
-      ),
-    );
+              }),
+            item(Icons.delete_outline, 'Delete',
+                () => askDelete(m, mine: mine, gone: gone),
+                danger: true),
+          ]);
+    });
   }
 
   Future<void> openLink(String url) async {
@@ -593,6 +638,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
       );
 
+  /// True for a message sent a moment ago, so a big emoji in it plays once.
+  bool justSent(Map<String, dynamic> m) {
+    final t = chatTime(m['createdAt']);
+    return t != null && DateTime.now().difference(t).inSeconds.abs() < 10;
+  }
+
   Widget bubble(Map<String, dynamic> m,
       {bool starts = true, bool ends = true}) {
     final mine = m['senderId'] == Api.user['id'];
@@ -619,172 +670,226 @@ class _ConversationScreenState extends State<ConversationScreen> {
       bottomLeft: Radius.circular(mine ? 18 : 5),
       bottomRight: Radius.circular(mine ? 5 : 18),
     );
-    final core = GestureDetector(
-      onLongPress: () => menu(m),
-      onSecondaryTap: () => menu(m),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-        constraints: const BoxConstraints(maxWidth: 520),
-        decoration: BoxDecoration(
-            color: mine ? mineBubble : tint, borderRadius: radius),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (preview is Map && !gone)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  color: fg.withValues(alpha: 0.1),
-                  child: IntrinsicHeight(
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(
-                              width: 3.5,
-                              color: mine
-                                  ? paper.withValues(alpha: 0.85)
-                                  : accent),
-                          Flexible(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if ((preview['senderName'] ?? '')
-                                        .toString()
-                                        .isNotEmpty)
-                                      Text(preview['senderName'].toString(),
-                                          style: TextStyle(
-                                              color: fg,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700)),
-                                    Text(
-                                        (preview['content'] ?? 'Attachment')
-                                            .toString(),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            color: fg.withValues(alpha: 0.85),
-                                            fontSize: 12.5)),
-                                  ]),
-                            ),
-                          ),
-                        ]),
-                  ),
-                ),
+    final core = HoverActions(
+      fg: fg,
+      tint: mine ? mineBubble : tint,
+      onMore: (at) {
+        pointer = at;
+        menu(m);
+      },
+      child: GestureDetector(
+        onLongPressStart: (d) {
+          pointer = d.globalPosition;
+          menu(m);
+        },
+        onSecondaryTapDown: (d) {
+          pointer = d.globalPosition;
+          menu(m);
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          constraints: const BoxConstraints(maxWidth: 520),
+          decoration: BoxDecoration(
+              color: mine ? mineBubble : tint, borderRadius: radius),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (m['forwarded'] == true && !gone)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.shortcut,
+                      size: 14, color: fg.withValues(alpha: 0.7)),
+                  const SizedBox(width: 4),
+                  Text('Forwarded',
+                      style: TextStyle(
+                          color: fg.withValues(alpha: 0.7),
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic)),
+                ]),
               ),
-            ),
-          if (gone)
-            Text('This message was deleted',
-                style: TextStyle(
-                    color: fg.withValues(alpha: 0.6),
-                    fontStyle: FontStyle.italic))
-          else ...[
-            if (url != null && m['messageType'] == 'IMAGE')
+            if (preview is Map && !gone)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: InkWell(
-                  onTap: () => openLink(url),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 320),
-                      child: Image.network(url,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stack) => Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Icon(Icons.broken_image_outlined,
-                                  color: fg))),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    color: fg.withValues(alpha: 0.1),
+                    child: IntrinsicHeight(
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                                width: 3.5,
+                                color: mine
+                                    ? paper.withValues(alpha: 0.85)
+                                    : accent),
+                            Flexible(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if ((preview['senderName'] ?? '')
+                                          .toString()
+                                          .isNotEmpty)
+                                        Text(preview['senderName'].toString(),
+                                            style: TextStyle(
+                                                color: fg,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700)),
+                                      Text(
+                                          (preview['content'] ?? 'Attachment')
+                                              .toString(),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: fg.withValues(alpha: 0.85),
+                                              fontSize: 12.5)),
+                                    ]),
+                              ),
+                            ),
+                          ]),
                     ),
                   ),
                 ),
-              )
-            else if (url != null && m['messageType'] == 'VOICE')
-              AudioBubble(url: url, color: fg)
-            else if (url != null &&
-                m['messageType'] == 'VIDEO' &&
-                (kIsWeb ||
-                    defaultTargetPlatform == TargetPlatform.android ||
-                    defaultTargetPlatform == TargetPlatform.iOS ||
-                    defaultTargetPlatform == TargetPlatform.macOS))
-              VideoBubble(url: url)
-            else if (url != null)
-              attachmentCard(
-                icon: m['messageType'] == 'VIDEO'
-                    ? Icons.play_circle_outline
-                    : Icons.insert_drive_file_outlined,
-                name: (m['fileName'] ?? 'File').toString(),
-                detail: sizeText(m['fileSize']),
-                fg: fg,
-                onTap: () => openLink(url),
               ),
-            if (place is Map)
-              attachmentCard(
-                icon: Icons.location_on_outlined,
-                name: place['live'] == true
-                    ? (place['active'] == true
-                        ? 'Live location'
-                        : 'Live location ended')
-                    : (place['label'] ?? 'Shared location').toString(),
-                detail: 'Open in maps',
-                fg: fg,
-                onTap: () => openLink(
-                    'https://www.google.com/maps?q=${place['latitude']},${place['longitude']}'),
-              ),
-            if (text.isNotEmpty && place is! Map)
-              messageText(context, text, people,
-                  style: TextStyle(color: fg, fontSize: 15, height: 1.3),
-                  mine: mine,
-                  group: group,
-                  onOpen: (id, name) => showPerson(context, id, name: name)),
-          ],
-          const SizedBox(height: 3),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(
-                  '${m['editedAt'] != null && !gone ? 'edited  ' : ''}${clock(m['createdAt'])}',
+            if (gone)
+              Text('This message was deleted',
                   style: TextStyle(
-                      color: fg.withValues(alpha: 0.6), fontSize: 11)),
-              if (mine && !gone) ...[
-                const SizedBox(width: 4),
-                Icon(read ? Icons.done_all : Icons.done,
-                    size: 15,
-                    color: read
-                        ? Colors.lightBlueAccent
-                        : fg.withValues(alpha: 0.6)),
-              ],
-            ]),
-          ),
-          if (reactions is Map && reactions.isNotEmpty && !gone)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(spacing: 4, runSpacing: 4, children: [
-                for (final e in reactions.entries)
-                  Builder(builder: (context) {
-                    final people = e.value as List;
-                    final chosen = people.contains(Api.user['id']);
-                    return InkWell(
-                      onTap: () => react(m, e.key.toString()),
+                      color: fg.withValues(alpha: 0.6),
+                      fontStyle: FontStyle.italic))
+            else ...[
+              if (url != null && m['messageType'] == 'IMAGE')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: InkWell(
+                    onTap: () => openLink(url),
+                    child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                            color: chosen
-                                ? accent.withValues(alpha: 0.28)
-                                : fg.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                                color: chosen ? accent : Colors.transparent)),
-                        child: Text('${e.key} ${people.length}',
-                            style: TextStyle(color: fg, fontSize: 12)),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 320),
+                        child: Image.network(url,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stack) => Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Icon(Icons.broken_image_outlined,
+                                    color: fg))),
                       ),
-                    );
-                  }),
+                    ),
+                  ),
+                )
+              else if (url != null && m['messageType'] == 'VOICE')
+                AudioBubble(url: url, color: fg)
+              else if (url != null &&
+                  m['messageType'] == 'VIDEO' &&
+                  (kIsWeb ||
+                      defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS ||
+                      defaultTargetPlatform == TargetPlatform.macOS))
+                VideoBubble(url: url)
+              else if (url != null)
+                attachmentCard(
+                  icon: m['messageType'] == 'VIDEO'
+                      ? Icons.play_circle_outline
+                      : Icons.insert_drive_file_outlined,
+                  name: (m['fileName'] ?? 'File').toString(),
+                  detail: sizeText(m['fileSize']),
+                  fg: fg,
+                  onTap: () => openLink(url),
+                ),
+              if (place is Map)
+                attachmentCard(
+                  icon: Icons.location_on_outlined,
+                  name: place['live'] == true
+                      ? (place['active'] == true
+                          ? 'Live location'
+                          : 'Live location ended')
+                      : (place['label'] ?? 'Shared location').toString(),
+                  detail: 'Open in maps',
+                  fg: fg,
+                  onTap: () => openLink(
+                      'https://www.google.com/maps?q=${place['latitude']},${place['longitude']}'),
+                ),
+              if (text.isNotEmpty &&
+                  place is! Map &&
+                  url == null &&
+                  isEmojiOnly(text))
+                BigEmoji(text, autoplay: justSent(m))
+              else if (text.isNotEmpty && place is! Map)
+                messageText(context, text, people,
+                    style: TextStyle(color: fg, fontSize: 15, height: 1.3),
+                    mine: mine,
+                    group: group,
+                    onOpen: (id, name) => showPerson(context, id, name: name)),
+            ],
+            const SizedBox(height: 3),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(
+                    '${m['editedAt'] != null && !gone ? 'edited  ' : ''}${clock(m['createdAt'])}',
+                    style: TextStyle(
+                        color: fg.withValues(alpha: 0.6), fontSize: 11)),
+                if (mine && !gone) ...[
+                  const SizedBox(width: 4),
+                  Icon(read ? Icons.done_all : Icons.done,
+                      size: 15,
+                      color: read
+                          ? Colors.lightBlueAccent
+                          : fg.withValues(alpha: 0.6)),
+                ],
               ]),
             ),
-        ]),
+            if (reactions is Map && reactions.isNotEmpty && !gone)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(spacing: 4, runSpacing: 4, children: [
+                  for (final e in reactions.entries)
+                    Builder(builder: (context) {
+                      final people = e.value as List;
+                      final chosen = people.contains(Api.user['id']);
+                      return InkWell(
+                        onTapDown: (d) => pointer = d.globalPosition,
+                        onTap: () => react(m, e.key.toString()),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: chosen
+                                  ? accent.withValues(alpha: 0.28)
+                                  : fg.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: chosen ? accent : Colors.transparent)),
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey('${m['id']}${e.key}${people.length}'),
+                            tween: Tween(begin: 0.55, end: 1.0),
+                            duration: const Duration(milliseconds: 450),
+                            curve: Curves.elasticOut,
+                            builder: (context, s, child) =>
+                                Transform.scale(scale: s, child: child),
+                            child:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(e.key.toString(),
+                                  style: const TextStyle(
+                                      fontSize: 15, height: 1.2)),
+                              const SizedBox(width: 5),
+                              Text('${people.length}',
+                                  style: TextStyle(
+                                      color: fg,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600)),
+                            ]),
+                          ),
+                        ),
+                      );
+                    }),
+                ]),
+              ),
+          ]),
+        ),
       ),
     );
     final head = starts
@@ -930,6 +1035,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 child:
                     Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   IconButton(
+                      tooltip: 'Emoji',
+                      icon: Icon(
+                          emojiOpen
+                              ? Icons.keyboard_alt_outlined
+                              : Icons.emoji_emotions_outlined,
+                          color: inkMuted),
+                      onPressed: () => setState(() => emojiOpen = !emojiOpen)),
+                  IconButton(
                       tooltip: 'Attach a file',
                       icon: Icon(Icons.attach_file, color: inkMuted),
                       onPressed: sending || editing != null ? null : attach),
@@ -986,6 +1099,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
           ]),
         ),
       ),
+      if (emojiOpen)
+        Container(
+          height: 316,
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          decoration: BoxDecoration(
+              color: surface, border: Border(top: BorderSide(color: inkLine))),
+          child: EmojiPicker(
+              height: 300,
+              onPick: (e) {
+                insertEmoji(input, e);
+                typed(input.text);
+              }),
+        ),
     ]);
   }
 
