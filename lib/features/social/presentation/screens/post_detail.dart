@@ -262,7 +262,7 @@ class _PostScreenState extends State<PostScreen> {
         GestureDetector(
             onTap: () => openProfile(context, c['authorId'].toString()),
             child: Initial((c['authorName'] ?? '').toString(),
-                size: reply ? 28 : 34)),
+                size: reply ? 28 : 34, url: c['authorAvatar'])),
         SizedBox(width: 8),
         Expanded(
           child:
@@ -588,7 +588,9 @@ class _PostScreenState extends State<PostScreen> {
             ),
           ),
         ),
-        inputBar(),
+        Center(
+            child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 720), child: inputBar())),
       ]),
     );
   }

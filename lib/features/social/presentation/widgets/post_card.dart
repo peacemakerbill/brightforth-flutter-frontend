@@ -51,16 +51,18 @@ const reactionColors = {
 Map<String, dynamic> asMap(Object? v) =>
     Map<String, dynamic>.from((v as Map?) ?? const {});
 
-/// A small round mark with the person's initial, in the colours of the current theme.
+/// A small round mark with the person's picture, or their initial when they have none.
 class Initial extends StatelessWidget {
-  const Initial(this.name, {super.key, this.size = 40});
+  const Initial(this.name, {super.key, this.size = 40, this.url});
   final String name;
   final double size;
 
-  @override
-  Widget build(BuildContext context) {
+  /// What a profile stores for the picture: a path on the social service or a full link. Empty shows the initial.
+  final Object? url;
+
+  Widget letter() {
     final t = name.trim();
-    final letter =
+    final first =
         t.isEmpty ? '?' : String.fromCharCodes(t.runes.take(1)).toUpperCase();
     return Container(
       width: size,
@@ -70,11 +72,24 @@ class Initial extends StatelessWidget {
           shape: BoxShape.circle,
           color: accent.withValues(alpha: 0.16),
           border: Border.all(color: accent.withValues(alpha: 0.4))),
-      child: Text(letter,
+      child: Text(first,
           style: TextStyle(
               color: strong,
               fontWeight: FontWeight.w700,
               fontSize: size * 0.4)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final picture = Media.avatar(url);
+    if (picture == null) return letter();
+    return ClipOval(
+      child: Image.network(picture,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => letter()),
     );
   }
 }
@@ -296,7 +311,8 @@ class QuotedPost extends StatelessWidget {
                 style: TextStyle(color: inkMuted))
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Initial((original['authorName'] ?? '').toString(), size: 24),
+                  Initial((original['authorName'] ?? '').toString(),
+                      size: 24, url: original['authorAvatar']),
                   SizedBox(width: 8),
                   Flexible(
                       child: Text(
@@ -686,7 +702,8 @@ class _PostCardState extends State<PostCard> {
               ]),
             ),
           Row(children: [
-            Initial((shown['authorName'] ?? '').toString()),
+            Initial((shown['authorName'] ?? '').toString(),
+                url: shown['authorAvatar']),
             SizedBox(width: 10),
             Expanded(
               child: InkWell(

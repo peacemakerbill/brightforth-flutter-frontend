@@ -111,4 +111,7 @@ class SocialRepository {
 
   static Future<dynamic> getFollowsMeFollowers() =>
       Api.get('$social/follows/me/followers');
+
+  static Future<dynamic> getPeopleSuggested() =>
+      Api.get('$social/people/suggested');
 }

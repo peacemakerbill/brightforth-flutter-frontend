@@ -1,17 +1,18 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
-import '../../../../core/network/media.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/screens/chats.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
+import '../widgets/profile_parts.dart';
 import 'connections.dart';
+import 'post_detail.dart';
 
 Future<void> openProfile(BuildContext context, String userId) => Navigator.push(
     context, MaterialPageRoute(builder: (_) => PersonScreen(userId: userId)));
 
-/// A person's page: who they are, how they are rated, and what they have posted.
+/// A person's page: picture, counts, follow and message buttons, their posts as a grid or a timeline, and their reviews.
 class PersonScreen extends StatefulWidget {
   const PersonScreen({super.key, required this.userId});
   final String userId;
@@ -24,17 +25,26 @@ class _PersonScreenState extends State<PersonScreen> {
   static const _pageSize = 20;
   Map<String, dynamic>? data;
   final List<Map<String, dynamic>> posts = [];
+  List<Map<String, dynamic>> reviewRows = [];
+  List<Map<String, dynamic>> people = [];
+  final Set<String> followed = {};
   bool following = false;
-  double? average;
-  int reviews = 0;
+  String tab = 'grid';
   int page = 0;
   bool more = false;
   bool loadingMore = false;
   String? problem;
 
-  bool get mine => widget.userId == Api.user['id'];
+  bool get mine => widget.userId == myId;
   Map<String, dynamic> get profile =>
       Map<String, dynamic>.from((data?['profile'] as Map?) ?? const {});
+
+  double? get average {
+    if (reviewRows.isEmpty) return null;
+    final sum =
+        reviewRows.fold<num>(0, (a, r) => a + ((r['stars'] as num?) ?? 0));
+    return sum / reviewRows.length;
+  }
 
   @override
   void initState() {
@@ -49,23 +59,32 @@ class _PersonScreenState extends State<PersonScreen> {
       final rows =
           await SocialRepository.getUsersPosts(widget.userId, 0) as List;
       var isFollowing = false;
-      double? stars;
-      var reviewCount = 0;
+      var reviewList = <Map<String, dynamic>>[];
+      var suggested = <Map<String, dynamic>>[];
       try {
-        final reviewRows =
-            await SocialRepository.getReviewsById(widget.userId) as List;
-        reviewCount = reviewRows.length;
-        if (reviewCount > 0) {
-          final sum =
-              reviewRows.fold<num>(0, (a, r) => a + (r['stars'] as num));
-          stars = sum / reviewCount;
-        }
+        reviewList = [
+          for (final r
+              in await SocialRepository.getReviewsById(widget.userId) as List)
+            Map<String, dynamic>.from(r as Map),
+        ];
+      } catch (_) {
+        // The page is still useful without the reviews.
+      }
+      try {
         if (!mine) {
           final s = await SocialRepository.getFollowsStatus(widget.userId);
           isFollowing = s is Map && s['following'] == true;
         }
       } catch (_) {
-        // The page is still useful without the rating or the follow state.
+        // The follow button then starts as Follow.
+      }
+      try {
+        suggested = [
+          for (final r in await SocialRepository.getPeopleSuggested() as List)
+            Map<String, dynamic>.from(r as Map),
+        ];
+      } catch (_) {
+        // Suggestions are a bonus.
       }
       if (!mounted) return;
       setState(() {
@@ -78,8 +97,11 @@ class _PersonScreenState extends State<PersonScreen> {
         page = 0;
         more = rows.length >= _pageSize;
         following = isFollowing;
-        average = stars;
-        reviews = reviewCount;
+        reviewRows = reviewList;
+        people = [
+          for (final s in suggested)
+            if (s['id'].toString() != widget.userId) s,
+        ];
         problem = null;
       });
     } catch (e) {
@@ -107,13 +129,19 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   Future<void> toggleFollow() => attempt(context, () async {
-        if (following) {
-          await SocialRepository.deleteFollowsById(widget.userId);
-        } else {
-          await SocialRepository.putFollowsById(widget.userId);
-        }
+        await setFollowing(widget.userId, !following);
         await load();
       });
+
+  Future<void> followPerson(Map<String, dynamic> p) {
+    final id = p['id'].toString();
+    final now = !followed.contains(id);
+    return attempt(context, () async {
+      await setFollowing(id, now);
+      if (!mounted) return;
+      setState(() => now ? followed.add(id) : followed.remove(id));
+    });
+  }
 
   Future<void> review() async {
     final v = await ask(
@@ -132,165 +160,146 @@ class _PersonScreenState extends State<PersonScreen> {
     });
   }
 
-  Future<void> editProfile() async {
-    final p = profile;
-    String keep(String typed, Object? old) =>
-        typed.isEmpty ? (old ?? '').toString() : typed;
-    final v = await ask(context, 'Edit your profile', [
-      'Headline (empty keeps the current one)',
-      'About you (empty keeps the current text)',
-      'Where you are (empty keeps the current place)',
-      'Skills, separated by commas (empty keeps the current ones)',
+  Widget actions() {
+    if (mine) {
+      return Row(children: [
+        Expanded(
+            child: FilledButton.icon(
+                icon: Icon(Icons.edit_outlined, size: 18),
+                label: Text('Edit profile'),
+                onPressed: () async {
+                  if (await editPublicProfile(context, profile)) await load();
+                })),
+        SizedBox(width: 8),
+        OutlinedButton.icon(
+            icon: Icon(Icons.add_a_photo_outlined, size: 18),
+            label: Text('Picture'),
+            onPressed: () async {
+              if (await changeProfilePicture(context, profile)) await load();
+            }),
+      ]);
+    }
+    return Row(children: [
+      Expanded(
+          child: following
+              ? OutlinedButton(
+                  onPressed: toggleFollow, child: Text('Following'))
+              : FilledButton(onPressed: toggleFollow, child: Text('Follow'))),
+      SizedBox(width: 8),
+      Expanded(
+          child: OutlinedButton(
+              onPressed: () => openPrivateChat(context, widget.userId),
+              child: Text('Message'))),
+      SizedBox(width: 8),
+      OutlinedButton.icon(
+          icon: Icon(Icons.star_outline_rounded, size: 18),
+          label: Text('Review'),
+          onPressed: review),
     ]);
-    if (v == null || !mounted) return;
-    await attempt(context, () async {
-      await SocialRepository.putProfilesMe({
-        'headline': keep(v[0], p['headline']),
-        'bio': keep(v[1], p['bio']),
-        'location': keep(v[2], p['location']),
-        'avatarUrl': p['avatarUrl'],
-        'skills': v[3].isEmpty
-            ? (p['skills'] as List?) ?? const []
-            : [
-                for (final s in v[3].split(','))
-                  if (s.trim().isNotEmpty) s.trim(),
-              ],
-      });
-      await load();
-    });
   }
-
-  Future<void> changePicture() async {
-    final p = profile;
-    await attempt(context, () async {
-      final id = await Media.pickAndUpload();
-      if (id == null) return;
-      await SocialRepository.putProfilesMe({
-        'headline': p['headline'],
-        'bio': p['bio'],
-        'location': p['location'],
-        'avatarUrl': '/api/v1/media/$id',
-        'skills': (p['skills'] as List?) ?? const [],
-      });
-      await load();
-    });
-  }
-
-  Widget count(String label, Object? n, {VoidCallback? onTap}) => InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('${n ?? 0}',
-                style:
-                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            Text(label, style: TextStyle(color: inkMuted, fontSize: 12)),
-          ]),
-        ),
-      );
 
   Widget header() {
     final d = data!;
     final p = profile;
-    final name = (d['name'] ?? 'Member').toString();
-    final skills = (p['skills'] as List?) ?? const [];
-    final headline = (p['headline'] ?? '').toString();
-    final bio = (p['bio'] ?? '').toString();
-    final place = (p['location'] ?? '').toString();
-    final avatar = Media.avatar(p['avatarUrl']);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            CircleAvatar(
-                radius: 30,
-                backgroundColor: ink,
-                backgroundImage: avatar == null ? null : NetworkImage(avatar),
-                child: avatar != null
-                    ? null
-                    : Text(name.isEmpty ? '?' : name[0].toUpperCase(),
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.w700))),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        style: const TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.w700)),
-                    if (headline.isNotEmpty) Text(headline),
-                    if (place.isNotEmpty)
-                      Row(children: [
-                        Icon(Icons.location_on_outlined,
-                            size: 16, color: inkMuted),
-                        const SizedBox(width: 4),
-                        Flexible(
-                            child:
-                                Text(place, style: TextStyle(color: inkMuted))),
-                      ]),
-                  ]),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            count('Followers', d['followers'],
-                onTap: mine
-                    ? () => openConnections(context, followers: true)
-                        .then((_) => load())
-                    : null),
-            count('Following', d['following'],
-                onTap: mine
-                    ? () => openConnections(context, followers: false)
-                        .then((_) => load())
-                    : null),
-            count('Posts', d['posts']),
-          ]),
-          const SizedBox(height: 12),
-          Text(
-              average == null
-                  ? 'No reviews yet'
-                  : 'Rated ${average!.toStringAsFixed(1)} out of 5 from $reviews ${reviews == 1 ? 'review' : 'reviews'}',
-              style: TextStyle(color: inkMuted)),
-          if (bio.isNotEmpty) ...[const SizedBox(height: 12), Text(bio)],
-          if (skills.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in skills) Chip(label: Text(s.toString())),
-            ]),
-          ],
-          const SizedBox(height: 16),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            if (mine)
-              OutlinedButton.icon(
-                  icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Edit profile'),
-                  onPressed: editProfile),
-            if (mine)
-              OutlinedButton.icon(
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Change picture'),
-                  onPressed: changePicture),
-            if (!mine)
-              following
-                  ? OutlinedButton(
-                      onPressed: toggleFollow, child: const Text('Following'))
-                  : FilledButton(
-                      onPressed: toggleFollow, child: const Text('Follow')),
-            if (!mine)
-              OutlinedButton(
-                  onPressed: () => openPrivateChat(context, widget.userId),
-                  child: const Text('Message')),
-            if (!mine)
-              OutlinedButton(onPressed: review, child: const Text('Review')),
-          ]),
-        ]),
-      ),
+    return ProfileHeader(
+      name: (d['name'] ?? 'Member').toString(),
+      headline: (p['headline'] ?? '').toString(),
+      bio: (p['bio'] ?? '').toString(),
+      location: (p['location'] ?? '').toString(),
+      avatarUrl: p['avatarUrl'],
+      skills: [
+        for (final s in (p['skills'] as List?) ?? const []) s.toString()
+      ],
+      rating: average,
+      reviews: reviewRows.length,
+      onReviews: () => setState(() => tab = 'reviews'),
+      onAvatarTap: mine
+          ? () async {
+              if (await changeProfilePicture(context, p)) await load();
+            }
+          : null,
+      stats: [
+        ProfileStat(label: 'Posts', value: d['posts']),
+        ProfileStat(
+            label: 'Followers',
+            value: d['followers'],
+            onTap: mine
+                ? () => openConnections(context, followers: true)
+                    .then((_) => load())
+                : null),
+        ProfileStat(
+            label: 'Following',
+            value: d['following'],
+            onTap: mine
+                ? () => openConnections(context, followers: false)
+                    .then((_) => load())
+                : null),
+        ProfileStat(label: 'Likes', value: d['likes']),
+      ],
+      actions: actions(),
     );
+  }
+
+  Widget reviewTile(Map<String, dynamic> r) {
+    final name = (r['authorName'] ?? 'Member').toString();
+    final text = (r['text'] ?? '').toString();
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GestureDetector(
+            onTap: () => openProfile(context, r['authorId'].toString()),
+            child: Initial(name, size: 40, url: r['authorAvatar'])),
+        SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, style: TextStyle(fontWeight: FontWeight.w700)),
+            SizedBox(height: 2),
+            StarRow((r['stars'] as num?) ?? 0, size: 15),
+            if (text.isNotEmpty)
+              Padding(padding: EdgeInsets.only(top: 4), child: Text(text)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  List<Widget> content() {
+    switch (tab) {
+      case 'list':
+        return [
+          if (posts.isEmpty) EmptyState('No posts yet'),
+          for (final p in posts)
+            PostCard(
+                key: ValueKey('${p['id']}'),
+                post: p,
+                onRemoved: (x) => setState(() => posts.remove(x))),
+        ];
+      case 'reviews':
+        return [
+          if (reviewRows.isEmpty)
+            EmptyState(
+                mine
+                    ? 'Nobody has reviewed you yet.'
+                    : 'No reviews yet. Be the first to review this person.',
+                icon: Icons.star_outline_rounded),
+          for (final r in reviewRows) reviewTile(r),
+        ];
+      default:
+        return [
+          if (posts.isEmpty)
+            EmptyState(
+                mine
+                    ? 'Your posts will show here. Share what you are working on from the Home tab.'
+                    : 'No posts yet',
+                icon: Icons.grid_view_rounded)
+          else
+            PostGrid(
+                posts: posts,
+                onOpen: (p) =>
+                    openPostById(context, p['id']).then((_) => load())),
+        ];
+    }
   }
 
   @override
@@ -299,26 +308,44 @@ class _PersonScreenState extends State<PersonScreen> {
         body: data == null
             ? Center(
                 child: problem == null
-                    ? const BrandSpinner()
+                    ? BrandSpinner()
                     : EmptyState(problem!, icon: Icons.cloud_off_outlined))
             : RefreshIndicator(
                 onRefresh: load,
-                child: ListView(padding: const EdgeInsets.all(12), children: [
-                  header(),
-                  const SizedBox(height: 8),
-                  if (posts.isEmpty) const EmptyState('No posts yet'),
-                  for (final p in posts)
-                    PostCard(
-                        key: ValueKey('${p['id']}'),
-                        post: p,
-                        onRemoved: (x) => setState(() => posts.remove(x))),
-                  if (more)
-                    Center(
-                        child: TextButton(
-                            onPressed: loadingMore ? null : loadMore,
-                            child: Text(
-                                loadingMore ? 'Loading...' : 'Load more'))),
-                ]),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: 820),
+                    child: ListView(padding: EdgeInsets.all(16), children: [
+                      header(),
+                      if (mine || following)
+                        PeopleStrip(
+                            people: people,
+                            followed: followed,
+                            onFollow: followPerson,
+                            onOpen: (p) =>
+                                openProfile(context, p['id'].toString())),
+                      SizedBox(height: 16),
+                      PillTabs<String>(
+                        value: tab,
+                        options: {
+                          'grid': 'Posts',
+                          'list': 'Timeline',
+                          'reviews': 'Reviews (${reviewRows.length})',
+                        },
+                        onChanged: (v) => setState(() => tab = v),
+                      ),
+                      SizedBox(height: 12),
+                      ...content(),
+                      if (more && tab != 'reviews')
+                        Center(
+                            child: TextButton(
+                                onPressed: loadingMore ? null : loadMore,
+                                child: Text(
+                                    loadingMore ? 'Loading...' : 'Load more'))),
+                      SizedBox(height: 24),
+                    ]),
+                  ),
+                ),
               ),
       );
 }

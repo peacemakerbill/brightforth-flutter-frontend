@@ -190,12 +190,60 @@ class Api {
 
   static String message(Object e) {
     if (e is DioException) {
+      final code = e.response?.statusCode;
       final d = e.response?.data;
-      if (d is Map && d['message'] != null) return d['message'].toString();
-      if (e.response == null) {
-        return 'Cannot reach the server. Is that service running?';
+      final sent = d is Map && d['message'] != null
+          ? d['message'].toString().trim()
+          : '';
+      const bare = {
+        '',
+        'not found',
+        'forbidden',
+        'bad request',
+        'unauthorized',
+        'conflict',
+        'internal server error',
+        'no message available',
+      };
+      if (!bare.contains(sent.toLowerCase())) return sent;
+      switch (e.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+          return 'The server took too long to answer. Check your connection and try again.';
+        case DioExceptionType.connectionError:
+          return 'Cannot reach the server. Check your internet connection, and that the Brightforth services are running.';
+        case DioExceptionType.cancel:
+          return 'That was cancelled.';
+        default:
+          break;
       }
-      return 'Request failed (${e.response?.statusCode})';
+      if (code == null) {
+        return 'Cannot reach the server. Check your internet connection, and that the Brightforth services are running.';
+      }
+      return switch (code) {
+        400 =>
+          'Something in that request was not right. Check what you entered and try again.',
+        401 => 'Your session has ended. Please sign in again.',
+        403 => 'You do not have permission to do that.',
+        404 =>
+          'That could not be found. It may have been removed, or the server has not been updated yet.',
+        408 => 'The server took too long to answer. Try again.',
+        409 =>
+          'That clashes with something that already exists or has just changed. Refresh and try again.',
+        413 => 'That file is too big. Choose a smaller one.',
+        415 => 'That kind of file is not supported.',
+        422 =>
+          'Some of what you entered cannot be accepted. Check it and try again.',
+        429 => 'Too many tries in a short time. Wait a minute and try again.',
+        502 ||
+        503 ||
+        504 =>
+          'The service is starting up or is not available. Try again in a moment.',
+        >= 500 =>
+          'The server had a problem. Try again in a moment, and tell support if it keeps happening.',
+        _ => 'Something went wrong (code $code). Please try again.',
+      };
     }
     return e.toString();
   }

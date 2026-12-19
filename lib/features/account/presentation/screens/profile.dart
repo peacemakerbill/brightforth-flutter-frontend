@@ -13,6 +13,9 @@ import '../../../auth/presentation/screens/password.dart';
 import '../../../funding/data/repositories/ai_repository.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../social/data/repositories/social_repository.dart';
+import '../../../social/presentation/screens/connections.dart';
+import '../../../social/presentation/screens/post_detail.dart';
+import '../../../social/presentation/widgets/profile_parts.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onSignedOut});
@@ -22,10 +25,53 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  Map<String, dynamic> social = const {};
+  final List<Map<String, dynamic>> myPosts = [];
+  num? rating;
+  int reviewCount = 0;
+  String tab = 'posts';
+
+  Map<String, dynamic> get socialProfile =>
+      Map<String, dynamic>.from((social['profile'] as Map?) ?? const {});
+
   @override
   void initState() {
     super.initState();
     refresh();
+    loadSocial();
+  }
+
+  /// The public side of the account: counts, picture, headline and the person's own posts.
+  Future<void> loadSocial() async {
+    try {
+      final id = Api.user['id'].toString();
+      final d = Map<String, dynamic>.from(
+          await SocialRepository.getProfilesById(id) as Map);
+      final rows = await SocialRepository.getUsersPosts(id, 0) as List;
+      final stars = <num>[];
+      try {
+        for (final r in await SocialRepository.getReviewsById(id) as List) {
+          stars.add((r['stars'] as num?) ?? 0);
+        }
+      } catch (_) {
+        // The profile is still useful without its reviews.
+      }
+      if (!mounted) return;
+      setState(() {
+        social = d;
+        myPosts
+          ..clear()
+          ..addAll([
+            for (final r in rows) Map<String, dynamic>.from(r as Map),
+          ]);
+        reviewCount = stars.length;
+        rating = stars.isEmpty
+            ? null
+            : stars.fold<num>(0, (a, b) => a + b) / stars.length;
+      });
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
   }
 
   Future<void> refresh() => attempt(context, () async {
@@ -40,19 +86,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return v.isEmpty ? 'Not added yet' : v;
   }
 
-  String get initials {
-    final words = value('name').split(' ').where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return '?';
-    final first = String.fromCharCode(words.first.runes.first);
-    if (words.length == 1) return first.toUpperCase();
-    return (first + String.fromCharCode(words.last.runes.first)).toUpperCase();
-  }
-
   Widget badge(IconData icon, String text) => Chip(
-        avatar: Icon(icon, size: 18, color: ink),
+        avatar: Icon(icon, size: 18, color: accent),
         label: Text(text),
-        backgroundColor: paper,
-        side: BorderSide.none,
+        backgroundColor: tint,
+        side: BorderSide(color: inkLine),
+        visualDensity: VisualDensity.compact,
       );
 
   Widget section(String title, List<(IconData, String, String)> rows) => Card(
@@ -118,22 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> publicProfile() async {
-    final v = await ask(context, 'Public profile',
-        ['Headline', 'About you', 'Location', 'Skills, separated by commas']);
-    if (v == null || !mounted) return;
-    await attempt(context, () async {
-      await SocialRepository.putProfilesMe({
-        'headline': v[0],
-        'bio': v[1],
-        'location': v[2],
-        'skills': v[3]
-            .split(',')
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty)
-            .toList(),
-      });
-      if (mounted) toast(context, 'Profile saved');
-    });
+    if (await editPublicProfile(context, socialProfile)) await loadSocial();
   }
 
   Future<void> coach() async {
@@ -155,193 +179,240 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final code = (Api.user['country'] ?? '').toString();
     return RefreshIndicator(
-      onRefresh: refresh,
+      onRefresh: () async {
+        await refresh();
+        await loadSocial();
+      },
       child: ListView(padding: const EdgeInsets.all(16), children: [
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: Column(children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [ink, Color(0xFF2A2A33)],
-                  ),
-                ),
-                child: Column(children: [
-                  CircleAvatar(
-                    radius: 48,
-                    backgroundColor: accent,
-                    child: Text(initials,
-                        style: const TextStyle(
-                            fontSize: 34,
-                            fontWeight: FontWeight.w700,
-                            color: ink)),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(value('name'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: paper)),
-                  if (Api.user['username'] != null)
-                    SelectableText('@${Api.user['username']}',
-                        style: TextStyle(color: accent, fontSize: 16)),
-                  const SizedBox(height: 14),
-                  Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        badge(Icons.verified_user_outlined,
-                            'Identity: ${value('kycStatus')}'),
-                        badge(Icons.volunteer_activism_outlined,
-                            'Sponsor: ${value('sponsorStatus')}'),
-                      ]),
+              ProfileHeader(
+                name: value('name'),
+                username: (Api.user['username'] ?? '').toString(),
+                headline: (socialProfile['headline'] ?? '').toString(),
+                bio: (socialProfile['bio'] ?? '').toString(),
+                location: (socialProfile['location'] ?? '').toString(),
+                avatarUrl: socialProfile['avatarUrl'],
+                skills: [
+                  for (final s
+                      in (socialProfile['skills'] as List?) ?? const [])
+                    s.toString(),
+                ],
+                rating: rating,
+                reviews: reviewCount,
+                onAvatarTap: () async {
+                  if (await changeProfilePicture(context, socialProfile)) {
+                    await loadSocial();
+                  }
+                },
+                stats: [
+                  ProfileStat(label: 'Posts', value: social['posts']),
+                  ProfileStat(
+                      label: 'Followers',
+                      value: social['followers'],
+                      onTap: () => openConnections(context, followers: true)
+                          .then((_) => loadSocial())),
+                  ProfileStat(
+                      label: 'Following',
+                      value: social['following'],
+                      onTap: () => openConnections(context, followers: false)
+                          .then((_) => loadSocial())),
+                  ProfileStat(label: 'Likes', value: social['likes']),
+                ],
+                badges: [
+                  badge(Icons.verified_user_outlined,
+                      'Identity: ${value('kycStatus')}'),
+                  badge(Icons.volunteer_activism_outlined,
+                      'Sponsor: ${value('sponsorStatus')}'),
+                  if (Api.user['activationRequired'] == true)
+                    badge(
+                        Icons.mark_email_unread_outlined, 'Not activated yet'),
+                ],
+                actions: Row(children: [
+                  Expanded(
+                      child: FilledButton.icon(
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit profile'),
+                          onPressed: publicProfile)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: OutlinedButton.icon(
+                          icon: const Icon(Icons.badge_outlined, size: 18),
+                          label: const Text('My details'),
+                          onPressed: edit)),
                 ]),
               ),
-              section('Personal details', [
-                (Icons.person_outline, 'First name', value('firstName')),
-                (Icons.person_outline, 'Middle name', value('middleName')),
-                (Icons.person_outline, 'Last name', value('lastName')),
-                (Icons.cake_outlined, 'Date of birth', value('dateOfBirth')),
-              ]),
-              section('Contact', [
-                (Icons.mail_outline, 'Email', value('email')),
-                (Icons.phone_outlined, 'Phone', value('phone')),
-              ]),
-              section('Location', [
-                (Icons.public, 'Country', countries[code] ?? value('country')),
-                (Icons.home_outlined, 'Address line 1', value('address1')),
-                (Icons.apartment_outlined, 'Address line 2', value('address2')),
-                (Icons.location_city_outlined, 'City or town', value('city')),
-                (
-                  Icons.map_outlined,
-                  'County, state or province',
-                  value('region')
-                ),
-                (
-                  Icons.markunread_mailbox_outlined,
-                  'Postal code',
-                  value('postalCode')
-                ),
-              ]),
-              section('Account', [
-                (
-                  Icons.fingerprint,
-                  'User ID (share this to start a chat)',
-                  value('id')
-                ),
-              ]),
-              const SizedBox(height: 8),
-              action(
-                  Icons.palette_outlined,
-                  'Appearance',
-                  () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const AppearanceScreen()))),
-              action(Icons.edit_outlined, 'Edit my details', edit),
-              action(Icons.badge_outlined, 'Verify my identity', verify),
-              action(Icons.public, 'Edit public profile', publicProfile),
-              action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
-              if (Api.user['activationRequired'] == true)
-                Card(
-                  child: Column(children: [
-                    const ListTile(
-                      leading: Icon(Icons.mark_email_unread_outlined),
-                      title: Text('Activate your account'),
-                      subtitle: Text(
-                          'Open the link we emailed you. Until then you cannot post, start a campaign or withdraw.'),
-                    ),
-                    OverflowBar(children: [
-                      TextButton(
-                        onPressed: () => attempt(context, () async {
-                          final r = await AuthRepository.postActivationResend(
-                              {'email': Api.user['email']});
-                          if (context.mounted) {
-                            toast(context, r['message'].toString());
-                          }
-                        }),
-                        child: const Text('Resend link'),
-                      ),
-                      TextButton(
-                        onPressed: () => attempt(context, () async {
-                          await Api.renew();
-                          if (mounted) setState(() {});
-                        }),
-                        child: const Text('I have activated it'),
-                      ),
-                    ]),
-                  ]),
-                ),
-              Card(
-                child: SwitchListTile(
-                  secondary: const Icon(Icons.sms_outlined),
-                  title: const Text('OTP when I sign in'),
-                  subtitle: const Text(
-                      'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook, GitHub or Apple.'),
-                  value: Api.user['loginCode'] == true,
-                  onChanged: (v) => attempt(context, () async {
-                    await confirmed(context, () async {
-                      await AuthRepository.putSecurity({'loginCode': v});
-                    });
-                    Api.user['loginCode'] = v;
-                    if (mounted) setState(() {});
-                  }),
-                ),
+              const SizedBox(height: 16),
+              PillTabs<String>(
+                value: tab,
+                options: const {
+                  'posts': 'Posts',
+                  'about': 'About',
+                  'settings': 'Settings',
+                },
+                onChanged: (v) => setState(() => tab = v),
               ),
-              Card(
-                child: Column(children: [
-                  ListTile(
-                    leading: const Icon(Icons.alternate_email),
-                    title: const Text('Change email address'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => changeEmail(context, () {
+              const SizedBox(height: 12),
+              if (tab == 'posts')
+                (myPosts.isEmpty
+                    ? const EmptyState(
+                        'Your posts will show here. Share what you are working on from the Home tab.',
+                        icon: Icons.grid_view_rounded)
+                    : PostGrid(
+                        posts: myPosts,
+                        onOpen: (p) => openPostById(context, p['id'])
+                            .then((_) => loadSocial()))),
+              if (tab == 'about') ...[
+                section('Personal details', [
+                  (Icons.person_outline, 'First name', value('firstName')),
+                  (Icons.person_outline, 'Middle name', value('middleName')),
+                  (Icons.person_outline, 'Last name', value('lastName')),
+                  (Icons.cake_outlined, 'Date of birth', value('dateOfBirth')),
+                ]),
+                section('Contact', [
+                  (Icons.mail_outline, 'Email', value('email')),
+                  (Icons.phone_outlined, 'Phone', value('phone')),
+                ]),
+                section('Location', [
+                  (
+                    Icons.public,
+                    'Country',
+                    countries[code] ?? value('country')
+                  ),
+                  (Icons.home_outlined, 'Address line 1', value('address1')),
+                  (
+                    Icons.apartment_outlined,
+                    'Address line 2',
+                    value('address2')
+                  ),
+                  (Icons.location_city_outlined, 'City or town', value('city')),
+                  (
+                    Icons.map_outlined,
+                    'County, state or province',
+                    value('region')
+                  ),
+                  (
+                    Icons.markunread_mailbox_outlined,
+                    'Postal code',
+                    value('postalCode')
+                  ),
+                ]),
+                section('Account', [
+                  (
+                    Icons.fingerprint,
+                    'User ID (share this to start a chat)',
+                    value('id')
+                  ),
+                ]),
+              ],
+              if (tab == 'settings') ...[
+                const SizedBox(height: 8),
+                action(
+                    Icons.palette_outlined,
+                    'Appearance',
+                    () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const AppearanceScreen()))),
+                action(Icons.edit_outlined, 'Edit my details', edit),
+                action(Icons.badge_outlined, 'Verify my identity', verify),
+                action(Icons.public, 'Edit public profile', publicProfile),
+                action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
+                if (Api.user['activationRequired'] == true)
+                  Card(
+                    child: Column(children: [
+                      const ListTile(
+                        leading: Icon(Icons.mark_email_unread_outlined),
+                        title: Text('Activate your account'),
+                        subtitle: Text(
+                            'Open the link we emailed you. Until then you cannot post, start a campaign or withdraw.'),
+                      ),
+                      OverflowBar(children: [
+                        TextButton(
+                          onPressed: () => attempt(context, () async {
+                            final r = await AuthRepository.postActivationResend(
+                                {'email': Api.user['email']});
+                            if (context.mounted) {
+                              toast(context, r['message'].toString());
+                            }
+                          }),
+                          child: const Text('Resend link'),
+                        ),
+                        TextButton(
+                          onPressed: () => attempt(context, () async {
+                            await Api.renew();
+                            if (mounted) setState(() {});
+                          }),
+                          child: const Text('I have activated it'),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                Card(
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.sms_outlined),
+                    title: const Text('OTP when I sign in'),
+                    subtitle: const Text(
+                        'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook, GitHub or Apple.'),
+                    value: Api.user['loginCode'] == true,
+                    onChanged: (v) => attempt(context, () async {
+                      await confirmed(context, () async {
+                        await AuthRepository.putSecurity({'loginCode': v});
+                      });
+                      Api.user['loginCode'] = v;
                       if (mounted) setState(() {});
                     }),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.history),
-                    title: const Text('Recent security activity'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
+                ),
+                Card(
+                  child: Column(children: [
+                    ListTile(
+                      leading: const Icon(Icons.alternate_email),
+                      title: const Text('Change email address'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => changeEmail(context, () {
+                        if (mounted) setState(() {});
+                      }),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: const Text('Recent security activity'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ActivityScreen())),
+                    ),
+                  ]),
+                ),
+                action(
+                    Icons.shield_outlined,
+                    'Security',
+                    () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                            builder: (_) => const ActivityScreen())),
-                  ),
-                ]),
-              ),
-              action(
-                  Icons.shield_outlined,
-                  'Security',
-                  () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const SecurityScreen()))),
-              action(
-                  Icons.password,
-                  'Change password',
-                  () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const ChangePasswordScreen()))),
-              action(
-                  Icons.privacy_tip_outlined,
-                  'Privacy and my data',
-                  () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const PrivacyScreen()))),
-              action(Icons.logout, 'Sign out', () async {
-                await Api.logout();
-                widget.onSignedOut();
-              }),
+                            builder: (_) => const SecurityScreen()))),
+                action(
+                    Icons.password,
+                    'Change password',
+                    () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const ChangePasswordScreen()))),
+                action(
+                    Icons.privacy_tip_outlined,
+                    'Privacy and my data',
+                    () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const PrivacyScreen()))),
+                action(Icons.logout, 'Sign out', () async {
+                  await Api.logout();
+                  widget.onSignedOut();
+                }),
+              ],
               const SizedBox(height: 32),
             ]),
           ),

@@ -1,7 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
-import '../../../../core/network/media.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
@@ -105,13 +104,10 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
     final p = Map<String, dynamic>.from((d?['profile'] as Map?) ?? const {});
     final name = (d?['name'] ?? '').toString();
     final headline = (p['headline'] ?? '').toString();
-    final avatar = Media.avatar(p['avatarUrl']);
     final on = following.contains(id);
     return ListTile(
       onTap: () => openProfile(context, id).then((_) => load()),
-      leading: avatar == null
-          ? Initial(name.isEmpty ? '?' : name)
-          : CircleAvatar(backgroundImage: NetworkImage(avatar)),
+      leading: Initial(name.isEmpty ? '?' : name, url: p['avatarUrl']),
       title: Text(d == null ? 'Loading...' : (name.isEmpty ? 'Member' : name),
           maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: headline.isEmpty
