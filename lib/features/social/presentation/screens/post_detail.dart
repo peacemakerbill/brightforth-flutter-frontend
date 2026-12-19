@@ -224,21 +224,14 @@ class _PostScreenState extends State<PostScreen> {
 
   Future<void> remove(Map<String, dynamic> c) async {
     final replies = (c['replies'] as num?)?.toInt() ?? 0;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (x) => AlertDialog(
-        title: Text('Delete this comment?'),
-        content: Text(c['rootId'] == null && replies > 0
+    final sure = await confirmPanel(context,
+        title: 'Delete this comment?',
+        message: c['rootId'] == null && replies > 0
             ? 'Its $replies ${replies == 1 ? 'reply' : 'replies'} will be deleted too.'
-            : 'This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(x, false), child: Text('Keep it')),
-          FilledButton(
-              onPressed: () => Navigator.pop(x, true), child: Text('Delete')),
-        ],
-      ),
-    );
+            : 'This cannot be undone.',
+        confirm: 'Delete',
+        cancel: 'Keep it',
+        danger: true);
     if (sure != true || !mounted) return;
     await attempt(context, () async {
       await SocialRepository.deletePostsCommentsById(post['id'], c['id']);

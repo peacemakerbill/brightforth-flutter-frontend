@@ -69,21 +69,7 @@ class NotificationsScreen extends StatelessWidget {
 
 /// A yes or no question in a rounded dialog.
 Future<bool> ask2(BuildContext context, String question) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(question),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Yes')),
-        ],
-      ),
-    ) ??
-    false;
+    await confirmPanel(context, title: question, confirm: 'Yes');
 
 class PastStatusesScreen extends StatelessWidget {
   const PastStatusesScreen({super.key});

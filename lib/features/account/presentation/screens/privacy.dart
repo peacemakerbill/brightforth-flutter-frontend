@@ -37,22 +37,34 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
       }
       final text = const JsonEncoder.withIndent('  ').convert(all);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: const Text('Your data'),
-          content: SizedBox(
-              width: 560,
-              child: SingleChildScrollView(child: SelectableText(text))),
-          actions: [
-            TextButton(
-                onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-                child: const Text('Copy')),
-            FilledButton(
-                onPressed: () => Navigator.pop(c), child: const Text('Close')),
-          ],
-        ),
-      );
+      await showPanel<void>(context,
+          title: 'Your data',
+          subtitle: 'Everything Brightforth holds about you, as text.',
+          icon: Icons.download_outlined,
+          maxWidth: 640,
+          builder: (c) =>
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(
+                  padding: EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                      color: tint, borderRadius: BorderRadius.circular(16)),
+                  child: SelectableText(text,
+                      style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: 12.5,
+                          height: 1.45,
+                          color: strong)),
+                ),
+                SizedBox(height: 16),
+                PanelActions(
+                    onConfirm: () => Navigator.pop(c),
+                    confirm: 'Close',
+                    cancel: 'Copy',
+                    onCancel: () async {
+                      await Clipboard.setData(ClipboardData(text: text));
+                      if (c.mounted) toast(c, 'Copied');
+                    }),
+              ]));
     });
     if (mounted) setState(() => busy = false);
   }

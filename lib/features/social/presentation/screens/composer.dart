@@ -19,29 +19,20 @@ Future<Map<String, dynamic>?> openComposer(BuildContext context,
 
 /// Asks for new words for a post that was already made. Returns them, or null.
 Future<String?> editText(BuildContext context,
-    {required String title, required String text, int most = 10000}) {
-  final controller = TextEditingController(text: text);
-  return showDialog<String>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text(title),
-      content: SizedBox(
-        width: 460,
-        child: TextField(
-            controller: controller,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 10,
-            maxLength: most),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text('Cancel')),
-        FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text.trim()),
-            child: Text('Save')),
+    {required String title, required String text, int most = 10000}) async {
+  final v = await askForm(
+      context,
+      title,
+      [
+        PanelField('Your words',
+            initial: text,
+            lines: 8,
+            maxLength: most,
+            capitalize: TextCapitalization.sentences)
       ],
-    ),
-  );
+      confirm: 'Save',
+      icon: Icons.edit_outlined);
+  return v?[0];
 }
 
 class ComposerScreen extends StatefulWidget {
@@ -258,20 +249,12 @@ class _ComposerScreenState extends State<ComposerScreen> {
 
   Future<void> leave(bool didPop) async {
     if (didPop || !mounted) return;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Discard this post?'),
-        content: Text('What you wrote and added will be lost.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: Text('Keep writing')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true), child: Text('Discard')),
-        ],
-      ),
-    );
+    final sure = await confirmPanel(context,
+        title: 'Discard this post?',
+        message: 'What you wrote and added will be lost.',
+        confirm: 'Discard',
+        cancel: 'Keep writing',
+        danger: true);
     if (sure == true && mounted) Navigator.pop(context);
   }
 

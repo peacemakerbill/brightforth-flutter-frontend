@@ -241,23 +241,16 @@ class ChatTools extends StatelessWidget {
                       : 'Notifications on');
             }
           case 'disappearing':
-            final seconds = await showDialog<int>(
-              context: context,
-              builder: (c) => SimpleDialog(
-                title: const Text('New messages disappear after'),
-                children: [
-                  for (final o in const [
-                    (0, 'Never'),
-                    (3600, '1 hour'),
-                    (86400, '1 day'),
-                    (604800, '1 week')
-                  ])
-                    SimpleDialogOption(
-                        onPressed: () => Navigator.pop(c, o.$1),
-                        child: Text(o.$2)),
+            final seconds = await pickOne<int>(
+                context,
+                'New messages disappear after',
+                const [
+                  PickOption<int>(0, 'Never'),
+                  PickOption<int>(3600, '1 hour'),
+                  PickOption<int>(86400, '1 day'),
+                  PickOption<int>(604800, '1 week'),
                 ],
-              ),
-            );
+                icon: Icons.timer_outlined);
             if (seconds == null) return;
             await ChatRepository.putChatsDisappearing(
                 chatId, {'seconds': seconds});

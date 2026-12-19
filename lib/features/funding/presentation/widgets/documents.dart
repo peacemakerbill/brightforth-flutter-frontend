@@ -194,20 +194,13 @@ class _DocumentManagerState extends State<DocumentManager> {
   }
 
   Future<void> remove(Map<String, dynamic> d) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Remove this document?'),
-        content: Text(
-            '"${d['title']}" will be deleted from this campaign. You can add it again later.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false), child: Text('Keep it')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true), child: Text('Remove')),
-        ],
-      ),
-    );
+    final yes = await confirmPanel(context,
+        title: 'Remove this document?',
+        message:
+            '"${d['title']}" will be deleted from this campaign. You can add it again later.',
+        confirm: 'Remove',
+        cancel: 'Keep it',
+        danger: true);
     if (yes != true || !mounted || id == null) return;
     try {
       await CampaignRepository.deleteCampaignDocument(id, d['id']);

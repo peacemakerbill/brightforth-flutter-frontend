@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -144,54 +145,46 @@ class _HistoryTabState extends State<HistoryTab> {
 
   Future<void> _show(Map<String, dynamic> e) async {
     final text = _receipt(e);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text('Receipt', style: Theme.of(c).textTheme.titleMedium),
-            const SizedBox(height: 12),
-            SelectableText(text),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: text));
-                if (c.mounted) Navigator.pop(c);
-                if (mounted) toast(context, 'Receipt copied');
-              },
-              child: const Text('Copy receipt'),
-            ),
-          ],
-        ),
-      ),
-    );
+    await showPanel<void>(context,
+        title: 'Receipt',
+        icon: Icons.receipt_long_outlined,
+        builder: (c) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Container(
+                padding: EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                    color: tint, borderRadius: BorderRadius.circular(16)),
+                child: SelectableText(text,
+                    style:
+                        TextStyle(fontSize: 14.5, height: 1.5, color: strong)),
+              ),
+              SizedBox(height: 16),
+              PanelActions(
+                  onConfirm: () async {
+                    await Clipboard.setData(ClipboardData(text: text));
+                    if (c.mounted) Navigator.pop(c);
+                    if (mounted) toast(context, 'Receipt copied');
+                  },
+                  confirm: 'Copy receipt',
+                  cancel: 'Close'),
+            ]));
   }
 
   /// A statement for a month or a year: what came in, what went out, the exact balances, and the rows as a CSV.
   Future<void> _statement() async {
     final now = DateTime.now();
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('Statement for',
-                  style: Theme.of(c).textTheme.titleMedium)),
-          for (final e in const {
-            'month': 'This month',
-            'last': 'Last month',
-            'quarter': 'The last 3 months',
-            'year': 'This year',
-          }.entries)
-            ListTile(
-                title: Text(e.value), onTap: () => Navigator.pop(c, e.key)),
-        ]),
-      ),
-    );
+    final choice = await pickOne<String>(
+        context,
+        'Statement for',
+        const [
+          PickOption<String>('month', 'This month'),
+          PickOption<String>('last', 'Last month'),
+          PickOption<String>('quarter', 'The last 3 months'),
+          PickOption<String>('year', 'This year'),
+        ],
+        subtitle:
+            'The statement lists what came in and went out, and can be copied as a CSV.',
+        icon: Icons.summarize_outlined);
     if (choice == null || !mounted) return;
     final (from, to) = switch (choice) {
       'last' => (
@@ -207,38 +200,29 @@ class _HistoryTabState extends State<HistoryTab> {
       final st = Map<String, dynamic>.from(s['statement'] as Map);
       final csv = '${s['csv']}';
       if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (c) => SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text('${_day(from)} to ${_day(to)}',
-                  style: Theme.of(c).textTheme.titleMedium),
-              const SizedBox(height: 12),
-              _line('Opening balance', usd(st['openingBalance'] as num)),
-              _line('Money in', usd(st['totalCredits'] as num)),
-              _line('Money out', usd(st['totalDebits'] as num)),
-              _line('Closing balance', usd(st['closingBalance'] as num)),
-              _line('Rows', '${st['count']}'),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: csv));
-                  if (c.mounted) Navigator.pop(c);
-                  if (mounted) {
-                    toast(context,
-                        'Copied. Paste it into a spreadsheet or a file named ${s['filename']}');
-                  }
-                },
-                child: const Text('Copy as CSV'),
-              ),
-            ],
-          ),
-        ),
-      );
+      await showPanel<void>(context,
+          title: '${_day(from)} to ${_day(to)}',
+          icon: Icons.summarize_outlined,
+          builder: (c) =>
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _line('Opening balance', usd(st['openingBalance'] as num)),
+                _line('Money in', usd(st['totalCredits'] as num)),
+                _line('Money out', usd(st['totalDebits'] as num)),
+                _line('Closing balance', usd(st['closingBalance'] as num)),
+                _line('Rows', '${st['count']}'),
+                SizedBox(height: 16),
+                PanelActions(
+                    onConfirm: () async {
+                      await Clipboard.setData(ClipboardData(text: csv));
+                      if (c.mounted) Navigator.pop(c);
+                      if (mounted) {
+                        toast(context,
+                            'Copied. Paste it into a spreadsheet or a file named ${s['filename']}');
+                      }
+                    },
+                    confirm: 'Copy as CSV',
+                    cancel: 'Close'),
+              ]));
     });
   }
 

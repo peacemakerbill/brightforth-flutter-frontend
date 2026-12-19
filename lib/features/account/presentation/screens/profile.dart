@@ -139,16 +139,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> verify() async {
-    final type = await showDialog<String>(
-      context: context,
-      builder: (c) =>
-          SimpleDialog(title: const Text('Which document?'), children: [
-        for (final t in ['NATIONAL_ID', 'PASSPORT', 'DRIVING_LICENCE'])
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, t),
-              child: Text(t.replaceAll('_', ' '))),
-      ]),
-    );
+    final type = await pickOne<String>(
+        context,
+        'Which document?',
+        [
+          for (final t in const {
+            'NATIONAL_ID': 'National ID',
+            'PASSPORT': 'Passport',
+            'DRIVING_LICENCE': 'Driving licence',
+          }.entries)
+            PickOption<String>(t.key, t.value, icon: Icons.badge_outlined)
+        ],
+        subtitle: 'Choose the one you will photograph.',
+        icon: Icons.verified_user_outlined);
     if (type == null || !mounted) return;
     await attempt(context, () async {
       await submitKyc(context, type);
@@ -167,11 +170,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await attempt(context, () async {
       final r = await AiRepository.postCampaignCoach({'text': v[0]});
       if (!mounted) return;
-      showDialog<void>(
-          context: context,
-          builder: (c) => AlertDialog(
-              content: SingleChildScrollView(
-                  child: SelectableText(r['answer'].toString()))));
+      showPanel<void>(context,
+          title: 'Coach feedback',
+          icon: Icons.auto_awesome_outlined,
+          maxWidth: 560,
+          builder: (c) => SelectableText(r['answer'].toString(),
+              style: TextStyle(fontSize: 15, height: 1.5, color: strong)));
     });
   }
 

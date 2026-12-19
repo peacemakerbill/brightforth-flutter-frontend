@@ -545,22 +545,13 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> remove() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(isRepost ? 'Undo this repost?' : 'Delete this post?'),
-        content: Text(isRepost
+    final sure = await confirmPanel(context,
+        title: isRepost ? 'Undo this repost?' : 'Delete this post?',
+        message: isRepost
             ? 'It will no longer show on your page.'
-            : 'Its reactions and comments go with it. Posts that quote it stay, and say it was removed.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false), child: Text('Keep it')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: Text(isRepost ? 'Undo' : 'Delete')),
-        ],
-      ),
-    );
+            : 'Its reactions and comments go with it. Posts that quote it stay, and say it was removed.',
+        confirm: isRepost ? 'Undo' : 'Delete',
+        cancel: 'Keep it');
     if (sure != true || !mounted) return;
     await attempt(context, () async {
       await SocialRepository.deletePostsById(post['id']);

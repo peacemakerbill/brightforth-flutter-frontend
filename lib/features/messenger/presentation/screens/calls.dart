@@ -476,21 +476,11 @@ class _IncomingCallsState extends State<IncomingCalls> {
     if (match == null || linkHandled || !mounted) return;
     linkHandled = true;
     final code = match.group(1)!;
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Join this call?'),
-        content: const Text('Your microphone will turn on when you join.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Not now')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Join')),
-        ],
-      ),
-    );
+    final yes = await confirmPanel(context,
+        title: 'Join this call?',
+        message: 'Your microphone will turn on when you join.',
+        confirm: 'Join',
+        cancel: 'Not now');
     if (yes != true || !mounted) return;
     await attempt(context, () async {
       final r = await CallRepository.postCallsLinksJoin(code, {});
@@ -1108,23 +1098,11 @@ class _CallsTabState extends State<CallsTab> {
         }
         final host = (pre['hostName'] ?? 'someone').toString();
         final n = (pre['participantCount'] ?? 0) as num;
-        final go = await showDialog<bool>(
-              context: context,
-              builder: (c) => AlertDialog(
-                title: Text((pre['title'] ?? 'Join this call').toString()),
-                content: Text(
-                    'Hosted by $host. ${n == 0 ? 'Nobody has joined yet.' : n == 1 ? '1 person is in the call.' : '$n people are in the call.'}'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(c, false),
-                      child: const Text('Cancel')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(c, true),
-                      child: const Text('Join')),
-                ],
-              ),
-            ) ??
-            false;
+        final go = await confirmPanel(context,
+            title: (pre['title'] ?? 'Join this call').toString(),
+            message:
+                'Hosted by $host. ${n == 0 ? 'Nobody has joined yet.' : n == 1 ? '1 person is in the call.' : '$n people are in the call.'}',
+            confirm: 'Join');
         if (!go || !mounted) return;
       }
       final r = await CallRepository.postCallsLinksJoin(code, {});

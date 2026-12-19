@@ -190,7 +190,8 @@ class PanelField {
       this.initial = '',
       this.obscure = false,
       this.lines = 1,
-      this.capitalize = TextCapitalization.none});
+      this.capitalize = TextCapitalization.none,
+      this.maxLength});
   final String label;
   final String? hint;
   final TextInputType? keyboard;
@@ -199,6 +200,9 @@ class PanelField {
   final bool obscure;
   final int lines;
   final TextCapitalization capitalize;
+
+  /// The most characters the box takes. A counter shows when this is set.
+  final int? maxLength;
 }
 
 /// Asks for some text in a panel. Returns what was typed, in order, or null if it was closed.
@@ -256,6 +260,7 @@ class _FormBodyState extends State<_FormBody> {
           minLines: 1,
           maxLines: widget.fields[i].obscure ? 1 : widget.fields[i].lines,
           textCapitalization: widget.fields[i].capitalize,
+          maxLength: widget.fields[i].maxLength,
           textInputAction:
               i == last ? TextInputAction.done : TextInputAction.next,
           onSubmitted: (_) {

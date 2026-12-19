@@ -365,25 +365,25 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
 
   Future<void> leave(bool didPop) async {
     if (didPop) return;
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Save your progress?'),
-        content: Text(
-            'Keep what you have written as a draft and finish it later, or leave without saving.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, 'stay'),
-              child: Text('Keep editing')),
-          TextButton(
-              onPressed: () => Navigator.pop(c, 'leave'),
-              child: Text('Leave without saving')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, 'save'),
-              child: Text('Save draft')),
-        ],
-      ),
-    );
+    final choice = await showPanel<String>(context,
+        title: 'Save your progress?',
+        subtitle:
+            'Keep what you have written as a draft and finish it later, or leave without saving.',
+        icon: Icons.save_outlined,
+        builder: (c) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(c, 'save'),
+                  child: Text('Save draft')),
+              SizedBox(height: 10),
+              OutlinedButton(
+                  onPressed: () => Navigator.pop(c, 'stay'),
+                  child: Text('Keep editing')),
+              SizedBox(height: 4),
+              TextButton(
+                  onPressed: () => Navigator.pop(c, 'leave'),
+                  child: Text('Leave without saving')),
+            ]));
     if (!mounted) return;
     if (choice == 'leave') Navigator.pop(context);
     if (choice == 'save') {

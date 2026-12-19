@@ -137,20 +137,13 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   }
 
   Future<void> deleteDraft(Map<String, dynamic> c) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('Delete this draft?'),
-        content: Text(
-            'The draft and any documents you added to it will be deleted. This cannot be undone.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(d, false), child: Text('Keep it')),
-          FilledButton(
-              onPressed: () => Navigator.pop(d, true), child: Text('Delete')),
-        ],
-      ),
-    );
+    final yes = await confirmPanel(context,
+        title: 'Delete this draft?',
+        message:
+            'The draft and any documents you added to it will be deleted. This cannot be undone.',
+        confirm: 'Delete',
+        cancel: 'Keep it',
+        danger: true);
     if (yes != true || !mounted) return;
     await attempt(context, () async {
       await CampaignRepository.deleteCampaign(c['id']);

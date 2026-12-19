@@ -217,23 +217,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       });
 
   Future<void> remove(Map<String, dynamic> m, {required bool everyone}) async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(everyone ? 'Delete for everyone?' : 'Delete for you?'),
-        content: Text(everyone
+    final sure = await confirmPanel(context,
+        title: everyone ? 'Delete for everyone?' : 'Delete for you?',
+        message: everyone
             ? 'Nobody in this chat will be able to see it.'
-            : 'It stays visible to the other people in this chat.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete')),
-        ],
-      ),
-    );
+            : 'It stays visible to the other people in this chat.',
+        confirm: 'Delete',
+        danger: true);
     if (sure != true || !mounted) return;
     await attempt(context, () async {
       await ChatRepository.deleteMessages(m['id'], everyone ? '' : '/me');

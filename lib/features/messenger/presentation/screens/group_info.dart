@@ -108,20 +108,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       });
 
   Future<bool> sure(String title, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(title),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(c, false),
-                child: const Text('Cancel')),
-            FilledButton(
-                onPressed: () => Navigator.pop(c, true), child: Text(action)),
-          ],
-        ),
-      ) ==
-      true;
+      await confirmPanel(context, title: title, confirm: action);
 
   Future<void> leave() async {
     String query = '';
@@ -130,19 +117,16 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         if (m['id'] != Api.user['id']) m
     ];
     if (myRole == 'OWNER' && others.isNotEmpty) {
-      final next = await showDialog<String>(
-        context: context,
-        builder: (c) => SimpleDialog(
-          title: const Text('Choose the new owner'),
-          children: [
+      final next = await pickOne<String>(
+          context,
+          'Choose the new owner',
+          [
             for (final m in others)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(c, m['id'].toString()),
-                child: Text(personName(m)),
-              ),
+              PickOption<String>(m['id'].toString(), personName(m),
+                  leading: avatar(personName(m), radius: 20)),
           ],
-        ),
-      );
+          subtitle: 'The group needs an owner before you can leave.',
+          icon: Icons.admin_panel_settings_outlined);
       if (next == null) return;
       query = '?newOwnerId=${Uri.encodeQueryComponent(next)}';
     } else if (!await sure('Leave this group?', 'Leave')) {

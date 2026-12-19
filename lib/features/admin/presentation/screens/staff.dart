@@ -22,32 +22,12 @@ Widget kycDocuments(BuildContext context, dynamic u) => Wrap(children: [
     ]);
 
 Future<bool> sure(BuildContext context, String question) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(question),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Yes')),
-        ],
-      ),
-    ) ??
-    false;
+    await confirmPanel(context, title: question, confirm: 'Yes');
 
 Future<String?> choose(
         BuildContext context, String title, List<String> options) =>
-    showDialog<String>(
-      context: context,
-      builder: (c) => SimpleDialog(title: Text(title), children: [
-        for (final o in options)
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, o), child: Text(o)),
-      ]),
-    );
+    pickOne<String>(
+        context, title, [for (final o in options) PickOption<String>(o, o)]);
 
 class UsersTab extends StatefulWidget {
   const UsersTab({super.key});
