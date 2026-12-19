@@ -2,6 +2,12 @@ import '../../../../core/network/api.dart';
 
 /// API access for this feature. Screens and widgets call this and never build URLs themselves.
 class StatusRepository {
+  static Future<dynamic> getStatusSettings() =>
+      Api.get('$messenger/status/settings');
+
+  static Future<dynamic> putStatusSettings([Object? body]) =>
+      Api.put('$messenger/status/settings', body);
+
   static Future<dynamic> getStatusMinePast(Object? page) =>
       Api.get('$messenger/status/mine/past?page=$page');
 

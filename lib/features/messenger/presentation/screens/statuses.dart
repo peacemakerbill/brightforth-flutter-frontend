@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
@@ -81,10 +82,37 @@ class _StatusesTabState extends State<StatusesTab> {
         {'text': v.text, 'backgroundColor': v.backdropId}));
   }
 
+  static const _videoKinds = [
+    'mp4',
+    'mov',
+    'm4v',
+    'webm',
+    'mkv',
+    'avi',
+    '3gp',
+    'mpeg',
+    'mpg'
+  ];
+
   Future<void> media() async {
     final file = await openFile();
     if (file == null || !mounted) return;
-    final v = await ask(context, 'New status', ['Caption (optional)']);
+    final dot = file.name.lastIndexOf('.');
+    final kind = dot < 0 ? '' : file.name.substring(dot + 1).toLowerCase();
+    int? most;
+    if (_videoKinds.contains(kind)) {
+      try {
+        final s = await StatusRepository.getStatusSettings();
+        most = s is Map ? (s['maxVideoSeconds'] as num?)?.toInt() : null;
+      } catch (_) {
+        most = null;
+      }
+      if (!mounted) return;
+    }
+    final v = await askForm(
+        context, 'New status', [PanelField('Caption (optional)')],
+        subtitle: most == null ? null : 'Videos can be up to $most seconds.',
+        confirm: 'Post');
     if (v == null || !mounted) return;
     await post(() async => StatusRepository.postStatus(FormData.fromMap({
           'file': MultipartFile.fromBytes(await file.readAsBytes(),
@@ -317,6 +345,9 @@ class _StatusViewerState extends State<StatusViewer>
   VideoPlayerController? video;
   AudioPlayer? audio;
 
+  /// The longest a video plays here, from the setting the administrators control.
+  Duration videoCap = const Duration(seconds: 60);
+
   /// Counts the items shown, so a late answer for an earlier one is ignored.
   int turn = 0;
 
@@ -338,6 +369,10 @@ class _StatusViewerState extends State<StatusViewer>
       if (s == AnimationStatus.completed) go(1);
     });
     seen();
+    StatusRepository.getStatusSettings().then((s) {
+      final n = s is Map ? s['maxVideoSeconds'] : null;
+      if (n is num && n > 0) videoCap = Duration(seconds: n.toInt());
+    }, onError: (_) {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) play();
     });
@@ -415,7 +450,7 @@ class _StatusViewerState extends State<StatusViewer>
       await made.dispose();
       if (mine == turn && mounted) {
         setState(() => broken = true);
-        runClock(const Duration(seconds: 3));
+        runClock(const Duration(seconds: 8));
       }
       return;
     }
@@ -436,14 +471,17 @@ class _StatusViewerState extends State<StatusViewer>
     if (v.value.hasError) {
       finished = true;
       setState(() => broken = true);
-      runClock(const Duration(seconds: 3));
+      runClock(const Duration(seconds: 8));
       return;
     }
-    final total = v.value.duration.inMilliseconds;
-    if (total <= 0) return;
+    final real = v.value.duration.inMilliseconds;
+    if (real <= 0) return;
+    final cap = videoCap.inMilliseconds;
+    final cut = cap > 0 && cap < real;
+    final total = cut ? cap : real;
     final at = v.value.position.inMilliseconds;
     progress.value = (at / total).clamp(0.0, 1.0).toDouble();
-    if (at >= total - 80 && !v.value.isPlaying) {
+    if (at >= total - 80 && (cut || !v.value.isPlaying)) {
       finished = true;
       go(1);
     }
@@ -616,6 +654,17 @@ class _StatusViewerState extends State<StatusViewer>
         Text(text, style: const TextStyle(color: Colors.white70, fontSize: 15)),
       ]);
 
+  /// Where the video cannot play inside the app (the Linux desktop build has no video player), it opens in the system player.
+  Widget brokenVideo(String link) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        notice(Icons.videocam_off_outlined, 'This video cannot be played here'),
+        const SizedBox(height: 16),
+        PillButton('Open video',
+            icon: Icons.open_in_new,
+            onTap: () => unawaited(whilePaused(() => launchUrl(Uri.parse(link),
+                mode: LaunchMode.externalApplication)))),
+      ]);
+
   Widget body() {
     final s = current;
     final backdrop = statusBackdropFor(s['backgroundColor']);
@@ -630,7 +679,7 @@ class _StatusViewerState extends State<StatusViewer>
     } else if (link != null && type == 'VIDEO') {
       final v = video;
       media = broken
-          ? notice(Icons.videocam_off_outlined, 'This video cannot be played')
+          ? brokenVideo(link)
           : v != null && v.value.isInitialized
               ? AspectRatio(
                   aspectRatio: v.value.aspectRatio, child: VideoPlayer(v))

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -212,7 +213,7 @@ class MessengerAdminScreen extends StatefulWidget {
 }
 
 class _MessengerAdminScreenState extends State<MessengerAdminScreen> {
-  Map<String, dynamic> calls = {}, server = {}, storage = {};
+  Map<String, dynamic> calls = {}, server = {}, storage = {}, status = {};
   String? problem;
 
   @override
@@ -227,17 +228,44 @@ class _MessengerAdminScreenState extends State<MessengerAdminScreen> {
         CallRepository.getCallSettings(),
         CallRepository.getCallServer(),
         ChatRepository.getStorageSettings(),
+        StatusRepository.getStatusSettings(),
       ]);
       if (!mounted) return;
       setState(() {
         calls = Map<String, dynamic>.from(r[0] as Map);
         server = Map<String, dynamic>.from(r[1] as Map);
         storage = Map<String, dynamic>.from(r[2] as Map);
+        status = Map<String, dynamic>.from(r[3] as Map);
         problem = null;
       });
     } catch (e) {
       if (mounted) setState(() => problem = Api.message(e));
     }
+  }
+
+  Future<void> changeVideoLimit() async {
+    final v = await askForm(
+        context,
+        'Longest status video',
+        [
+          PanelField('Seconds',
+              hint: '5 to 300',
+              keyboard: TextInputType.number,
+              initial: '${status['maxVideoSeconds'] ?? 60}')
+        ],
+        subtitle:
+            'People cannot post a status video longer than this. It applies at once.',
+        confirm: 'Save');
+    if (v == null || !mounted) return;
+    final n = int.tryParse(v[0]);
+    if (n == null || n < 5 || n > 300) {
+      toast(context, 'Enter a number of seconds from 5 to 300');
+      return;
+    }
+    await attempt(context, () async {
+      await StatusRepository.putStatusSettings({'maxVideoSeconds': n});
+      await load();
+    });
   }
 
   List<Widget> rows(String title, Map<String, dynamic> data) => [
@@ -272,6 +300,14 @@ class _MessengerAdminScreenState extends State<MessengerAdminScreen> {
               await CallRepository.putCallSettingsRecording({'enabled': on});
               await load();
             }),
+          ),
+          ListTile(
+            title: const Text('Longest status video'),
+            subtitle: Text(status['maxVideoSeconds'] == null
+                ? 'Loading...'
+                : '${status['maxVideoSeconds']} seconds. Longer videos cannot be posted.'),
+            trailing: OutlinedButton(
+                onPressed: changeVideoLimit, child: const Text('Change')),
           ),
           ...rows('Recording', calls),
           ...rows('Call server', server),
