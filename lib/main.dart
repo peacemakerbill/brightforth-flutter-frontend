@@ -9,6 +9,7 @@ import 'features/account/presentation/screens/security.dart';
 import 'features/account/presentation/screens/appearance.dart';
 import 'features/auth/presentation/widgets/prompt_watcher.dart';
 import 'features/admin/presentation/screens/admin.dart';
+import 'features/ai/presentation/screens/assistant.dart';
 import 'features/funding/presentation/screens/campaigns.dart';
 import 'features/messenger/presentation/screens/calls.dart';
 import 'features/messenger/presentation/screens/home.dart';
@@ -140,6 +141,12 @@ class _HomeState extends State<Home> {
         Icons.chat_bubble,
         'Messages',
         const MessagesHome()
+      ),
+      (
+        Icons.auto_awesome_outlined,
+        Icons.auto_awesome,
+        'AI',
+        const AssistantScreen()
       ),
       (
         Icons.account_balance_wallet_outlined,

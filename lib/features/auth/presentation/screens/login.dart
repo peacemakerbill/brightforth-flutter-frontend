@@ -1,6 +1,8 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/brand.dart';
 import '../../../../core/widgets/details_form.dart';
@@ -9,7 +11,16 @@ import '../widgets/social_login.dart';
 import '../../data/repositories/auth_repository.dart';
 
 /// Everything the page can show in its content area. Moving between them never opens a new page.
-enum _View { signIn, signUp, details, forgot, reset, resend, complete }
+enum _View {
+  signIn,
+  signUp,
+  details,
+  forgot,
+  reset,
+  resend,
+  complete,
+  activate
+}
 
 String? _newPassword(String? v) =>
     (v ?? '').length < 10 ? 'At least 10 characters' : null;
@@ -48,6 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final newPassword = TextEditingController();
 
   bool busy = false, hide = true, sms = false;
+
+  /// Where the activation link went, shown on the check your email page.
+  String sentTo = '';
   String? note;
   Set<String>? providers;
 
@@ -103,9 +117,24 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> signIn() async {
     if (!signInKey.currentState!.validate()) return;
     await run(() async {
-      final ok = await signInWithCode(context, 'login',
-          {'email': email.text.trim(), 'password': password.text});
-      if (ok) widget.onSignedIn();
+      try {
+        final ok = await signInWithCode(context, 'login',
+            {'email': email.text.trim(), 'password': password.text});
+        if (ok) widget.onSignedIn();
+      } on DioException catch (e) {
+        final d = e.response?.data;
+        if (e.response?.statusCode == 403 &&
+            d is Map &&
+            d['code'] == 'ACTIVATION_REQUIRED') {
+          if (!mounted) return;
+          sentTo = (d['email'] ?? email.text.trim()).toString();
+          go(_View.activate,
+              message:
+                  'Your account is not activated yet. We just sent you a new link.');
+          return;
+        }
+        rethrow;
+      }
     });
   }
 
@@ -120,12 +149,31 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     await run(() async {
-      final ok = await signInWithCode(context, 'register', {
+      final r = await AuthRepository.postRegister({
         'email': email.text.trim(),
         'password': password.text,
         ...details.toJson(),
       });
-      if (ok) widget.onSignedIn();
+      if (!mounted) return;
+      if (r is Map && r['token'] != null) {
+        await Api.adopt(r);
+        widget.onSignedIn();
+        return;
+      }
+      sentTo = email.text.trim();
+      password.clear();
+      confirm.clear();
+      go(_View.activate);
+    });
+  }
+
+  Future<void> sendLinkAgain() async {
+    await run(() async {
+      final r = await AuthRepository.postActivationResend(
+          {'email': sentTo.isEmpty ? email.text.trim() : sentTo});
+      if (mounted) {
+        setState(() => note = (r['message'] ?? 'Check your email.').toString());
+      }
     });
   }
 
@@ -493,6 +541,25 @@ class _LoginScreenState extends State<LoginScreen> {
         ]),
       );
 
+  Widget activateView() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Center(
+          child: CircleAvatar(
+              radius: 36,
+              backgroundColor: tint,
+              child: Icon(Icons.mark_email_read_outlined,
+                  size: 34, color: strong)),
+        ),
+        gap(20),
+        title('Check your email',
+            'We sent an activation link to $sentTo. Open it to activate your account, then come back and sign in. If you cannot see it, look in your spam folder.'),
+        if (note != null) banner(note!),
+        primary('Go to sign in', () => go(_View.signIn)),
+        gap(6),
+        Center(child: link('Send the link again', sendLinkAgain)),
+        Center(child: link('Use a different email', () => go(_View.signUp))),
+      ]);
+
   Widget completeView() => Form(
         key: completeKey,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -529,6 +596,8 @@ class _LoginScreenState extends State<LoginScreen> {
         return resendView();
       case _View.complete:
         return completeView();
+      case _View.activate:
+        return activateView();
     }
   }
 

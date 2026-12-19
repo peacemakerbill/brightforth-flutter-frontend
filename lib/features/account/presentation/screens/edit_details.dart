@@ -48,6 +48,24 @@ class _EditDetailsScreenState extends State<EditDetailsScreen> {
               child: Form(
                 key: form,
                 child: Column(children: [
+                  TextFormField(
+                    initialValue: (Api.user['email'] ?? '').toString(),
+                    readOnly: true,
+                    decoration: InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: const Icon(Icons.mail_outline),
+                      suffixIcon: Tooltip(
+                          message: Api.user['emailVerified'] == true
+                              ? 'Verified'
+                              : 'Not verified yet',
+                          child: Icon(Api.user['emailVerified'] == true
+                              ? Icons.verified_outlined
+                              : Icons.error_outline)),
+                      helperText:
+                          'To change your email, use Change email address in Settings.',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   DetailsFields(details),
                   const SizedBox(height: 24),
                   SizedBox(

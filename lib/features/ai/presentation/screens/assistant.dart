@@ -1,0 +1,391 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../../../../core/network/api.dart';
+import '../../../../core/ui/ui.dart';
+import '../../../messenger/presentation/widgets/pills.dart';
+import '../../data/repositories/assistant_repository.dart';
+
+class _Turn {
+  _Turn(this.mine, this.text, {this.failed = false});
+  final bool mine;
+  final String text;
+  final bool failed;
+}
+
+/// A starting point on an empty chat. It either sends at once or leaves the start of a sentence to finish.
+class _Idea {
+  const _Idea(this.label, this.text, {this.send = true});
+  final String label, text;
+  final bool send;
+}
+
+const _ideas = [
+  _Idea('How do I start a funding campaign?',
+      'How do I start a funding campaign on Brightforth?'),
+  _Idea('Help me write my campaign story',
+      'Help me write the story for my campaign. Ask me what you need to know first.'),
+  _Idea('How does my wallet work?',
+      'How does my Brightforth wallet work? How do I add money and send it?'),
+  _Idea('Is this message a scam?', 'Is this message a scam? ', send: false),
+  _Idea('Translate this', 'Translate this into Swahili: ', send: false),
+];
+
+/// The chat is kept while the app is open, so switching to another tab and back does not lose it.
+final List<_Turn> _kept = [];
+String? _keptFor;
+
+/// Plain text with **bold**, headings and dash lists turned into something readable.
+List<InlineSpan> _spans(String text, TextStyle base) {
+  final out = <InlineSpan>[];
+  final lines = text.split('\n');
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    var style = base;
+    final heading = RegExp(r'^#{1,6}\s+').firstMatch(line);
+    if (heading != null) {
+      line = line.substring(heading.end);
+      style = base.copyWith(fontWeight: FontWeight.w700);
+    }
+    final bullet = RegExp(r'^\s*[-*]\s+').firstMatch(line);
+    if (bullet != null) line = '\u2022  ${line.substring(bullet.end)}';
+    final parts = line.split('**');
+    for (var j = 0; j < parts.length; j++) {
+      if (parts[j].isEmpty) continue;
+      out.add(TextSpan(
+          text: parts[j],
+          style:
+              j.isOdd ? style.copyWith(fontWeight: FontWeight.w700) : style));
+    }
+    if (i < lines.length - 1) out.add(TextSpan(text: '\n', style: style));
+  }
+  return out;
+}
+
+/// Brightforth AI: a chat for questions about the app, writing a campaign story, spotting scams and translating.
+class AssistantScreen extends StatefulWidget {
+  const AssistantScreen({super.key});
+  @override
+  State<AssistantScreen> createState() => _AssistantScreenState();
+}
+
+class _AssistantScreenState extends State<AssistantScreen> {
+  final turns = _kept;
+  final input = TextEditingController();
+  final scroll = ScrollController();
+  final focus = FocusNode();
+
+  /// checking, ready, off (no key set on the server) or down (the service does not answer).
+  String state = 'checking';
+  String problem = '';
+  bool waiting = false;
+
+  /// Counts the chats started, so a late answer for a cleared chat is ignored.
+  int chat = 0;
+
+  bool get staff => const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
+      .contains(Api.user['role']);
+
+  @override
+  void initState() {
+    super.initState();
+    final me = (Api.user['id'] ?? '').toString();
+    if (_keptFor != me) {
+      _kept.clear();
+      _keptFor = me;
+    }
+    check();
+  }
+
+  @override
+  void dispose() {
+    input.dispose();
+    scroll.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> check() async {
+    setState(() => state = 'checking');
+    try {
+      final s = await AssistantRepository.getStatus();
+      if (!mounted) return;
+      setState(() => state = s is Map && s['ready'] == true ? 'ready' : 'off');
+      if (state == 'ready') down();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          state = 'down';
+          problem = Api.message(e);
+        });
+      }
+    }
+  }
+
+  void down() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) {
+        scroll.animateTo(scroll.position.maxScrollExtent,
+            duration: Duration(milliseconds: 250), curve: Curves.easeOut);
+      }
+    });
+  }
+
+  Future<void> send([String? preset]) async {
+    final text = (preset ?? input.text).trim();
+    if (text.isEmpty || waiting || state != 'ready') return;
+    input.clear();
+    final mine = chat;
+    setState(() {
+      turns.add(_Turn(true, text));
+      waiting = true;
+    });
+    down();
+    try {
+      final history = [
+        for (final t in turns)
+          if (!t.failed)
+            {'role': t.mine ? 'user' : 'assistant', 'content': t.text}
+      ];
+      final r = await AssistantRepository.postChat({'messages': history});
+      if (!mounted || mine != chat) return;
+      final answer = (r is Map ? r['answer'] : null)?.toString().trim() ?? '';
+      setState(() => turns.add(_Turn(
+          false,
+          answer.isEmpty
+              ? 'I could not come up with an answer. Please try asking it another way.'
+              : answer)));
+    } catch (e) {
+      if (mounted && mine == chat) {
+        setState(() => turns.add(_Turn(false, Api.message(e), failed: true)));
+      }
+    } finally {
+      if (mounted && mine == chat) setState(() => waiting = false);
+      down();
+    }
+  }
+
+  void useIdea(_Idea idea) {
+    if (idea.send) {
+      send(idea.text);
+    } else {
+      input.text = idea.text;
+      input.selection = TextSelection.collapsed(offset: input.text.length);
+      focus.requestFocus();
+    }
+  }
+
+  void newChat() => setState(() {
+        chat++;
+        turns.clear();
+        waiting = false;
+      });
+
+  Widget header() => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+        child: Row(children: [
+          CircleAvatar(
+              radius: 20,
+              backgroundColor: tint,
+              child: Icon(Icons.auto_awesome, color: strong, size: 20)),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Brightforth AI',
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: strong)),
+              Text('Ask about funding, your wallet, writing or scams',
+                  style: TextStyle(fontSize: 13, color: inkMuted)),
+            ]),
+          ),
+          if (turns.isNotEmpty)
+            TextButton.icon(
+                onPressed: newChat,
+                icon: const Icon(Icons.add_comment_outlined, size: 18),
+                label: const Text('New chat')),
+        ]),
+      );
+
+  Widget welcome() => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircleAvatar(
+                radius: 36,
+                backgroundColor: tint,
+                child: Icon(Icons.auto_awesome, size: 32, color: strong)),
+            const SizedBox(height: 18),
+            Text('How can I help?',
+                style: TextStyle(
+                    fontSize: 22, fontWeight: FontWeight.w800, color: strong)),
+            const SizedBox(height: 8),
+            Text(
+                'I can explain how Brightforth works, help you write a campaign, check a message for scam signs and translate.',
+                textAlign: TextAlign.center,
+                style: TextStyle(height: 1.45, color: inkMuted)),
+            const SizedBox(height: 22),
+            Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final i in _ideas)
+                    PillChip(i.label, on: false, onTap: () => useIdea(i)),
+                ]),
+          ]),
+        ),
+      );
+
+  Widget notReady() {
+    final off = state == 'off';
+    final more = off
+        ? (staff
+            ? 'Add AI_API_KEY to brightforth-ai-service/.env, then restart the services.'
+            : 'It will be available soon.')
+        : (staff
+            ? (problem.isEmpty
+                ? 'Check that the AI service is running on port 9106.'
+                : problem)
+            : 'Please try again in a moment.');
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 420),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircleAvatar(
+                radius: 36,
+                backgroundColor: tint,
+                child: Icon(Icons.auto_awesome, size: 32, color: strong)),
+            const SizedBox(height: 18),
+            Text(
+                off
+                    ? 'The assistant is not switched on yet'
+                    : 'The assistant cannot be reached',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 19, fontWeight: FontWeight.w800, color: strong)),
+            const SizedBox(height: 8),
+            Text(more,
+                textAlign: TextAlign.center,
+                style: TextStyle(height: 1.45, color: inkMuted)),
+            const SizedBox(height: 20),
+            PillButton('Try again', icon: Icons.refresh, onTap: check),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget bubble(_Turn t) {
+    final base = TextStyle(
+        fontSize: 15,
+        height: 1.45,
+        color: t.mine ? Colors.white : (t.failed ? coral : strong));
+    return Align(
+      alignment: t.mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(maxWidth: 640),
+        decoration: BoxDecoration(
+          color: t.mine ? mineBubble : surface,
+          borderRadius: BorderRadius.circular(18),
+          border: t.mine ? null : Border.all(color: t.failed ? coral : inkLine),
+        ),
+        child: SelectableText.rich(
+            TextSpan(children: _spans(t.text, base), style: base)),
+      ),
+    );
+  }
+
+  Widget thinking() => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: inkLine)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+                width: 16,
+                height: 16,
+                child:
+                    CircularProgressIndicator(strokeWidth: 2, color: accent)),
+            const SizedBox(width: 10),
+            Text('Thinking', style: TextStyle(color: inkMuted)),
+          ]),
+        ),
+      );
+
+  Widget body() {
+    if (state == 'checking') return Center(child: BrandSpinner());
+    if (state != 'ready') return notReady();
+    if (turns.isEmpty) return welcome();
+    return ListView.builder(
+      controller: scroll,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: turns.length + (waiting ? 1 : 0),
+      itemBuilder: (c, i) => i == turns.length ? thinking() : bubble(turns[i]),
+    );
+  }
+
+  Widget composer() {
+    final on = state == 'ready';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+          child: CallbackShortcuts(
+            bindings: {
+              SingleActivator(LogicalKeyboardKey.enter): () => send(),
+            },
+            child: TextField(
+              controller: input,
+              focusNode: focus,
+              enabled: on,
+              minLines: 1,
+              maxLines: 5,
+              maxLength: 4000,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                hintText: 'Ask Brightforth AI',
+                counterText: '',
+                filled: true,
+                fillColor: surface,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(26),
+                    borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filled(
+          tooltip: 'Send',
+          onPressed: on && !waiting ? () => send() : null,
+          icon: const Icon(Icons.arrow_upward),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 860),
+          child: Column(children: [
+            header(),
+            Expanded(child: body()),
+            composer(),
+          ]),
+        ),
+      );
+}

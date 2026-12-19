@@ -110,32 +110,17 @@ class _Mark extends StatelessWidget {
   const _Mark(this.id);
   final String id;
 
+  /// The pictures are the providers' own marks. GitHub and Apple are drawn in white on a dark screen.
   @override
   Widget build(BuildContext context) {
-    switch (id) {
-      case 'google':
-        return ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: (r) => const LinearGradient(
-            colors: [
-              Color(0xFF4285F4),
-              Color(0xFFEA4335),
-              Color(0xFFFBBC05),
-              Color(0xFF34A853)
-            ],
-            stops: [0.0, 0.35, 0.65, 1.0],
-          ).createShader(r),
-          child: const Text('G',
-              style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, height: 1)),
-        );
-      case 'facebook':
-        return const Icon(Icons.facebook, color: Color(0xFF1877F2));
-      case 'apple':
-        return Icon(Icons.apple, color: strong);
-      default:
-        return Icon(Icons.hub_outlined, color: strong);
-    }
+    final dark = Look.dark;
+    final file = switch (id) {
+      'github' => dark ? 'social_github_white' : 'social_github',
+      'apple' => dark ? 'social_apple_white' : 'social_apple',
+      _ => 'social_$id',
+    };
+    return Image.asset('assets/brand/$file.png',
+        width: 22, height: 22, filterQuality: FilterQuality.high);
   }
 }
 

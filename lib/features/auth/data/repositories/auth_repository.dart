@@ -2,6 +2,9 @@ import '../../../../core/network/api.dart';
 
 /// API access for this feature. Screens and widgets call this and never build URLs themselves.
 class AuthRepository {
+  static Future<dynamic> postRegister(Object? body) =>
+      Api.postPublic('$auth/auth/register', body);
+
   static Future<dynamic> putSecurityPush([Object? body]) =>
       Api.put('$auth/auth/security/push', body);
 

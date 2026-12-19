@@ -112,8 +112,8 @@ class SocialRepository {
   static Future<dynamic> getFollowsMeFollowers() =>
       Api.get('$social/follows/me/followers');
 
-  static Future<dynamic> getPeopleSuggested() =>
-      Api.get('$social/people/suggested');
+  static Future<dynamic> getPeopleSuggested({int limit = 12, int offset = 0}) =>
+      Api.get('$social/people/suggested?limit=$limit&offset=$offset');
 
   /// The picture each person uses, by user id. People without one are left out.
   static Future<Map<String, dynamic>> getAvatars(List<String> ids) async {

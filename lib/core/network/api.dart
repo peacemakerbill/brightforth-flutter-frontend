@@ -63,6 +63,20 @@ class Api {
     user = Map<String, dynamic>.from(res['user']);
     await _store.write(key: 'token', value: token);
     await _store.write(key: 'refreshToken', value: _refreshToken);
+    _openWallet();
+  }
+
+  static bool _walletOpened = false;
+
+  /// Opens the person's wallet the first time they sign in, so nobody has to ask for one. Staff accounts hold no wallet.
+  static void _openWallet() {
+    if (_walletOpened || const ['ADMIN', 'FINANCE'].contains(user['role'])) {
+      return;
+    }
+    _walletOpened = true;
+    get('$wallet/wallet').then((_) {}, onError: (_) {
+      _walletOpened = false;
+    });
   }
 
   static Future<void> signIn(String path, Map<String, dynamic> body) async {
@@ -77,6 +91,7 @@ class Api {
     token = null;
     _refreshToken = null;
     user = {};
+    _walletOpened = false;
     await _store.delete(key: 'token');
     await _store.delete(key: 'refreshToken');
   }

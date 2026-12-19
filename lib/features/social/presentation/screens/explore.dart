@@ -30,6 +30,8 @@ class _SocialScreenState extends State<SocialScreen> {
   final Set<String> following = {}, followers = {};
   final Map<String, Map<String, dynamic>> known = {};
   List<Map<String, dynamic>> suggested = [], found = [];
+  static const _pageSize = 40;
+  bool more = false, loadingMore = false;
 
   String get me => (Api.user['id'] ?? '').toString();
 
@@ -58,7 +60,9 @@ class _SocialScreenState extends State<SocialScreen> {
       var s = <Map<String, dynamic>>[];
       try {
         s = [
-          for (final r in await SocialRepository.getPeopleSuggested() as List)
+          for (final r
+              in await SocialRepository.getPeopleSuggested(limit: _pageSize)
+                  as List)
             Map<String, dynamic>.from(r as Map)
         ];
       } catch (_) {
@@ -73,6 +77,7 @@ class _SocialScreenState extends State<SocialScreen> {
           ..clear()
           ..addAll([for (final r in b) r.toString()]);
         suggested = s;
+        more = s.length >= _pageSize;
         for (final p in s) {
           known[p['id'].toString()] = p;
         }
@@ -86,6 +91,30 @@ class _SocialScreenState extends State<SocialScreen> {
           loading = false;
         });
       }
+    }
+  }
+
+  Future<void> loadMore() async {
+    setState(() => loadingMore = true);
+    try {
+      final got = await SocialRepository.getPeopleSuggested(
+          limit: _pageSize, offset: suggested.length) as List;
+      if (!mounted) return;
+      final have = {for (final p in suggested) p['id'].toString()};
+      setState(() {
+        for (final r in got) {
+          final p = Map<String, dynamic>.from(r as Map);
+          if (have.add(p['id'].toString())) {
+            suggested.add(p);
+            known[p['id'].toString()] = p;
+          }
+        }
+        more = got.length >= _pageSize;
+      });
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    } finally {
+      if (mounted) setState(() => loadingMore = false);
     }
   }
 
@@ -295,6 +324,16 @@ class _SocialScreenState extends State<SocialScreen> {
                   child: Text(n == 1 ? '1 follower' : '$n followers',
                       style: TextStyle(fontSize: 12.5, color: inkMuted)),
                 ),
+              if (p['place'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.place_outlined, size: 14, color: accent),
+                    const SizedBox(width: 3),
+                    Text(p['place'].toString(),
+                        style: TextStyle(fontSize: 12.5, color: accent)),
+                  ]),
+                ),
               const SizedBox(height: 12),
               followButton(id),
             ]),
@@ -344,7 +383,9 @@ class _SocialScreenState extends State<SocialScreen> {
           'Search for people by name or username above, and follow the ones you know.');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      heading('People you may know'),
+      heading(suggested.any((p) => p['place'] != null)
+          ? 'People near you first'
+          : 'People on Brightforth'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: LayoutBuilder(builder: (context, box) {
@@ -355,6 +396,13 @@ class _SocialScreenState extends State<SocialScreen> {
           ]);
         }),
       ),
+      if (more)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Center(
+              child: PillButton(loadingMore ? 'Loading' : 'Show more people',
+                  filled: false, onTap: loadingMore ? null : loadMore)),
+        ),
     ]);
   }
 

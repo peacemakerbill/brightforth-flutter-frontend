@@ -17,7 +17,23 @@ class WalletMissing extends StatefulWidget {
 }
 
 class _WalletMissingState extends State<WalletMissing> {
+  /// Opens the wallet by itself, at most once every 20 seconds, so a failure never loops.
+  static DateTime? _tried;
+
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final last = _tried;
+    if (!staff &&
+        (last == null || DateTime.now().difference(last).inSeconds > 20)) {
+      _tried = DateTime.now();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) create();
+      });
+    }
+  }
 
   bool get staff => const ['ADMIN', 'FINANCE'].contains(Api.user['role']);
 
@@ -37,6 +53,15 @@ class _WalletMissingState extends State<WalletMissing> {
 
   @override
   Widget build(BuildContext context) {
+    if (busy) {
+      return Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          BrandSpinner(),
+          SizedBox(height: 16),
+          Text('Setting up your wallet', style: TextStyle(color: inkMuted)),
+        ]),
+      );
+    }
     final said = (widget.message ?? '').trim();
     return Center(
       child: ConstrainedBox(
@@ -81,7 +106,7 @@ class _WalletMissingState extends State<WalletMissing> {
                         child: CircularProgressIndicator(
                             strokeWidth: 2.2, color: Colors.white))
                     : Icon(Icons.add),
-                label: Text('Create my wallet'),
+                label: Text('Try opening my wallet again'),
               ),
             SizedBox(height: 10),
             TextButton(onPressed: widget.onCreated, child: Text('Try again')),

@@ -229,6 +229,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ProfileStat(label: 'Likes', value: social['likes']),
                 ],
                 badges: [
+                  if ((Api.user['email'] ?? '').toString().isNotEmpty)
+                    badge(Icons.mail_outline, value('email')),
                   badge(Icons.verified_user_outlined,
                       'Identity: ${value('kycStatus')}'),
                   badge(Icons.volunteer_activism_outlined,
