@@ -17,6 +17,7 @@ class NotificationsScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('Notifications')),
         body: Loader(
           empty: 'No notifications',
+          searchHint: 'Search notifications',
           load: () async => await ChatRepository.getNotifications() as List,
           header: (reload) => Align(
             alignment: Alignment.centerRight,

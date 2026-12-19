@@ -37,13 +37,9 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   String category = '';
   String sort = 'newest';
   String query = '';
-  final search = TextEditingController();
+  int refresh = 0;
 
-  @override
-  void dispose() {
-    search.dispose();
-    super.dispose();
-  }
+  void bump() => setState(() => refresh++);
 
   String get path {
     if (view == 'mine') return '/mine';
@@ -214,96 +210,92 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
     );
   }
 
-  Widget header(VoidCallback reload) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              ChoiceChip(
-                  label: const Text('Browse'),
-                  selected: view == 'browse',
-                  onSelected: (_) => setState(() => view = 'browse')),
-              ChoiceChip(
-                  label: const Text('My campaigns'),
-                  selected: view == 'mine',
-                  onSelected: (_) => setState(() => view = 'mine')),
-              ChoiceChip(
-                  label: const Text('Backed by me'),
-                  selected: view == 'backed',
-                  onSelected: (_) => setState(() => view = 'backed')),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-              icon: const Icon(Icons.add),
-              label: const Text('Start'),
-              onPressed: () => create(reload)),
-        ]),
-        if (view == 'browse') ...[
-          const SizedBox(height: 12),
-          TextField(
-            controller: search,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Search campaigns',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close),
-                      tooltip: 'Clear',
-                      onPressed: () {
-                        search.clear();
-                        setState(() => query = '');
-                      }),
+  bool get filtered =>
+      type.isNotEmpty || category.isNotEmpty || sort != _sorts.keys.first;
+
+  Widget header() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: PillTabs<String>(
+                value: view,
+                options: const {
+                  'browse': 'Browse',
+                  'mine': 'My campaigns',
+                  'backed': 'Backed by me',
+                },
+                onChanged: (v) => setState(() => view = v),
+              ),
             ),
-            onSubmitted: (v) => setState(() => query = v.trim()),
-          ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            ChoiceChip(
-                label: const Text('All'),
-                selected: type.isEmpty,
-                onSelected: (_) => setState(() => type = '')),
-            ChoiceChip(
-                label: const Text('Projects'),
-                selected: type == 'PROJECT',
-                onSelected: (_) => setState(() => type = 'PROJECT')),
-            ChoiceChip(
-                label: const Text('Debts'),
-                selected: type == 'DEBT',
-                onSelected: (_) => setState(() => type = 'DEBT')),
-            for (final e in _sorts.entries)
-              ChoiceChip(
-                  label: Text(e.value),
-                  selected: sort == e.key,
-                  onSelected: (_) => setState(() => sort = e.key)),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+                icon: const Icon(Icons.add),
+                label: const Text('Start'),
+                onPressed: () => create(bump)),
           ]),
+          if (view == 'browse') ...[
+            const SizedBox(height: 12),
+            LiveSearch(
+                hint: 'Search campaigns',
+                initial: query,
+                onQuery: (v) => setState(() => query = v)),
+            const SizedBox(height: 10),
+            FilterBar(
+              onClear: filtered
+                  ? () => setState(() {
+                        type = '';
+                        category = '';
+                        sort = _sorts.keys.first;
+                      })
+                  : null,
+              children: [
+                FilterPill<String>(
+                  label: 'Type',
+                  icon: Icons.tune,
+                  value: type,
+                  options: const {
+                    '': 'All types',
+                    'PROJECT': 'Projects',
+                    'DEBT': 'Debts',
+                  },
+                  onChanged: (v) => setState(() => type = v),
+                ),
+                FilterPill<String>(
+                  label: 'Category',
+                  value: category,
+                  options: {'': 'Any category', ..._categories},
+                  onChanged: (v) => setState(() => category = v),
+                ),
+                FilterPill<String>(
+                  label: 'Sort',
+                  icon: Icons.sort,
+                  value: sort,
+                  options: _sorts,
+                  onChanged: (v) => setState(() => sort = v),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            ChoiceChip(
-                label: const Text('Any category'),
-                selected: category.isEmpty,
-                onSelected: (_) => setState(() => category = '')),
-            for (final e in _categories.entries)
-              ChoiceChip(
-                  label: Text(e.value),
-                  selected: category == e.key,
-                  onSelected: (_) => setState(() => category = e.key)),
-          ]),
-        ],
-        const SizedBox(height: 8),
-      ]);
+        ]),
+      );
 
   @override
-  Widget build(BuildContext context) => Loader(
-        key: ValueKey('$view|$type|$category|$sort|$query'),
-        load: () async => await CampaignRepository.getCampaigns(path) as List,
-        empty: view == 'backed'
-            ? 'You have not backed a campaign yet'
-            : 'No campaigns found',
-        header: header,
-        item: (c, x, reload) =>
-            view == 'backed' ? backedRow(x, reload) : card(x, reload),
-      );
+  Widget build(BuildContext context) => Column(children: [
+        header(),
+        Expanded(
+          child: Loader(
+            key: ValueKey('$view|$type|$category|$sort|$query|$refresh'),
+            load: () async =>
+                await CampaignRepository.getCampaigns(path) as List,
+            empty: view == 'backed'
+                ? 'You have not backed a campaign yet'
+                : 'No campaigns found',
+            searchHint: view == 'browse' ? null : 'Search these campaigns',
+            item: (c, x, reload) =>
+                view == 'backed' ? backedRow(x, reload) : card(x, reload),
+          ),
+        ),
+      ]);
 }

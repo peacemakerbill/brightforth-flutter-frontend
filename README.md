@@ -241,6 +241,12 @@ Signing in, creating an account, forgot password, setting a new password and res
 
 Google, GitHub, Facebook and Apple are always shown. A provider works once its client id and secret are in the auth service environment and the admin has switched it on; until then its button explains that it is not set up yet instead of vanishing. On the web the page goes to the provider and comes back with a one-time ticket; on a phone or desktop the browser shows an 8 digit code that is typed in. If a provider does not give enough to make an account, the page asks for the rest in place.
 
+## Search and filters
+
+`core/ui/filters.dart` holds the pieces every list shares. `LiveSearch` is a rounded search box that reports what was typed a moment after each key is released, so results follow the person with no enter key. `FilterPill` is one filter that shows its name until something is chosen and then shows the choice, `FilterBar` lays them out with a way to clear them all, and `PillTabs` switches between views of one screen.
+
+Where the server can search (campaigns, wallet history, admin users, wallets), the text goes to the server and late answers to an older search are ignored. Everywhere else a list gets `Loader(searchHint: ...)`, which narrows the rows already loaded by any word in them, and the feed does the same over the posts it has loaded.
+
 ## Appearance
 
 Under **Appearance** (the palette button at the top right, or Profile) a person picks:

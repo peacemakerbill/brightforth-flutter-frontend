@@ -28,6 +28,7 @@ class AdminScreen extends StatelessWidget {
       ]);
 
   Widget kycQueue() => Loader(
+        searchHint: 'Search identity checks',
         load: () async => await AdminRepository.getAdminKyc() as List,
         item: (c, u, reload) => ListTile(
           title: Text('${u['name']}  (${u['idType']})'),
@@ -40,6 +41,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget sponsorQueue() => Loader(
+        searchHint: 'Search sponsor requests',
         load: () async => await AdminRepository.getAdminSponsors() as List,
         item: (c, u, reload) => ListTile(
           title: Text(u['name'].toString()),
@@ -53,6 +55,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget campaigns() => Loader(
+        searchHint: 'Search campaigns',
         load: () async => await CampaignRepository.getAdminCampaigns() as List,
         item: (c, x, reload) => ListTile(
           title: Text('${x['title']}  ${money(x['target'] as num)}'),
@@ -66,6 +69,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget milestones() => Loader(
+        searchHint: 'Search milestones',
         load: () async => await CampaignRepository.getAdminCampaigns2() as List,
         item: (c, x, reload) {
           final ms = x['milestones'] as List;
@@ -90,6 +94,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget stuckPayments() => Loader(
+        searchHint: 'Search payments',
         load: () async =>
             await CampaignRepository.getStuckContributions() as List,
         empty: 'No stuck payments',
@@ -128,6 +133,7 @@ class AdminScreen extends StatelessWidget {
 
   /// Deposits, payouts and M-Pesa operations that did not settle by themselves.
   Widget payments() => Loader(
+        searchHint: 'Search payments',
         load: () => WalletRepository.getPending(),
         empty: 'Nothing is waiting',
         item: (c, w, reload) {
@@ -221,6 +227,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget reports() => Loader(
+        searchHint: 'Search reports',
         load: () async => await SocialRepository.getAdminReports() as List,
         item: (c, r, reload) => ListTile(
           title: Text('${r['targetType']}: ${r['reason']}'),
@@ -251,6 +258,7 @@ class AdminScreen extends StatelessWidget {
       );
 
   Widget auditLog() => Loader(
+        searchHint: 'Search the audit log',
         load: () async => await AdminRepository.getAdminAudit() as List,
         item: (c, a, reload) => ListTile(
           title: Text(a['action'].toString()),

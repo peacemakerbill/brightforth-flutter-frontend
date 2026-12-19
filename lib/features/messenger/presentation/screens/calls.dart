@@ -614,6 +614,7 @@ class _CallsTabState extends State<CallsTab> {
   @override
   Widget build(BuildContext context) => Loader(
         key: ValueKey(version),
+        searchHint: 'Search calls',
         load: () async => await CallRepository.getCalls() as List,
         empty: 'No calls yet',
         header: (_) => Padding(

@@ -87,6 +87,7 @@ class _HistoryTabState extends State<HistoryTab> {
   int page = 0;
   bool more = false;
   bool loading = true;
+  int _req = 0;
   String? problem;
 
   @override
@@ -102,6 +103,7 @@ class _HistoryTabState extends State<HistoryTab> {
   }
 
   Future<void> load({bool reset = false}) async {
+    final mine = ++_req;
     setState(() {
       if (reset) {
         page = 0;
@@ -121,7 +123,7 @@ class _HistoryTabState extends State<HistoryTab> {
         if (days > 0)
           'from': _day(DateTime.now().subtract(Duration(days: days))),
       });
-      if (!mounted) return;
+      if (!mounted || mine != _req) return;
       setState(() {
         rows.addAll([
           for (final x in (r['items'] as List?) ?? const [])
@@ -131,7 +133,7 @@ class _HistoryTabState extends State<HistoryTab> {
         loading = false;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && mine == _req) {
         setState(() {
           problem = Api.message(e);
           loading = false;
@@ -254,52 +256,59 @@ class _HistoryTabState extends State<HistoryTab> {
       child: ListView(padding: const EdgeInsets.all(12), children: [
         Row(children: [
           Expanded(
-            child: TextField(
-              controller: search,
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                  hintText: 'Search by note, reference or amount',
-                  prefixIcon: Icon(Icons.search)),
-              onSubmitted: (_) => load(reset: true),
-            ),
+            child: LiveSearch(
+                controller: search,
+                hint: 'Search by note, reference or amount',
+                onQuery: (_) => load(reset: true)),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(onPressed: _statement, child: const Text('Statement')),
+          OutlinedButton.icon(
+              onPressed: _statement,
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: const Text('Statement')),
         ]),
-        const SizedBox(height: 8),
-        Wrap(spacing: 8, children: [
-          for (final e in _kinds.entries)
-            ChoiceChip(
-              label: Text(e.key),
-              selected: kind == e.value,
-              onSelected: (_) {
-                kind = e.value;
+        const SizedBox(height: 10),
+        FilterBar(
+          onClear: kind.isEmpty && status.isEmpty && days == 0
+              ? null
+              : () {
+                  kind = '';
+                  status = '';
+                  days = 0;
+                  load(reset: true);
+                },
+          children: [
+            FilterPill<String>(
+              label: 'Type',
+              icon: Icons.swap_vert,
+              value: kind,
+              options: {for (final e in _kinds.entries) e.value: e.key},
+              onChanged: (v) {
+                kind = v;
                 load(reset: true);
               },
             ),
-        ]),
-        Wrap(spacing: 8, children: [
-          for (final e in _statuses.entries)
-            ChoiceChip(
-              label: Text(e.key),
-              selected: status == e.value,
-              onSelected: (_) {
-                status = e.value;
+            FilterPill<String>(
+              label: 'Status',
+              value: status,
+              options: {for (final e in _statuses.entries) e.value: e.key},
+              onChanged: (v) {
+                status = v;
                 load(reset: true);
               },
             ),
-        ]),
-        Wrap(spacing: 8, children: [
-          for (final e in _periods.entries)
-            ChoiceChip(
-              label: Text(e.key),
-              selected: days == e.value,
-              onSelected: (_) {
-                days = e.value;
+            FilterPill<int>(
+              label: 'Period',
+              icon: Icons.event_outlined,
+              value: days,
+              options: {for (final e in _periods.entries) e.value: e.key},
+              onChanged: (v) {
+                days = v;
                 load(reset: true);
               },
             ),
-        ]),
+          ],
+        ),
         const SizedBox(height: 8),
         if (problem != null)
           EmptyState(problem!, icon: Icons.cloud_off_outlined),

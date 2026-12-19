@@ -383,8 +383,9 @@ Future<void> reportThis(BuildContext context, String type, Object? id) async {
   await attempt(context, () async {
     await SocialRepository.postReports(
         {'targetType': type, 'targetId': id.toString(), 'reason': v[0]});
-    if (context.mounted)
+    if (context.mounted) {
       toast(context, 'Thank you. The moderators will look at it.');
+    }
   });
 }
 

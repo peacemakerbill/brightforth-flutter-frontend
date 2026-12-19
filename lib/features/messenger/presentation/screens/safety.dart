@@ -58,6 +58,7 @@ class BlockedScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('Blocked people')),
         body: Loader(
           empty: 'You have not blocked anyone',
+          searchHint: 'Search blocked people',
           load: () async {
             final ids = await SafetyRepository.getBlocks() as List;
             return [
@@ -97,6 +98,7 @@ class ReportsScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('Reports')),
         body: Loader(
           empty: 'No open reports',
+          searchHint: 'Search reports',
           load: () async =>
               await SafetyRepository.getModerationReports() as List,
           item: (c, x, reload) => Card(

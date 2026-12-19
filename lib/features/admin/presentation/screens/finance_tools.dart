@@ -78,18 +78,15 @@ class _WalletsTabState extends State<WalletsTab> {
   Widget build(BuildContext context) => Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: TextField(
-            controller: search,
-            decoration: const InputDecoration(
-                labelText: 'Find a wallet by email or user id',
-                suffixIcon: Icon(Icons.search)),
-            onSubmitted: (v) => setState(() => query = v.trim()),
-          ),
+          child: LiveSearch(
+              controller: search,
+              hint: 'Find a wallet by email or user id',
+              onQuery: (v) => setState(() => query = v)),
         ),
         Expanded(
           child: query.length < 3
               ? const EmptyState(
-                  'Type at least 3 letters of an email, then press enter',
+                  'Type at least 3 letters of an email or a user id',
                   icon: Icons.search)
               : Loader(
                   key: ValueKey(query),
@@ -161,14 +158,11 @@ class _AdjustmentsTabState extends State<AdjustmentsTab> {
   Widget build(BuildContext context) => Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Wrap(spacing: 8, children: [
-            for (final s in const [('PENDING', 'Waiting'), ('ALL', 'Recent')])
-              ChoiceChip(
-                label: Text(s.$2),
-                selected: status == s.$1,
-                onSelected: (_) => setState(() => status = s.$1),
-              ),
-          ]),
+          child: PillTabs<String>(
+            value: status,
+            options: const {'PENDING': 'Waiting', 'ALL': 'Recent'},
+            onChanged: (v) => setState(() => status = v),
+          ),
         ),
         Expanded(
           child: Loader(
@@ -323,18 +317,11 @@ class _PlatformTabState extends State<PlatformTab> {
   Widget build(BuildContext context) => Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: Wrap(spacing: 8, children: [
-            for (final d in const [
-              (1, '24 hours'),
-              (7, '7 days'),
-              (30, '30 days')
-            ])
-              ChoiceChip(
-                label: Text(d.$2),
-                selected: days == d.$1,
-                onSelected: (_) => setState(() => days = d.$1),
-              ),
-          ]),
+          child: PillTabs<int>(
+            value: days,
+            options: const {1: '24 hours', 7: '7 days', 30: '30 days'},
+            onChanged: (v) => setState(() => days = v),
+          ),
         ),
         Expanded(
           child: Loader(

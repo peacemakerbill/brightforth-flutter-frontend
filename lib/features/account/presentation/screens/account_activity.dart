@@ -36,6 +36,7 @@ class ActivityScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Recent security activity')),
         body: Loader(
+          searchHint: 'Search activity',
           load: () async => await AuthRepository.getSecurityActivity() as List,
           item: (c, e, reload) => ListTile(
             leading: const Icon(Icons.history),

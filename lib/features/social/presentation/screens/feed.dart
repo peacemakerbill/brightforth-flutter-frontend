@@ -16,6 +16,7 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   static const _pageSize = 20;
   String scope = 'all';
+  String query = '';
   final List<Map<String, dynamic>> posts = [];
   int page = 0;
   int _run = 0;
@@ -123,32 +124,40 @@ class _FeedScreenState extends State<FeedScreen> {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 720),
             child: ListView(padding: EdgeInsets.all(12), children: [
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                ChoiceChip(
-                    label: Text('Everyone'),
-                    selected: scope == 'all',
-                    onSelected: (_) => switchTo('all')),
-                ChoiceChip(
-                    label: Text('Following'),
-                    selected: scope == 'following',
-                    onSelected: (_) => switchTo('following')),
-                ChoiceChip(
-                    label: Text('Saved'),
-                    selected: scope == 'saved',
-                    onSelected: (_) => switchTo('saved')),
-              ]),
-              SizedBox(height: 10),
+              PillTabs<String>(
+                value: scope,
+                options: const {
+                  'all': 'Everyone',
+                  'following': 'Following',
+                  'saved': 'Saved',
+                },
+                onChanged: switchTo,
+              ),
+              SizedBox(height: 12),
+              LiveSearch(
+                  hint: 'Search posts and people',
+                  initial: query,
+                  onQuery: (v) => setState(() => query = v)),
+              SizedBox(height: 12),
               if (scope != 'saved') prompt(),
               if (problem != null)
                 EmptyState(problem!, icon: Icons.cloud_off_outlined),
               if (problem == null && !loading && posts.isEmpty)
                 EmptyState(emptyText),
+              if (problem == null &&
+                  query.isNotEmpty &&
+                  posts.isNotEmpty &&
+                  !posts.any((p) => matchesSearch(p, query)))
+                EmptyState(
+                    'No post you have loaded matches "$query". Load more to search further.',
+                    icon: Icons.search_off),
               for (final p in posts)
-                PostCard(
-                    key: ValueKey('${p['id']}'),
-                    post: p,
-                    onRemoved: (x) => setState(() => posts.remove(x)),
-                    onPosted: () => load(true)),
+                if (matchesSearch(p, query))
+                  PostCard(
+                      key: ValueKey('${p['id']}'),
+                      post: p,
+                      onRemoved: (x) => setState(() => posts.remove(x)),
+                      onPosted: () => load(true)),
               if (loading)
                 Padding(
                     padding: EdgeInsets.all(24),

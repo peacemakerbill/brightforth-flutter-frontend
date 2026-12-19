@@ -74,7 +74,10 @@ class _UsersTabState extends State<UsersTab> {
     super.dispose();
   }
 
+  int _req = 0;
+
   Future<void> load() async {
+    final mine = ++_req;
     setState(() => loading = true);
     await attempt(context, () async {
       final q = Uri(queryParameters: {
@@ -84,10 +87,11 @@ class _UsersTabState extends State<UsersTab> {
         'page': '$page',
       }).query;
       final r = await AdminRepository.getAdminUsers(q);
+      if (mine != _req) return;
       items = r['items'] as List;
       total = (r['total'] as num).toInt();
     });
-    if (mounted) setState(() => loading = false);
+    if (mounted && mine == _req) setState(() => loading = false);
   }
 
   Future<void> run(Future<dynamic> Function() action) async {
@@ -220,21 +224,6 @@ class _UsersTabState extends State<UsersTab> {
     }
   }
 
-  Widget filter(String label, String value, List<String> options,
-          void Function(String) set) =>
-      DropdownButton<String>(
-        value: value,
-        items: [
-          DropdownMenuItem(value: '', child: Text(label)),
-          for (final o in options) DropdownMenuItem(value: o, child: Text(o)),
-        ],
-        onChanged: (v) {
-          set(v ?? '');
-          page = 0;
-          load();
-        },
-      );
-
   @override
   Widget build(BuildContext context) => Scaffold(
         floatingActionButton: FloatingActionButton.extended(
@@ -244,27 +233,52 @@ class _UsersTabState extends State<UsersTab> {
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Wrap(spacing: 12, runSpacing: 8, children: [
-              SizedBox(
-                width: 340,
-                child: TextField(
-                  controller: search,
-                  onSubmitted: (_) {
-                    page = 0;
-                    load();
-                  },
-                  decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      labelText: 'Name, email, phone or username'),
-                ),
-              ),
-              filter('All roles', role, roles, (v) => role = v),
-              filter(
-                  'All statuses',
-                  status,
-                  ['ACTIVE', 'DEACTIVATED', 'SUSPENDED', 'BANNED', 'ARCHIVED'],
-                  (v) => status = v),
-            ]),
+            child: Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 340,
+                    child: LiveSearch(
+                        controller: search,
+                        hint: 'Name, email, phone or username',
+                        onQuery: (_) {
+                          page = 0;
+                          load();
+                        }),
+                  ),
+                  FilterPill<String>(
+                    label: 'Role',
+                    value: role,
+                    options: {'': 'All roles', for (final r in roles) r: r},
+                    onChanged: (v) {
+                      role = v;
+                      page = 0;
+                      load();
+                    },
+                  ),
+                  FilterPill<String>(
+                    label: 'Status',
+                    value: status,
+                    options: {
+                      '': 'All statuses',
+                      for (final s in const [
+                        'ACTIVE',
+                        'DEACTIVATED',
+                        'SUSPENDED',
+                        'BANNED',
+                        'ARCHIVED'
+                      ])
+                        s: s
+                    },
+                    onChanged: (v) {
+                      status = v;
+                      page = 0;
+                      load();
+                    },
+                  ),
+                ]),
           ),
           if (loading) const LinearProgressIndicator(),
           Expanded(

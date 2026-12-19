@@ -949,6 +949,7 @@ class _Activity extends StatelessWidget {
   Widget build(BuildContext context) => Loader(
         load: load,
         empty: 'No money has moved yet',
+        searchHint: 'Search activity',
         item: (c, r, reload) {
           final waiting = r['status'].toString() == 'PENDING' &&
               r['id'] != null &&

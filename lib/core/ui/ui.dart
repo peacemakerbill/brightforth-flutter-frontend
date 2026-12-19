@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import '../network/api.dart';
 import '../widgets/brand.dart';
+import 'filters.dart';
 import 'look.dart';
 
 export '../widgets/brand.dart' show BrandSpinner;
 export 'look.dart';
+export 'filters.dart';
 
 // The three colours of the Brightforth brand. They never change with the style, so the logo and the dark panels stay as designed.
 const paper = Color(0xFFF7F7F8);
@@ -391,19 +393,23 @@ Future<List<String>?> ask(
   );
 }
 
-/// Loads a list and rebuilds with pull to refresh.
+/// Loads a list and rebuilds with pull to refresh. With [searchHint] the list gets a search box that narrows it as you type.
 class Loader extends StatefulWidget {
   const Loader(
       {super.key,
       required this.load,
       required this.item,
       this.empty = 'Nothing here yet',
-      this.header});
+      this.header,
+      this.searchHint});
   final Future<List<dynamic>> Function() load;
   final Widget Function(BuildContext, Map<String, dynamic>, VoidCallback reload)
       item;
   final Widget Function(VoidCallback reload)? header;
   final String empty;
+
+  /// When set, a search box is shown and it filters the loaded rows by anything they hold.
+  final String? searchHint;
 
   @override
   State<Loader> createState() => _LoaderState();
@@ -411,6 +417,7 @@ class Loader extends StatefulWidget {
 
 class _LoaderState extends State<Loader> {
   late Future<List<dynamic>> future = widget.load();
+  String q = '';
 
   void reload() => setState(() {
         future = widget.load();
@@ -424,15 +431,32 @@ class _LoaderState extends State<Loader> {
             return const Center(child: BrandSpinner());
           }
           final rows = s.data ?? [];
+          final shown = q.isEmpty
+              ? rows
+              : [
+                  for (final r in rows)
+                    if (matchesSearch(r, q)) r
+                ];
           return RefreshIndicator(
             onRefresh: () async => reload(),
             child: ListView(padding: const EdgeInsets.all(12), children: [
               if (widget.header != null) widget.header!(reload),
+              if (widget.searchHint != null && rows.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: LiveSearch(
+                      hint: widget.searchHint!,
+                      initial: q,
+                      delay: const Duration(milliseconds: 150),
+                      onQuery: (v) => setState(() => q = v)),
+                ),
               if (s.hasError)
                 EmptyState(Api.message(s.error!),
                     icon: Icons.cloud_off_outlined),
               if (!s.hasError && rows.isEmpty) EmptyState(widget.empty),
-              for (final r in rows)
+              if (rows.isNotEmpty && shown.isEmpty)
+                EmptyState('Nothing matches "$q"', icon: Icons.search_off),
+              for (final r in shown)
                 widget.item(c, Map<String, dynamic>.from(r), reload),
             ]),
           );
