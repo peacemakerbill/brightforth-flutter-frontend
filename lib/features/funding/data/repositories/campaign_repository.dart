@@ -13,6 +13,12 @@ class CampaignRepository {
           {String? key}) =>
       Api.post('$funding/admin/campaigns/$campaignId/decision', body, key: key);
 
+  static Future<dynamic> getAdminCampaignsByStatus(String status) =>
+      Api.get('$funding/admin/campaigns?status=$status');
+
+  static Future<dynamic> postAdminCampaignsRefund(Object? campaignId) =>
+      Api.post('$funding/admin/campaigns/$campaignId/refund', {});
+
   static Future<dynamic> getAdminCampaigns2() =>
       Api.get('$funding/admin/campaigns?status=FUNDED');
 

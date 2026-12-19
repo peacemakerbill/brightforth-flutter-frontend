@@ -77,6 +77,9 @@ class CallRepository {
 
   static Future<dynamic> deleteCalls() => Api.delete('$messenger/calls');
 
+  static Future<dynamic> deleteCallsById(Object? callId) =>
+      Api.delete('$messenger/calls/$callId');
+
   static Future<dynamic> getCallSettings() =>
       Api.get('$messenger/call-settings');
 

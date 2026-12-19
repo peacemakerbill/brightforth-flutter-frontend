@@ -61,11 +61,45 @@ class _UsersTabState extends State<UsersTab> {
   int total = 0, page = 0;
   String role = '', status = '';
   bool loading = true;
+  Map<String, dynamic>? stats;
 
   @override
   void initState() {
     super.initState();
     load();
+    loadStats();
+  }
+
+  Future<void> loadStats() async {
+    try {
+      final s = Map<String, dynamic>.from(
+          await AdminRepository.getAdminStats() as Map);
+      if (mounted) setState(() => stats = s);
+    } catch (_) {
+      // The numbers are a summary. The list works without them.
+    }
+  }
+
+  Widget statsStrip() {
+    final s = stats;
+    if (s == null) return const SizedBox.shrink();
+    final roleCounts = Map<String, dynamic>.from((s['roles'] as Map?) ?? {});
+    final statusCounts =
+        Map<String, dynamic>.from((s['statuses'] as Map?) ?? {});
+    Widget chip(String label, Object? n) =>
+        Chip(label: Text('$label  ${n ?? 0}'));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        chip('Everyone', s['total']),
+        for (final e in roleCounts.entries)
+          if ((e.value as num) > 0) chip(e.key, e.value),
+        for (final e in statusCounts.entries)
+          if (e.key != 'ACTIVE' && (e.value as num) > 0) chip(e.key, e.value),
+        chip('Identity checks waiting', s['kycPending']),
+        chip('Sponsor requests waiting', s['sponsorPending']),
+      ]),
+    );
   }
 
   @override
@@ -231,6 +265,7 @@ class _UsersTabState extends State<UsersTab> {
             icon: const Icon(Icons.person_add_alt),
             label: const Text('New user')),
         body: Column(children: [
+          statsStrip(),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Wrap(

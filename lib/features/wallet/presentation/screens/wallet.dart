@@ -292,6 +292,32 @@ class _BalanceState extends State<_Balance> {
   num get balance => (me['balance'] as num?) ?? 0;
   bool get frozen => me['frozen'] == true || me['isFrozen'] == true;
 
+  Future<void> freezeMine() async {
+    final yes = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Freeze your wallet?'),
+            content: const Text(
+                'Nothing can leave or enter it until support staff unfreeze it. Use this if your phone or account may be in the wrong hands.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Freeze it')),
+            ],
+          ),
+        ) ??
+        false;
+    if (!yes || !mounted) return;
+    await attempt(context, () async {
+      await WalletRepository.putFreeze();
+      if (mounted) toast(context, 'Your wallet is frozen');
+      await refresh();
+    });
+  }
+
   Future<void> refresh() async {
     try {
       final w = await WalletRepository.getWallet();
@@ -788,6 +814,14 @@ class _BalanceState extends State<_Balance> {
         OutlinedButton(
             onPressed: send, child: const Text('Send to another wallet')),
         const SizedBox(height: 16),
+        if (!frozen)
+          ListTile(
+            leading: const Icon(Icons.ac_unit),
+            title: const Text('Freeze my wallet'),
+            subtitle:
+                const Text('Stop all money moving if you fear a break in'),
+            onTap: freezeMine,
+          ),
         ListTile(
           title: const Text('M-Pesa number'),
           subtitle: Text((me['mpesaPhoneNumber'] ?? 'Not set').toString()),

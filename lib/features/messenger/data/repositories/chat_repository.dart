@@ -23,6 +23,15 @@ class ChatRepository {
   static Future<dynamic> getNotifications() =>
       Api.get('$messenger/notifications');
 
+  static Future<dynamic> getNotificationsUnreadCount() =>
+      Api.get('$messenger/notifications/unread-count');
+
+  static Future<dynamic> deleteNotificationsById(Object? notificationId) =>
+      Api.delete('$messenger/notifications/$notificationId');
+
+  static Future<dynamic> deleteNotifications() =>
+      Api.delete('$messenger/notifications');
+
   static Future<dynamic> postNotificationsReadAll(Object? body,
           {String? key}) =>
       Api.post('$messenger/notifications/read-all', body, key: key);

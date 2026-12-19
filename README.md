@@ -304,3 +304,11 @@ Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loa
 ---
 
 Built in Nairobi by [Bill Graham Peacemaker](https://github.com/peacemakerbill).
+
+## Followers, notifications and the rest of the backend
+
+- Tap Followers or Following on your own profile to see the people, search them and follow or unfollow from the list.
+- Notifications show the unread count in the chat menu, and each one can be deleted, or all at once.
+- A finished call can be removed from the call history one at a time.
+- Wallet has a Freeze my wallet button. Only staff can unfreeze it.
+- Finance sees a Refunds tab that cancels a live or funded campaign and returns every contribution. The Users tab shows the platform totals.

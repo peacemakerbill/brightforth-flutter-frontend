@@ -39,6 +39,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   List<Map<String, dynamic>>? chats;
   String? problem;
   String filter = '';
+  int unread = 0;
   late final Live live = Live(
     queues: const ['messages', 'groups'],
     onEvent: (_) => soon(),
@@ -73,6 +74,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
       }
     } catch (e) {
       if (mounted) setState(() => problem = Api.message(e));
+    }
+    try {
+      final r = await ChatRepository.getNotificationsUnreadCount();
+      final n = r is Map ? (r['count'] as num?)?.toInt() ?? 0 : 0;
+      if (mounted && n != unread) setState(() => unread = n);
+    } catch (_) {
+      // The count is a convenience. The list works without it.
     }
   }
 
@@ -232,9 +240,10 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       MaterialPageRoute(builder: (_) => const ReportsScreen()));
                 case 'notifications':
                   Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const NotificationsScreen()));
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen()))
+                      .then((_) => load());
                 case 'admin':
                   Navigator.push(
                       context,
@@ -245,8 +254,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
               }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
-                  value: 'notifications', child: Text('Notifications')),
+              PopupMenuItem(
+                  value: 'notifications',
+                  child: Text(unread > 0
+                      ? 'Notifications ($unread new)'
+                      : 'Notifications')),
               if (Api.user['role'] == 'ADMIN')
                 const PopupMenuItem(
                     value: 'admin', child: Text('Messenger settings')),

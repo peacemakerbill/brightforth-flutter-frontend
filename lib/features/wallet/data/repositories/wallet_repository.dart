@@ -83,6 +83,9 @@ class WalletRepository {
   static Future<Map<String, dynamic>> getRates() async =>
       _map(await Api.get('$wallet/wallet/rates'));
 
+  static Future<Map<String, dynamic>> putFreeze() async =>
+      _map(await Api.put('$wallet/wallet/freeze', {}));
+
   static Future<Map<String, dynamic>> putPreferredCurrency(String code) async =>
       _map(await Api.put(
           '$wallet/wallet/preferred-currency', {'currency': code}));

@@ -18,6 +18,8 @@ class AdminRepository {
           {String? key}) =>
       Api.post('$auth/admin/sponsors/$sponsorId/decision', body, key: key);
 
+  static Future<dynamic> getAdminStats() => Api.get('$auth/admin/stats');
+
   static Future<dynamic> getAdminAudit() => Api.get('$auth/admin/audit');
 
   static Future<dynamic> getAdminUsers(Object? query) =>

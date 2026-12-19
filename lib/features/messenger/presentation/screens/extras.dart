@@ -19,15 +19,27 @@ class NotificationsScreen extends StatelessWidget {
           empty: 'No notifications',
           searchHint: 'Search notifications',
           load: () async => await ChatRepository.getNotifications() as List,
-          header: (reload) => Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
+          header: (reload) =>
+              Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+            TextButton(
                 onPressed: () => attempt(context, () async {
                       await ChatRepository.postNotificationsReadAll({});
                       reload();
                     }),
                 child: const Text('Mark all as read')),
-          ),
+            TextButton(
+                onPressed: () async {
+                  if (!await ask2(context, 'Delete every notification?')) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  await attempt(context, () async {
+                    await ChatRepository.deleteNotifications();
+                    reload();
+                  });
+                },
+                child: const Text('Clear all')),
+          ]),
           item: (c, x, reload) => Card(
             child: ListTile(
               leading: Icon(
@@ -37,6 +49,14 @@ class NotificationsScreen extends StatelessWidget {
                   color: x['read'] == true ? strong : accent),
               title: Text((x['title'] ?? 'Notification').toString()),
               subtitle: x['body'] == null ? null : Text(x['body'].toString()),
+              trailing: IconButton(
+                tooltip: 'Delete',
+                icon: const Icon(Icons.close),
+                onPressed: () => attempt(c, () async {
+                  await ChatRepository.deleteNotificationsById(x['id']);
+                  reload();
+                }),
+              ),
               onTap: () => attempt(c, () async {
                 await ChatRepository.postNotificationsRead(x['id'], {});
                 reload();
@@ -46,6 +66,24 @@ class NotificationsScreen extends StatelessWidget {
         ),
       );
 }
+
+/// A yes or no question in a rounded dialog.
+Future<bool> ask2(BuildContext context, String question) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(question),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Yes')),
+        ],
+      ),
+    ) ??
+    false;
 
 class PastStatusesScreen extends StatelessWidget {
   const PastStatusesScreen({super.key});

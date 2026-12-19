@@ -105,4 +105,10 @@ class SocialRepository {
 
   static Future<dynamic> putFollowsById(Object? followId, [Object? body]) =>
       Api.put('$social/follows/$followId', body);
+
+  static Future<dynamic> getFollowsMeFollowing() =>
+      Api.get('$social/follows/me/following');
+
+  static Future<dynamic> getFollowsMeFollowers() =>
+      Api.get('$social/follows/me/followers');
 }

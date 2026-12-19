@@ -6,6 +6,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/screens/chats.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
+import 'connections.dart';
 
 Future<void> openProfile(BuildContext context, String userId) => Navigator.push(
     context, MaterialPageRoute(builder: (_) => PersonScreen(userId: userId)));
@@ -175,12 +176,19 @@ class _PersonScreenState extends State<PersonScreen> {
     });
   }
 
-  Widget count(String label, Object? n) =>
-      Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('${n ?? 0}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        Text(label, style: TextStyle(color: inkMuted, fontSize: 12)),
-      ]);
+  Widget count(String label, Object? n, {VoidCallback? onTap}) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('${n ?? 0}',
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            Text(label, style: TextStyle(color: inkMuted, fontSize: 12)),
+          ]),
+        ),
+      );
 
   Widget header() {
     final d = data!;
@@ -230,8 +238,16 @@ class _PersonScreenState extends State<PersonScreen> {
           ]),
           const SizedBox(height: 16),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            count('Followers', d['followers']),
-            count('Following', d['following']),
+            count('Followers', d['followers'],
+                onTap: mine
+                    ? () => openConnections(context, followers: true)
+                        .then((_) => load())
+                    : null),
+            count('Following', d['following'],
+                onTap: mine
+                    ? () => openConnections(context, followers: false)
+                        .then((_) => load())
+                    : null),
             count('Posts', d['posts']),
           ]),
           const SizedBox(height: 12),

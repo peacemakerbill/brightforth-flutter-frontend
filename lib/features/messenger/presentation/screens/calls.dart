@@ -655,7 +655,13 @@ class _CallsTabState extends State<CallsTab> {
                             reload();
                           }),
                       child: const Text('Join'))
-                  : null,
+                  : IconButton(
+                      tooltip: 'Remove from history',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => attempt(c, () async {
+                            await CallRepository.deleteCallsById(x['id']);
+                            reload();
+                          })),
             ),
           );
         },

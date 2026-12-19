@@ -93,6 +93,40 @@ class AdminScreen extends StatelessWidget {
         },
       );
 
+  /// Live and funded campaigns that finance can cancel, returning every contribution to its backer.
+  Widget refunds() => Loader(
+        searchHint: 'Search campaigns',
+        empty: 'No campaign can be refunded right now',
+        load: () async {
+          final rows = <dynamic>[];
+          for (final s in const ['LIVE', 'FUNDED', 'REFUNDING']) {
+            rows.addAll(
+                await CampaignRepository.getAdminCampaignsByStatus(s) as List);
+          }
+          return rows;
+        },
+        item: (c, x, reload) => ListTile(
+          title: Text('${x['title']}  ${money(x['target'] as num)}'),
+          subtitle: Text(
+              '${x['status']}. Raised ${money((x['raised'] ?? 0) as num)}'),
+          trailing: OutlinedButton(
+            child: const Text('Refund backers'),
+            onPressed: () async {
+              if (!await sure(
+                  c, 'Cancel "${x['title']}" and return every contribution?')) {
+                return;
+              }
+              if (!c.mounted) return;
+              await attempt(c, () async {
+                await CampaignRepository.postAdminCampaignsRefund(x['id']);
+                if (c.mounted) toast(c, 'Refund done');
+                reload();
+              });
+            },
+          ),
+        ),
+      );
+
   Widget stuckPayments() => Loader(
         searchHint: 'Search payments',
         load: () async =>
@@ -295,6 +329,7 @@ class AdminScreen extends StatelessWidget {
       if (can(['FINANCE'])) ...[
         ('Alerts', const AlertsTab()),
         ('Milestones', milestones()),
+        ('Refunds', refunds()),
         ('Stuck payments', stuckPayments()),
         ('Payments', payments()),
         ('Wallets', const WalletsTab()),
