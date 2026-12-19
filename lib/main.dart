@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'core/network/api.dart';
 import 'core/ui/ui.dart';
 import 'core/widgets/brand.dart';
+import 'core/widgets/my_picture.dart';
+import 'features/account/presentation/screens/security.dart';
 import 'features/account/presentation/screens/appearance.dart';
 import 'features/auth/presentation/widgets/prompt_watcher.dart';
 import 'features/admin/presentation/screens/admin.dart';
@@ -102,6 +104,24 @@ class _HomeState extends State<Home> {
   int index = 0;
 
   @override
+  void initState() {
+    super.initState();
+    MyPicture.load();
+  }
+
+  Widget navIcon((IconData, IconData, String, Widget) x, bool selected) {
+    if (x.$3 != 'Profile') return Icon(selected ? x.$2 : x.$1);
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+              width: 2, color: selected ? accent : Colors.transparent)),
+      child: const MyAvatar(radius: 11),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final admin = const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
         .contains(Api.user['role']);
@@ -166,7 +186,12 @@ class _HomeState extends State<Home> {
             onPressed: () => Navigator.push(context,
                 MaterialPageRoute(builder: (_) => const AppearanceScreen())),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
+          _AccountMenu(
+              onProfile: () =>
+                  select(items.indexWhere((x) => x.$3 == 'Profile')),
+              onSignedOut: widget.onChanged),
+          const SizedBox(width: 14),
         ],
       ),
       body: wide
@@ -180,8 +205,8 @@ class _HomeState extends State<Home> {
                 destinations: [
                   for (final x in items)
                     NavigationRailDestination(
-                        icon: Icon(x.$1),
-                        selectedIcon: Icon(x.$2),
+                        icon: navIcon(x, false),
+                        selectedIcon: navIcon(x, true),
                         label: Text(x.$3)),
                 ],
               ),
@@ -200,12 +225,114 @@ class _HomeState extends State<Home> {
                 destinations: [
                   for (final x in items)
                     NavigationDestination(
-                        icon: Icon(x.$1),
-                        selectedIcon: Icon(x.$2),
+                        icon: navIcon(x, false),
+                        selectedIcon: navIcon(x, true),
                         label: x.$3),
                 ],
               ),
             ),
+    );
+  }
+}
+
+/// The round picture at the right of the top bar. It opens a menu with the person's name, their profile, security and Sign out.
+class _AccountMenu extends StatelessWidget {
+  const _AccountMenu({required this.onProfile, required this.onSignedOut});
+  final VoidCallback onProfile, onSignedOut;
+
+  Future<void> _signOut(BuildContext context) async {
+    final yes = await confirmPanel(context,
+        title: 'Sign out of Brightforth?',
+        message:
+            'You will need to sign in again to use your account on this device.',
+        confirm: 'Sign out',
+        danger: true,
+        icon: Icons.logout);
+    if (!yes) return;
+    await Api.logout();
+    onSignedOut();
+  }
+
+  static PopupMenuItem<String> _item(String value, IconData icon, String label,
+          {bool danger = false}) =>
+      PopupMenuItem<String>(
+        value: value,
+        child: Row(children: [
+          Icon(icon, size: 20, color: danger ? coral : inkMuted),
+          const SizedBox(width: 12),
+          Text(label,
+              style: TextStyle(
+                  fontWeight: FontWeight.w600, color: danger ? coral : strong)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final email = (Api.user['email'] ?? '').toString();
+    final username = (Api.user['username'] ?? '').toString();
+    final line = email.isNotEmpty
+        ? email
+        : username.isNotEmpty
+            ? '@$username'
+            : '';
+    return PopupMenuButton<String>(
+      tooltip: 'Your account',
+      offset: const Offset(0, 46),
+      onSelected: (v) async {
+        switch (v) {
+          case 'profile':
+            onProfile();
+          case 'security':
+            await Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SecurityScreen()));
+          case 'out':
+            await _signOut(context);
+        }
+      },
+      itemBuilder: (c) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: SizedBox(
+            width: 240,
+            child: Row(children: [
+              const MyAvatar(radius: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(myDisplayName(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: strong)),
+                      if (line.isNotEmpty)
+                        Text(line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: inkMuted)),
+                    ]),
+              ),
+            ]),
+          ),
+        ),
+        const PopupMenuDivider(),
+        _item('profile', Icons.person_outline, 'Your profile'),
+        _item('security', Icons.shield_outlined, 'Security'),
+        const PopupMenuDivider(),
+        _item('out', Icons.logout, 'Sign out', danger: true),
+      ],
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: inkLine, width: 1.5)),
+        child: const MyAvatar(radius: 16),
+      ),
     );
   }
 }

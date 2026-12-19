@@ -9,6 +9,7 @@ import '../../../../core/constants/countries.dart';
 import '../../../../core/ui/ui.dart';
 import 'appearance.dart';
 import 'edit_details.dart';
+import '../../../../core/widgets/my_picture.dart';
 import '../../../auth/presentation/screens/password.dart';
 import '../../../funding/data/repositories/ai_repository.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
@@ -57,6 +58,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // The profile is still useful without its reviews.
       }
       if (!mounted) return;
+      MyPicture.set((d['profile'] as Map?)?['avatarUrl']);
       setState(() {
         social = d;
         myPosts

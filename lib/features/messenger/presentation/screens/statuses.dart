@@ -7,6 +7,7 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/status_backdrops.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/widgets/my_picture.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
@@ -196,8 +197,7 @@ class _StatusesTabState extends State<StatusesTab> {
                     border: Border.all(
                         width: 2.5, color: own.isNotEmpty ? accent : inkLine),
                   ),
-                  child: avatar(myName,
-                      radius: 24, url: Api.user['profilePictureUrl']),
+                  child: avatar(myName, radius: 24, url: MyPicture.url.value),
                 ),
                 if (own.isEmpty)
                   Positioned(
