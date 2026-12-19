@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'protect.dart';
+import '../../../messenger/presentation/widgets/pills.dart';
 import '../../../auth/presentation/widgets/second_step.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +38,8 @@ class SecurityScreen extends StatefulWidget {
 }
 
 class _SecurityScreenState extends State<SecurityScreen> {
+  static const _channels = {'': 'Default', 'EMAIL': 'Email', 'SMS': 'SMS'};
+
   Future<void> run(Future<void> Function() action) async {
     await attempt(context, () async {
       await action();
@@ -47,72 +51,110 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Future<void> verify(String what) => run(() async {
         await AuthRepository.postSecurityVerifySend(what, {});
         if (!mounted) return;
-        final v = await ask(
-            context, 'Enter the code we sent to your $what', ['Code']);
+        final v = await askForm(
+            context,
+            'Verify your $what',
+            [
+              PanelField('Code',
+                  hint: 'The code we sent',
+                  keyboard: TextInputType.number,
+                  icon: Icons.pin_outlined)
+            ],
+            subtitle: 'We sent a code to your $what.',
+            confirm: 'Verify',
+            icon: Icons.verified_outlined);
         if (v == null) return;
         await AuthRepository.postSecurityVerifyConfirm(what, {'code': v[0]});
       });
 
+  Future<void> pickChannel() async {
+    final now = (Api.user['otpChannel'] ?? '').toString();
+    final v = await pickOne<String>(
+        context,
+        'Send my codes by',
+        [
+          PickOption('', 'Default',
+              subtitle: 'Brightforth chooses the best way for you',
+              icon: Icons.auto_awesome_outlined),
+          PickOption('EMAIL', 'Email',
+              subtitle: 'To the address on your account',
+              icon: Icons.mail_outline),
+          PickOption('SMS', 'SMS',
+              subtitle: 'To the phone number on your account',
+              icon: Icons.sms_outlined),
+        ],
+        selected: now,
+        icon: Icons.password);
+    if (v == null || v == now) return;
+    await run(() => AuthRepository.putSecurity({'otpChannel': v}));
+  }
+
   Future<void> enable() => run(() async {
         final s = await AuthRepository.postSecurity2faSetup({});
         if (!mounted) return;
-        await showDialog<void>(
-            context: context,
-            builder: (c) => AlertDialog(
-                  title:
-                      const Text('Add Brightforth to your authenticator app'),
-                  content: SelectableText(
-                      'In Google Authenticator or Authy choose "Enter a setup key" and paste this:\n\n${s['secret']}\n\nOr use this link:\n${s['uri']}'),
-                  actions: [
-                    FilledButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('I have added it'))
-                  ],
-                ));
-        if (!mounted) return;
-        final v =
-            await ask(context, 'Enter the 6-digit code it shows', ['Code']);
+        final added = await showPanel<bool>(context,
+            title: 'Add Brightforth to your authenticator app',
+            subtitle:
+                'Use Google Authenticator, Authy, 1Password or any app that makes sign-in codes.',
+            icon: Icons.phonelink_lock,
+            builder: (c) => _SetupKey(
+                secret: '${s['secret']}',
+                uri: '${s['uri']}',
+                onDone: () => Navigator.pop(c, true)));
+        if (added != true || !mounted) return;
+        final v = await askForm(
+            context,
+            'Enter the code it shows',
+            [
+              PanelField('6-digit code',
+                  hint: '000000',
+                  keyboard: TextInputType.number,
+                  icon: Icons.pin_outlined)
+            ],
+            subtitle:
+                'This proves the app is set up. The code changes every 30 seconds.',
+            confirm: 'Turn on',
+            icon: Icons.phonelink_lock);
         if (v == null) return;
         final r = await AuthRepository.postSecurity2faEnable({'code': v[0]});
         if (!mounted) return;
-        await showDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (c) => AlertDialog(
-                  title: const Text('Save these backup codes'),
-                  content: SelectableText(
-                      'Each one signs you in once if you lose your phone. They will not be shown again.\n\n${(r['backupCodes'] as List).join('\n')}'),
-                  actions: [
-                    FilledButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('I have saved them'))
-                  ],
-                ));
+        final codes = [for (final c in (r['backupCodes'] as List)) '$c'];
+        await showPanel<void>(context,
+            title: 'Save your backup codes',
+            subtitle:
+                'Each one signs you in once if you lose your phone. They will not be shown again.',
+            icon: Icons.key_outlined,
+            builder: (c) =>
+                _BackupCodes(codes: codes, onDone: () => Navigator.pop(c)));
       });
 
   Future<void> disable() => run(() async {
-        final v = await ask(context, 'Turn off two-factor',
-            ['Code from your authenticator app, or a backup code']);
+        final v = await askForm(
+            context,
+            'Turn off two-factor',
+            [
+              PanelField('Code from your app, or a backup code',
+                  keyboard: TextInputType.number, icon: Icons.pin_outlined)
+            ],
+            subtitle: 'Your account will be protected by your password alone.',
+            confirm: 'Turn off',
+            icon: Icons.phonelink_erase);
         if (v == null) return;
         await AuthRepository.postSecurity2faDisable({'code': v[0]});
       });
 
-  Widget verified(String title, String what, bool done) => ListTile(
-        leading: Icon(done ? Icons.verified : Icons.error_outline,
-            color: done ? Colors.green : Colors.orange),
-        title: Text(title),
-        subtitle: Text(done ? 'Verified' : 'Not verified yet'),
-        trailing: done
-            ? null
-            : FilledButton(
-                onPressed: () => verify(what), child: const Text('Verify')),
-      );
+  Future<void> toggleLoginCode(bool on) => run(() async {
+        await confirmed(context, () async {
+          await AuthRepository.putSecurity({'loginCode': on});
+        });
+      });
 
+  /// Other screens add their own rows to the Devices section here.
   List<Widget> extra(BuildContext context) => [
-        ListTile(
-          leading: const Icon(Icons.devices),
-          title: const Text('Where you are signed in'),
-          trailing: const Icon(Icons.chevron_right),
+        _SecRow(
+          icon: Icons.devices_outlined,
+          title: 'Where you are signed in',
+          subtitle: 'See every device and sign any of them out',
           onTap: () => Navigator.push(context,
               MaterialPageRoute(builder: (_) => const SessionsScreen())),
         ),
@@ -123,53 +165,344 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Widget build(BuildContext context) {
     final u = Api.user;
     final totp = u['totpEnabled'] == true;
+    final emailOk = u['emailVerified'] == true;
+    final phoneOk = u['phoneVerified'] == true;
+    final codeOn = u['loginCode'] == true;
+    final steps = [
+      ('Verify your email', emailOk),
+      ('Verify your phone', phoneOk),
+      ('Ask for a code when you sign in', codeOn),
+      ('Turn on an authenticator app', totp),
+    ];
+    final channel = _channels[(u['otpChannel'] ?? '').toString()] ?? 'Default';
     return Scaffold(
-      appBar: AppBar(title: const Text('Security')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (u['mfaSetupRequired'] == true)
-          const Card(
-              child: ListTile(
-                  leading: Icon(Icons.shield_outlined),
-                  title: Text(
-                      'Your role needs two-factor. Staff tools unlock as soon as you turn it on.'))),
-        verified('Email: ${u['email']}', 'email', u['emailVerified'] == true),
-        verified('Phone: ${u['phone']}', 'phone', u['phoneVerified'] == true),
-        const Divider(),
-        ListTile(
-          leading: const Icon(Icons.sms_outlined),
-          title: const Text('Send my codes by'),
-          trailing: DropdownButton<String>(
-            value: (u['otpChannel'] ?? '').toString(),
-            items: const [
-              DropdownMenuItem(value: '', child: Text('Default')),
-              DropdownMenuItem(value: 'EMAIL', child: Text('Email')),
-              DropdownMenuItem(value: 'SMS', child: Text('SMS')),
+      appBar: AppBar(title: Text('Security')),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 720),
+          child:
+              ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+            _Summary(steps: steps),
+            if (u['mfaSetupRequired'] == true) ...[
+              SizedBox(height: 14),
+              PanelNote(
+                  'Your role needs two-factor. Staff tools unlock as soon as you turn it on.',
+                  icon: Icons.shield_outlined,
+                  color: coral),
             ],
-            onChanged: (v) => run(() async {
-              await AuthRepository.putSecurity({'otpChannel': v ?? ''});
-            }),
-          ),
+            _Section('Verification', [
+              _SecRow(
+                icon: Icons.mail_outline,
+                title: '${u['email'] ?? 'Email'}',
+                subtitle: emailOk ? 'Email verified' : 'Email not verified yet',
+                status: emailOk,
+                action: emailOk ? null : ('Verify', () => verify('email')),
+              ),
+              _SecRow(
+                icon: Icons.phone_outlined,
+                title: '${u['phone'] ?? 'Phone'}',
+                subtitle: phoneOk ? 'Phone verified' : 'Phone not verified yet',
+                status: phoneOk,
+                action: phoneOk ? null : ('Verify', () => verify('phone')),
+              ),
+            ]),
+            _Section('Signing in', [
+              _SecRow(
+                icon: Icons.sms_outlined,
+                title: 'Send my codes by',
+                subtitle: 'Where one-time codes are delivered',
+                action: (channel, pickChannel),
+                quiet: true,
+              ),
+              _SecRow(
+                icon: Icons.password,
+                title: 'One-time code at sign-in',
+                subtitle: 'Ask for a code every time you sign in',
+                trailing: Switch(value: codeOn, onChanged: toggleLoginCode),
+              ),
+              _SecRow(
+                icon: Icons.phonelink_lock,
+                title: 'Authenticator app',
+                subtitle: totp
+                    ? 'On. Codes come from your app.'
+                    : 'Off. Adds a second step that a thief cannot guess.',
+                status: totp,
+                action: totp ? ('Turn off', disable) : ('Turn on', enable),
+                quiet: totp,
+              ),
+            ]),
+            _Section('Devices', extra(context)),
+          ]),
         ),
-        SwitchListTile(
-          secondary: const Icon(Icons.password),
-          title: const Text('Ask for a one-time code when I sign in'),
-          value: u['loginCode'] == true,
-          onChanged: (v) => run(() async {
-            await confirmed(context, () async {
-              await AuthRepository.putSecurity({'loginCode': v});
-            });
-          }),
+      ),
+    );
+  }
+}
+
+const _good = Color(0xFF1B8F5A);
+
+/// How well the account is protected: a ring and the steps still open.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.steps});
+  final List<(String, bool)> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = steps.where((s) => s.$2).length;
+    final all = done == steps.length;
+    final open = [
+      for (final s in steps)
+        if (!s.$2) s.$1
+    ];
+    return Container(
+      padding: EdgeInsets.all(18),
+      decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: inkLine)),
+      child: Row(children: [
+        SizedBox(
+          width: 64,
+          height: 64,
+          child: Stack(alignment: Alignment.center, children: [
+            SizedBox.expand(
+              child: CircularProgressIndicator(
+                  value: done / steps.length,
+                  strokeWidth: 6,
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: tint,
+                  color: all ? _good : accent),
+            ),
+            Icon(all ? Icons.verified_user : Icons.shield_outlined,
+                color: all ? _good : strong, size: 26),
+          ]),
         ),
-        ListTile(
-          leading: const Icon(Icons.phonelink_lock),
-          title: const Text('Authenticator app (two-factor)'),
-          subtitle: Text(totp ? 'On' : 'Off'),
-          trailing: FilledButton(
-              onPressed: totp ? disable : enable,
-              child: Text(totp ? 'Turn off' : 'Turn on')),
+        SizedBox(width: 16),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                all ? 'Your account is well protected' : 'Protect your account',
+                style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w800, color: strong)),
+            SizedBox(height: 4),
+            Text(
+                all
+                    ? 'All ${steps.length} protections are on.'
+                    : '$done of ${steps.length} protections are on. Next: ${open.first.toLowerCase()}.',
+                style: TextStyle(fontSize: 14, height: 1.4, color: inkMuted)),
+          ]),
         ),
-        ...extra(context),
       ]),
     );
   }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title, this.rows);
+  final String title;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: EdgeInsets.only(left: 6, bottom: 8),
+            child: Text(title,
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.2,
+                    color: inkMuted)),
+          ),
+          Container(
+            decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: inkLine)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) Divider(height: 1, thickness: 1, color: inkLine),
+                rows[i],
+              ],
+            ]),
+          ),
+        ]),
+      );
+}
+
+/// One setting: an icon, what it is, and either a switch, a rounded button or an arrow.
+class _SecRow extends StatelessWidget {
+  const _SecRow(
+      {required this.icon,
+      required this.title,
+      required this.subtitle,
+      this.status,
+      this.action,
+      this.trailing,
+      this.onTap,
+      this.quiet = false});
+  final IconData icon;
+  final String title, subtitle;
+
+  /// When set, a small tick or warning sits on the icon.
+  final bool? status;
+  final (String, VoidCallback)? action;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  /// Shows the button as an outline, for actions that are not the main thing to do.
+  final bool quiet;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = action;
+    final end = trailing ??
+        (a != null
+            ? PillButton(a.$1, onTap: a.$2, filled: !quiet)
+            : (onTap != null
+                ? Icon(Icons.chevron_right, color: inkMuted)
+                : null));
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(children: [
+          Stack(clipBehavior: Clip.none, children: [
+            CircleAvatar(
+                radius: 22,
+                backgroundColor: tint,
+                child: Icon(icon, color: strong, size: 22)),
+            if (status != null)
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  padding: EdgeInsets.all(1.5),
+                  decoration:
+                      BoxDecoration(color: surface, shape: BoxShape.circle),
+                  child: Icon(status! ? Icons.check_circle : Icons.error,
+                      size: 16, color: status! ? _good : Color(0xFFE08A1E)),
+                ),
+              ),
+          ]),
+          SizedBox(width: 14),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: strong)),
+              SizedBox(height: 2),
+              Text(subtitle,
+                  style:
+                      TextStyle(fontSize: 13.5, height: 1.35, color: inkMuted)),
+            ]),
+          ),
+          if (end != null) ...[SizedBox(width: 12), end],
+        ]),
+      ),
+    );
+  }
+}
+
+/// The setup key for an authenticator app, with buttons to copy it.
+class _SetupKey extends StatelessWidget {
+  const _SetupKey(
+      {required this.secret, required this.uri, required this.onDone});
+  final String secret, uri;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+            'In the app, choose to add an account with a setup key, then paste this key.',
+            style: TextStyle(fontSize: 15, height: 1.45, color: strong)),
+        SizedBox(height: 14),
+        Container(
+          padding: EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color: tint, borderRadius: BorderRadius.circular(16)),
+          child: SelectableText(secret,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 18,
+                  letterSpacing: 1.5,
+                  fontWeight: FontWeight.w700,
+                  color: strong)),
+        ),
+        SizedBox(height: 12),
+        Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              PillButton('Copy key', icon: Icons.copy, filled: false,
+                  onTap: () async {
+                await Clipboard.setData(ClipboardData(text: secret));
+                if (context.mounted) toast(context, 'Key copied');
+              }),
+              PillButton('Copy setup link', icon: Icons.link, filled: false,
+                  onTap: () async {
+                await Clipboard.setData(ClipboardData(text: uri));
+                if (context.mounted) toast(context, 'Link copied');
+              }),
+            ]),
+        SizedBox(height: 20),
+        PanelActions(onConfirm: onDone, confirm: 'I have added it'),
+      ]);
+}
+
+/// The one-time backup codes, to copy and keep.
+class _BackupCodes extends StatelessWidget {
+  const _BackupCodes({required this.codes, required this.onDone});
+  final List<String> codes;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color: tint, borderRadius: BorderRadius.circular(16)),
+          child: Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final c in codes)
+              SizedBox(
+                width: 130,
+                child: SelectableText(c,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 16,
+                        letterSpacing: 1,
+                        fontWeight: FontWeight.w700,
+                        color: strong)),
+              ),
+          ]),
+        ),
+        SizedBox(height: 12),
+        Center(
+          child: PillButton('Copy all codes', icon: Icons.copy, filled: false,
+              onTap: () async {
+            await Clipboard.setData(ClipboardData(text: codes.join('\n')));
+            if (context.mounted) toast(context, 'Codes copied');
+          }),
+        ),
+        SizedBox(height: 14),
+        PanelNote('Keep them somewhere private, such as a password manager.',
+            icon: Icons.lock_outline),
+        SizedBox(height: 20),
+        PanelActions(
+            onConfirm: onDone, confirm: 'I have saved them', cancel: null),
+      ]);
 }

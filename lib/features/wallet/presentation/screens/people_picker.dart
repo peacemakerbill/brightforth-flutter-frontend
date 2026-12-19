@@ -101,8 +101,9 @@ class _PeopleBodyState extends State<_PeopleBody> {
     for (final t in sent ?? const []) {
       if (t is! Map || t['direction'] != 'SENT') continue;
       final email = '${t['recipientEmail'] ?? ''}'.trim();
-      if (!email.contains('@') || out.containsKey(email.toLowerCase()))
+      if (!email.contains('@') || out.containsKey(email.toLowerCase())) {
         continue;
+      }
       out[email.toLowerCase()] = _Row(
           WalletPerson(name: email, email: email, typed: true),
           tag: 'Recent');

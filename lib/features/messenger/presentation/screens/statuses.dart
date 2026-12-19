@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
+import '../../../../core/ui/status_backdrops.dart';
 import '../../../../core/ui/ui.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
 import '../widgets/pills.dart';
 import 'safety.dart';
+import 'status_composer.dart';
 import '../../data/repositories/status_repository.dart';
 
 String get _status => '$messenger/status';
@@ -69,9 +71,10 @@ class _StatusesTabState extends State<StatusesTab> {
   }
 
   Future<void> text() async {
-    final v = await ask(context, 'New status', ['What is happening?']);
-    if (v == null || v[0].isEmpty || !mounted) return;
-    await post(() => StatusRepository.postStatus({'text': v[0]}));
+    final v = await composeTextStatus(context);
+    if (v == null || !mounted) return;
+    await post(() => StatusRepository.postStatus(
+        {'text': v.text, 'backgroundColor': v.backdropId}));
   }
 
   Future<void> media() async {
@@ -403,6 +406,7 @@ class _StatusViewerState extends State<StatusViewer> {
 
   Widget body() {
     final s = current;
+    final backdrop = statusBackdropFor(s['backgroundColor']);
     final url = s['mediaUrl']?.toString();
     final words = (s['text'] ?? s['caption'] ?? '').toString();
     Widget? media;
@@ -429,8 +433,11 @@ class _StatusViewerState extends State<StatusViewer> {
               padding: const EdgeInsets.only(top: 16),
               child: Text(words,
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                      color: Colors.white, fontSize: media == null ? 28 : 17)),
+                  style: backdrop != null && media == null
+                      ? statusTextStyle(backdrop, words)
+                      : TextStyle(
+                          color: Colors.white,
+                          fontSize: media == null ? 28 : 17)),
             ),
         ]),
       ),
@@ -441,71 +448,87 @@ class _StatusViewerState extends State<StatusViewer> {
   Widget build(BuildContext context) {
     final s = current;
     final own = s['mine'] == true;
+    final backdrop = statusBackdropFor(s['backgroundColor']);
+    final arrows = backdrop?.text ?? paper;
     return Scaffold(
       backgroundColor: background(s['backgroundColor']),
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.black26,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text('${widget.title}  ${index + 1}/${items.length}'),
       ),
-      body: Row(children: [
-        IconButton(
-            color: paper,
-            icon: const Icon(Icons.chevron_left),
-            onPressed: index == 0 ? null : () => go(-1)),
-        Expanded(child: body()),
-        IconButton(
-            color: paper,
-            icon: const Icon(Icons.chevron_right),
-            onPressed: () => go(1)),
+      body: Stack(children: [
+        if (backdrop != null)
+          Positioned.fill(child: StatusBackdropView(backdrop: backdrop)),
+        Padding(
+          padding: EdgeInsets.only(
+              top: kToolbarHeight + MediaQuery.paddingOf(context).top,
+              bottom: 56 + MediaQuery.paddingOf(context).bottom),
+          child: Row(children: [
+            IconButton(
+                color: arrows,
+                icon: const Icon(Icons.chevron_left),
+                onPressed: index == 0 ? null : () => go(-1)),
+            Expanded(child: body()),
+            IconButton(
+                color: arrows,
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => go(1)),
+          ]),
+        ),
       ]),
-      bottomNavigationBar: SafeArea(
-        child: Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
-          if (own) ...[
-            IconButton(
-                tooltip: 'Who saw this',
-                color: paper,
-                icon: const Icon(Icons.visibility_outlined),
-                onPressed: insights),
-            IconButton(
-                tooltip: 'Delete',
-                color: paper,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: delete),
-          ] else ...[
-            IconButton(
-                tooltip: 'Like',
-                color: s['likedByMe'] == true ? accent : paper,
-                icon: Icon(s['likedByMe'] == true
-                    ? Icons.favorite
-                    : Icons.favorite_border),
-                onPressed: like),
-            for (final e in const [
-              '\u{1F44D}',
-              '\u{1F602}',
-              '\u{1F62E}',
-              '\u{1F64F}'
-            ])
+      bottomNavigationBar: Container(
+        color: Colors.black26,
+        child: SafeArea(
+          child: Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+            if (own) ...[
               IconButton(
-                  icon: Text(e,
-                      style:
-                          TextStyle(fontSize: s['myReaction'] == e ? 30 : 22)),
-                  onPressed: () => react(e)),
-          ],
-          if (!own)
+                  tooltip: 'Who saw this',
+                  color: paper,
+                  icon: const Icon(Icons.visibility_outlined),
+                  onPressed: insights),
+              IconButton(
+                  tooltip: 'Delete',
+                  color: paper,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: delete),
+            ] else ...[
+              IconButton(
+                  tooltip: 'Like',
+                  color: s['likedByMe'] == true ? accent : paper,
+                  icon: Icon(s['likedByMe'] == true
+                      ? Icons.favorite
+                      : Icons.favorite_border),
+                  onPressed: like),
+              for (final e in const [
+                '\u{1F44D}',
+                '\u{1F602}',
+                '\u{1F62E}',
+                '\u{1F64F}'
+              ])
+                IconButton(
+                    icon: Text(e,
+                        style: TextStyle(
+                            fontSize: s['myReaction'] == e ? 30 : 22)),
+                    onPressed: () => react(e)),
+            ],
+            if (!own)
+              IconButton(
+                  tooltip: 'Report',
+                  color: paper,
+                  icon: const Icon(Icons.flag_outlined),
+                  onPressed: () =>
+                      report(context, 'STATUS', current['id'].toString())),
             IconButton(
-                tooltip: 'Report',
+                tooltip: 'Comments',
                 color: paper,
-                icon: const Icon(Icons.flag_outlined),
-                onPressed: () =>
-                    report(context, 'STATUS', current['id'].toString())),
-          IconButton(
-              tooltip: 'Comments',
-              color: paper,
-              icon: const Icon(Icons.mode_comment_outlined),
-              onPressed: comments),
-        ]),
+                icon: const Icon(Icons.mode_comment_outlined),
+                onPressed: comments),
+          ]),
+        ),
       ),
     );
   }
