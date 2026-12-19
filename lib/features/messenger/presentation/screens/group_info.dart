@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import 'extras.dart';
+import '../../../social/presentation/widgets/person_panel.dart';
 import '../widgets/people.dart';
 import '../../data/repositories/group_repository.dart';
 
@@ -123,7 +124,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
           [
             for (final m in others)
               PickOption<String>(m['id'].toString(), personName(m),
-                  leading: avatar(personName(m), radius: 20)),
+                  leading: avatar(personName(m),
+                      radius: 20, url: m['profilePictureUrl'])),
           ],
           subtitle: 'The group needs an owner before you can leave.',
           icon: Icons.admin_panel_settings_outlined);
@@ -245,7 +247,11 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               for (final m in members)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: avatar(personName(m)),
+                  leading: GestureDetector(
+                    onTap: () => showPerson(context, m['id'].toString(),
+                        name: personName(m)),
+                    child: avatar(personName(m), url: m['profilePictureUrl']),
+                  ),
                   title:
                       Text(m['id'] == Api.user['id'] ? 'You' : personName(m)),
                   subtitle: m['role'] == 'MEMBER'

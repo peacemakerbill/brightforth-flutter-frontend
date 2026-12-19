@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../social/presentation/widgets/person_panel.dart';
 import 'conversation.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
@@ -32,7 +33,10 @@ Future<void> openPrivateChat(BuildContext context, String userId) =>
           context,
           MaterialPageRoute(
               builder: (_) => ConversationScreen(
-                  chatId: c['id'].toString(), title: title, photo: photo)));
+                  chatId: c['id'].toString(),
+                  title: title,
+                  photo: photo,
+                  peerId: userId)));
     });
 
 /// Everything the conversation needs to open from a row in the list.
@@ -41,11 +45,14 @@ class ChatTarget {
       {required this.chatId,
       required this.title,
       this.groupId,
+      this.peerId,
       this.photo,
       this.online = false,
       this.lastSeen});
   final String chatId, title;
-  final String? groupId;
+
+  /// For a group, the group id. For a private chat, the id of the other person.
+  final String? groupId, peerId;
   final Object? photo, lastSeen;
   final bool online;
 }
@@ -169,6 +176,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       chatId: c['id'].toString(),
       title: title(c),
       groupId: c['groupId']?.toString(),
+      peerId: !isGroup(c) && o is Map ? o['id']?.toString() : null,
       photo: photo(c),
       online: online(c),
       lastSeen: o is Map ? o['lastSeen'] : null,
@@ -191,6 +199,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 chatId: t.chatId,
                 title: t.title,
                 groupId: t.groupId,
+                peerId: t.peerId,
                 photo: t.photo,
                 online: t.online,
                 lastSeen: t.lastSeen)));
@@ -381,7 +390,14 @@ class _ChatsScreenState extends State<ChatsScreen> {
           padding: EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Row(children: [
             Stack(children: [
-              avatar(name, group: isGroup(c), radius: 26, url: photo(c)),
+              GestureDetector(
+                onTap: isGroup(c) || c['otherUser'] is! Map
+                    ? null
+                    : () => showPerson(context, c['otherUser']['id'].toString(),
+                        name: name),
+                child:
+                    avatar(name, group: isGroup(c), radius: 26, url: photo(c)),
+              ),
               if (online(c))
                 Positioned(
                     right: 0,

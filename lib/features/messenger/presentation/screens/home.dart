@@ -55,6 +55,7 @@ class _MessagesHomeState extends State<MessagesHome> {
       chatId: t.chatId,
       title: t.title,
       groupId: t.groupId,
+      peerId: t.peerId,
       photo: t.photo,
       online: t.online,
       lastSeen: t.lastSeen,

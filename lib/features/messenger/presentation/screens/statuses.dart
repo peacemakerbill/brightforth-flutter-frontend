@@ -1004,7 +1004,11 @@ class _CommentsState extends State<_Comments> {
                   : ListView(children: [
                       for (final c in rows)
                         ListTile(
-                          leading: avatar(personName(c['author']), radius: 18),
+                          leading: avatar(personName(c['author']),
+                              radius: 18,
+                              url: c['author'] is Map
+                                  ? c['author']['profilePictureUrl']
+                                  : null),
                           title: Text(personName(c['author'])),
                           subtitle: Text((c['content'] ?? '').toString()),
                           trailing: c['canDelete'] == true

@@ -115,6 +115,23 @@ class SocialRepository {
   static Future<dynamic> getPeopleSuggested({int limit = 12, int offset = 0}) =>
       Api.get('$social/people/suggested?limit=$limit&offset=$offset');
 
+  /// Sets or clears the wide picture across the top of the caller's profile.
+  static Future<dynamic> putProfilesCover(Object? body) =>
+      Api.put('$social/profiles/me/cover', body);
+
+  /// Name, username, pictures, headline and follower count for each of these people. At most 60 at a time.
+  static Future<List<Map<String, dynamic>>> getPeopleCards(
+      List<String> ids) async {
+    final r = await Api.get(
+        '$social/people/cards?ids=${Uri.encodeQueryComponent(ids.join(','))}');
+    return r is List
+        ? [
+            for (final p in r)
+              if (p is Map) Map<String, dynamic>.from(p)
+          ]
+        : <Map<String, dynamic>>[];
+  }
+
   /// The picture each person uses, by user id. People without one are left out.
   static Future<Map<String, dynamic>> getAvatars(List<String> ids) async {
     final r = await Api.get(

@@ -1,13 +1,14 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
-import '../../../../core/constants/countries.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../messenger/presentation/screens/chats.dart';
 import '../../data/repositories/social_repository.dart';
+import '../widgets/person_panel.dart';
 import '../widgets/post_card.dart';
 import '../widgets/profile_parts.dart';
+import '../widgets/stars.dart';
 import 'connections.dart';
 import 'post_detail.dart';
 
@@ -111,7 +112,8 @@ class _PersonScreenState extends State<PersonScreen> {
         reviewRows = reviewList;
         people = [
           for (final s in suggested)
-            if (s['id'].toString() != widget.userId) s,
+            if (s['id'].toString() != widget.userId && s['following'] != true)
+              s,
         ];
         problem = null;
       });
@@ -155,17 +157,12 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   Future<void> review() async {
-    final v = await ask(
-        context, 'Review this person', ['Stars, 1 to 5', 'What was it like?']);
+    final v =
+        await askForReview(context, name: (data?['name'] ?? '').toString());
     if (v == null || !mounted) return;
-    final stars = int.tryParse(v[0]);
-    if (stars == null || stars < 1 || stars > 5) {
-      toast(context, 'Give a number of stars from 1 to 5');
-      return;
-    }
     await attempt(context, () async {
       await SocialRepository.postReviewsById(
-          widget.userId, {'stars': stars, 'text': v[1]});
+          widget.userId, {'stars': v['stars'], 'text': v['text']});
       if (mounted) toast(context, 'Thank you for the review');
       await load();
     });
@@ -209,23 +206,7 @@ class _PersonScreenState extends State<PersonScreen> {
     ]);
   }
 
-  /// Email, phone and place, for each part the person has not hidden. Tapping one copies it.
-  List<Widget> contactChips() {
-    String text(String key) => (contact[key] ?? '').toString().trim();
-    final email = text('email');
-    final phone = text('phone');
-    final country = text('country');
-    final place = [
-      text('city'),
-      text('region'),
-      countries[country] ?? country,
-    ].where((s) => s.isNotEmpty).join(', ');
-    return [
-      if (email.isNotEmpty) ContactChip(Icons.mail_outline, email),
-      if (phone.isNotEmpty) ContactChip(Icons.phone_outlined, phone),
-      if (place.isNotEmpty) ContactChip(Icons.place_outlined, place),
-    ];
-  }
+  List<Widget> contactChips() => contactChipsFor(contact);
 
   String text(String key) => (contact[key] ?? '').toString().trim();
 
@@ -240,12 +221,18 @@ class _PersonScreenState extends State<PersonScreen> {
       bio: (p['bio'] ?? '').toString(),
       location: (p['location'] ?? '').toString(),
       avatarUrl: p['avatarUrl'],
+      coverUrl: p['coverUrl'],
       skills: [
         for (final s in (p['skills'] as List?) ?? const []) s.toString()
       ],
       rating: average,
       reviews: reviewRows.length,
       onReviews: () => setState(() => tab = 'reviews'),
+      onCoverTap: mine
+          ? () async {
+              if (await changeCoverPhoto(context)) await load();
+            }
+          : null,
       onAvatarTap: mine
           ? () async {
               if (await changeProfilePicture(context, p)) await load();
@@ -280,13 +267,17 @@ class _PersonScreenState extends State<PersonScreen> {
       padding: EdgeInsets.symmetric(vertical: 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         GestureDetector(
-            onTap: () => openProfile(context, r['authorId'].toString()),
+            onTap: () =>
+                showPerson(context, r['authorId'].toString(), name: name),
             child: Initial(name, size: 40, url: r['authorAvatar'])),
         SizedBox(width: 10),
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, style: TextStyle(fontWeight: FontWeight.w700)),
+            GestureDetector(
+                onTap: () => openProfile(context, r['authorId'].toString()),
+                child:
+                    Text(name, style: TextStyle(fontWeight: FontWeight.w700))),
             SizedBox(height: 2),
             StarRow((r['stars'] as num?) ?? 0, size: 15),
             if (text.isNotEmpty)

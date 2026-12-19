@@ -211,6 +211,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 bio: (socialProfile['bio'] ?? '').toString(),
                 location: (socialProfile['location'] ?? '').toString(),
                 avatarUrl: socialProfile['avatarUrl'],
+                coverUrl: socialProfile['coverUrl'],
+                onCoverTap: () async {
+                  if (await changeCoverPhoto(context)) await loadSocial();
+                },
                 skills: [
                   for (final s
                       in (socialProfile['skills'] as List?) ?? const [])

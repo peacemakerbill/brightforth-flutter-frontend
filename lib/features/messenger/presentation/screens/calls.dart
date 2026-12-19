@@ -332,7 +332,8 @@ class _CallPeople extends StatelessWidget {
     return ListView(shrinkWrap: true, children: [
       for (final p in people)
         ListTile(
-          leading: avatar((p['displayName'] ?? '?').toString(), radius: 18),
+          leading: avatar((p['displayName'] ?? '?').toString(),
+              radius: 18, url: p['profilePictureUrl']),
           title: Text((p['displayName'] ?? 'Someone').toString()),
           subtitle: Text(p['state'] == 'INVITED'
               ? 'Ringing'

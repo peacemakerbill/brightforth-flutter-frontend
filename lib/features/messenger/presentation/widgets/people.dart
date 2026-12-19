@@ -14,6 +14,17 @@ String personName(dynamic p) {
   return (p['username'] ?? 'Someone').toString();
 }
 
+/// "@username", with the email address added when that is what the search matched.
+String? personLine(Map p, String query) {
+  final user = (p['username'] ?? '').toString();
+  final email = (p['email'] ?? '').toString();
+  final q = query.trim().toLowerCase();
+  final byMail =
+      email.isNotEmpty && q.length >= 2 && email.toLowerCase().startsWith(q);
+  final parts = [if (user.isNotEmpty) '@$user', if (byMail) email];
+  return parts.isEmpty ? null : parts.join(', ');
+}
+
 const _avatarColors = [
   Color(0xFF3F6FA6),
   Color(0xFF2E8B7E),
@@ -55,7 +66,7 @@ Widget avatar(String name,
   );
 }
 
-/// Search for people by name or username in a floating panel in the middle of the screen.
+/// Search for people by name, username or email in a floating panel in the middle of the screen.
 /// Returns the chosen people, or null when the panel is closed.
 Future<List<Map<String, dynamic>>?> pickPeople(BuildContext context,
         {required String title,
@@ -65,7 +76,7 @@ Future<List<Map<String, dynamic>>?> pickPeople(BuildContext context,
         title: title,
         subtitle: many
             ? 'Search, then tap people to add them.'
-            : 'Search by name or username.',
+            : 'Search by name, username or email.',
         icon: Icons.person_search_outlined,
         maxWidth: 440,
         builder: (c) => _PeoplePicker(
@@ -164,8 +175,8 @@ class _PeoplePickerState extends State<_PeoplePicker> {
   Widget list() {
     if (problem != null) return message(Icons.error_outline, problem!);
     if (query.length < 2) {
-      return message(
-          Icons.search, 'Type at least two letters of a name or username.');
+      return message(Icons.search,
+          'Type at least two letters of a name, username or email.');
     }
     if (searching && results.isEmpty)
       return const Center(child: CircularProgressIndicator());
@@ -178,7 +189,8 @@ class _PeoplePickerState extends State<_PeoplePicker> {
           leading: avatar(personName(p), url: p['profilePictureUrl']),
           title: Text(personName(p),
               style: TextStyle(fontWeight: FontWeight.w600, color: strong)),
-          subtitle: p['username'] == null ? null : Text('@${p['username']}'),
+          subtitle:
+              personLine(p, query) == null ? null : Text(personLine(p, query)!),
           trailing: widget.many
               ? Icon(
                   chosen.containsKey(p['id'].toString())
@@ -201,7 +213,7 @@ class _PeoplePickerState extends State<_PeoplePicker> {
           onChanged: search,
           decoration: const InputDecoration(
               prefixIcon: Icon(Icons.search),
-              hintText: 'Search by name or username'),
+              hintText: 'Search by name, username or email'),
         ),
         if (widget.many && chosen.isNotEmpty)
           Padding(

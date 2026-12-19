@@ -8,12 +8,14 @@ import '../../../messenger/presentation/screens/calls.dart' show callPerson;
 import '../../../messenger/presentation/screens/chats.dart'
     show openPrivateChat;
 import '../../../messenger/presentation/widgets/people.dart'
-    show avatar, personName;
+    show avatar, personLine, personName;
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/social_repository.dart';
+import '../widgets/person_card.dart';
+import '../widgets/person_panel.dart';
 import 'profile.dart';
 
-/// Find people, follow them and keep in touch: suggestions, friends, who you follow and who follows you.
+/// Find people, follow them and keep in touch: everyone on Brightforth, friends, who you follow and who follows you.
 class SocialScreen extends StatefulWidget {
   const SocialScreen({super.key});
   @override
@@ -66,7 +68,7 @@ class _SocialScreenState extends State<SocialScreen> {
             Map<String, dynamic>.from(r as Map)
         ];
       } catch (_) {
-        // Suggestions are a bonus. Search and the lists still work.
+        // The list is a bonus. Search and the other tabs still work.
       }
       if (!mounted) return;
       setState(() {
@@ -118,33 +120,24 @@ class _SocialScreenState extends State<SocialScreen> {
     }
   }
 
-  /// Names and pictures are fetched a few at a time so a long list does not stall the page.
+  /// Names, usernames and pictures are fetched forty people at a time so a long list does not stall the page.
   Future<void> hydrate(Iterable<String> ids) async {
     final todo = [
       for (final id in ids.toSet())
         if (!known.containsKey(id)) id
     ];
-    for (var i = 0; i < todo.length && i < 120; i += 6) {
-      await Future.wait([
-        for (final id in todo.skip(i).take(6))
-          () async {
-            try {
-              final d = Map<String, dynamic>.from(
-                  await SocialRepository.getProfilesById(id) as Map);
-              final p =
-                  Map<String, dynamic>.from((d['profile'] as Map?) ?? const {});
-              known[id] = {
-                'id': id,
-                'name': (d['name'] ?? 'Member').toString(),
-                'headline': p['headline'],
-                'avatarUrl': p['avatarUrl'],
-                'followers': d['followers'],
-              };
-            } catch (_) {
-              known[id] = {'id': id, 'name': 'Member'};
-            }
-          }(),
-      ]);
+    for (var i = 0; i < todo.length && i < 240; i += 40) {
+      final batch = todo.skip(i).take(40).toList();
+      try {
+        for (final p in await SocialRepository.getPeopleCards(batch)) {
+          known[p['id'].toString()] = p;
+        }
+      } catch (_) {
+        // Those cards show as Member until the next refresh.
+      }
+      for (final id in batch) {
+        known.putIfAbsent(id, () => {'id': id, 'name': 'Member'});
+      }
       if (!mounted) return;
       setState(() {});
     }
@@ -187,16 +180,12 @@ class _SocialScreenState extends State<SocialScreen> {
       final list = <Map<String, dynamic>>[];
       for (final r in rows) {
         if (r is! Map || r['id'].toString() == me) continue;
-        final id = r['id'].toString();
-        final user = (r['username'] ?? '').toString();
-        final p = {
-          'id': id,
+        list.add({
+          'id': r['id'].toString(),
           'name': personName(r),
-          'headline': user.isEmpty ? null : '@$user',
+          'headline': personLine(r, t),
           'avatarUrl': r['profilePictureUrl'],
-        };
-        list.add(p);
-        known.putIfAbsent(id, () => p);
+        });
       }
       setState(() {
         found = list;
@@ -246,7 +235,10 @@ class _SocialScreenState extends State<SocialScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(children: [
-            avatar(name, radius: 26, url: p['avatarUrl']),
+            GestureDetector(
+              onTap: () => showPerson(context, id, name: name),
+              child: avatar(name, radius: 26, url: p['avatarUrl']),
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -283,65 +275,28 @@ class _SocialScreenState extends State<SocialScreen> {
     ]);
   }
 
-  Widget card(Map<String, dynamic> p, double width) {
-    final id = p['id'].toString();
-    final name = (p['name'] ?? 'Member').toString();
-    final n = p['followers'];
-    return SizedBox(
-      width: width,
-      child: Material(
-        color: surface,
-        shape: softShape(20),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => openPerson(id),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
-            child: Column(children: [
-              avatar(name, radius: 38, url: p['avatarUrl']),
-              const SizedBox(height: 12),
-              Text(name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: strong)),
-              const SizedBox(height: 3),
-              SizedBox(
-                height: 36,
-                child: Text((p['headline'] ?? '').toString(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style:
-                        TextStyle(fontSize: 13, height: 1.3, color: inkMuted)),
+  /// Square cards, two to four across, with the cover picture of each person.
+  Widget grid(List<Map<String, dynamic>> list) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: LayoutBuilder(builder: (context, box) {
+          final cols = (box.maxWidth / 190).floor().clamp(2, 4);
+          final size = (box.maxWidth - 12 * (cols - 1)) / cols;
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final p in list)
+              PersonCard(
+                key: ValueKey(p['id']),
+                person: p,
+                size: size,
+                following: following.contains(p['id'].toString()),
+                followsYou: followers.contains(p['id'].toString()),
+                onFollow: () => toggle(p['id'].toString()),
+                onOpen: () => openPerson(p['id'].toString()),
+                onPicture: () => showPerson(context, p['id'].toString(),
+                    name: (p['name'] ?? '').toString()),
               ),
-              if (n is num)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(n == 1 ? '1 follower' : '$n followers',
-                      style: TextStyle(fontSize: 12.5, color: inkMuted)),
-                ),
-              if (p['place'] != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.place_outlined, size: 14, color: accent),
-                    const SizedBox(width: 3),
-                    Text(p['place'].toString(),
-                        style: TextStyle(fontSize: 12.5, color: accent)),
-                  ]),
-                ),
-              const SizedBox(height: 12),
-              followButton(id),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
+          ]);
+        }),
+      );
 
   Widget empty(IconData icon, String title, String body) => Padding(
         padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
@@ -374,28 +329,22 @@ class _SocialScreenState extends State<SocialScreen> {
 
   Widget people(List<String> ids, Widget Function() none) {
     if (ids.isEmpty) return none();
-    return Column(children: [for (final id in ids) row(person(id))]);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: grid([for (final id in ids) person(id)]),
+    );
   }
 
   Widget discover() {
     if (suggested.isEmpty) {
       return empty(Icons.explore_outlined, 'No suggestions right now',
-          'Search for people by name or username above, and follow the ones you know.');
+          'Search for people by name, username or email above, and follow the ones you know.');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       heading(suggested.any((p) => p['place'] != null)
           ? 'People near you first'
           : 'People on Brightforth'),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: LayoutBuilder(builder: (context, box) {
-          final cols = (box.maxWidth / 200).floor().clamp(2, 4);
-          final w = (box.maxWidth - 12 * (cols - 1)) / cols;
-          return Wrap(spacing: 12, runSpacing: 12, children: [
-            for (final p in suggested) card(p, w),
-          ]);
-        }),
-      ),
+      grid(suggested),
       if (more)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 20),
@@ -414,7 +363,7 @@ class _SocialScreenState extends State<SocialScreen> {
       }
       if (found.isEmpty) {
         return empty(Icons.search_off, 'Nobody found',
-            'Try another name or a username. People appear here as soon as they join.');
+            'Try another name, username or email. People appear here as soon as they join.');
       }
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         heading('Results'),
@@ -476,7 +425,8 @@ class _SocialScreenState extends State<SocialScreen> {
                           child: TextField(
                             onChanged: typed,
                             decoration: InputDecoration(
-                              hintText: 'Search people by name or username',
+                              hintText:
+                                  'Search people by name, username or email',
                               prefixIcon: Icon(Icons.search, color: inkMuted),
                               filled: true,
                               fillColor: tint,

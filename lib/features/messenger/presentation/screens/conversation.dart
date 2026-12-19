@@ -3,14 +3,20 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show TextSelection;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/widgets/my_picture.dart';
+import '../../../social/presentation/widgets/person_panel.dart';
+import '../../data/repositories/group_repository.dart';
 import 'calls.dart';
 import 'extras.dart';
 import 'group_info.dart';
 import '../../data/services/live.dart';
+import '../widgets/mention_rules.dart';
+import '../widgets/mentions.dart';
 import '../widgets/people.dart';
 import '../widgets/pills.dart';
 import '../widgets/rich.dart';
@@ -24,12 +30,15 @@ class ConversationScreen extends StatefulWidget {
       required this.chatId,
       required this.title,
       this.groupId,
+      this.peerId,
       this.photo,
       this.online = false,
       this.lastSeen,
       this.onClose});
   final String chatId, title;
-  final String? groupId;
+
+  /// For a group, the group id. For a private chat, the id of the other person.
+  final String? groupId, peerId;
 
   /// What the chat list knows about the other person: their picture and when they were last seen.
   final Object? photo, lastSeen;
@@ -45,6 +54,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   static const pageSize = 50;
   final input = TextEditingController();
   final scroll = ScrollController();
+  final ChatPeople people = ChatPeople();
+  List<Map<String, dynamic>> picks = [];
   final Map<String, Map<String, dynamic>> byId = {};
   Map<String, dynamic>? replyTo, editing;
   int pages = 1;
@@ -70,7 +81,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     scroll.addListener(watch);
+    people.learn(myUserId,
+        name: myDisplayName(),
+        username: (Api.user['username'] ?? '').toString(),
+        avatarUrl: MyPicture.url.value?.toString());
     load();
+    loadPeople();
     live.start();
   }
 
@@ -114,6 +130,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         full = rows.length >= pageSize;
       }
       if (!mounted || mine != request) return;
+      people.learnMessages(fresh.values);
       setState(() {
         byId
           ..clear()
@@ -148,20 +165,23 @@ class _ConversationScreenState extends State<ConversationScreen> {
     try {
       final edit = editing;
       final reply = replyTo;
+      final tags = tagsFor(text);
       if (edit != null) {
-        await ChatRepository.putMessagesById(edit['id'], {'content': text});
+        await ChatRepository.putMessagesById(
+            edit['id'], {'content': text, ...tags});
       } else if (reply != null) {
         await ChatRepository.postMessagesReply(
-            reply['id'], {'chatId': widget.chatId, 'content': text});
+            reply['id'], {'chatId': widget.chatId, 'content': text, ...tags});
       } else {
         await ChatRepository.postMessages(
-            {'chatId': widget.chatId, 'content': text});
+            {'chatId': widget.chatId, 'content': text, ...tags});
       }
       if (!mounted) return;
       input.clear();
       setState(() {
         editing = null;
         replyTo = null;
+        picks = [];
       });
       await load();
     } catch (e) {
@@ -170,6 +190,109 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (mounted) setState(() => sending = false);
     }
   }
+
+  String get myUserId => (Api.user['id'] ?? '').toString();
+
+  void learnPerson(dynamic p) {
+    if (p is! Map) return;
+    people.learn(p['id']?.toString(),
+        name: personName(p),
+        username: (p['username'] ?? '').toString(),
+        avatarUrl: p['profilePictureUrl']?.toString());
+  }
+
+  /// The people of this chat, so an @name can be tagged and shown as a picture. Names are also learned from the messages.
+  Future<void> loadPeople() async {
+    try {
+      final gid = widget.groupId;
+      final pid = widget.peerId;
+      if (gid != null) {
+        final g = await GroupRepository.getGroupsById(gid);
+        if (g is Map) {
+          for (final m in (g['members'] as List?) ?? const []) {
+            learnPerson(m);
+          }
+        }
+      } else if (pid != null) {
+        learnPerson(await ChatRepository.getUsersById(pid));
+      }
+    } catch (_) {
+      // Names are also learned from the messages themselves.
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// The people and the group the text tags with @, in the form the server wants.
+  Map<String, dynamic> tagsFor(String text) => {
+        'mentionedUserIds': mentionedIds(text, people, myUserId),
+        if (widget.groupId != null) 'mentionAll': tagsEveryone(text),
+      };
+
+  /// Opens the list of people when the cursor sits right after an @, and closes it otherwise.
+  void watchMention() {
+    final sel = input.selection;
+    final caret = sel.isValid ? sel.baseOffset : input.text.length;
+    final q = mentionQuery(input.text, caret);
+    final next = q == null
+        ? <Map<String, dynamic>>[]
+        : people.match(q, exceptId: myUserId, everyone: widget.groupId != null);
+    if (next.isEmpty && picks.isEmpty) return;
+    setState(() => picks = next);
+  }
+
+  void chooseMention(Map<String, dynamic> p) {
+    final sel = input.selection;
+    final caret = sel.isValid ? sel.baseOffset : input.text.length;
+    final r = insertMention(input.text, caret, p['username'].toString());
+    input.value = input.value.copyWith(
+        text: r.text, selection: TextSelection.collapsed(offset: r.caret));
+    setState(() => picks = []);
+  }
+
+  Widget mentionBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: Container(
+          constraints: const BoxConstraints(maxHeight: 240),
+          decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: inkLine)),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              children: [
+                for (final p in picks)
+                  InkWell(
+                    onTap: () => chooseMention(p),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      child: Row(children: [
+                        p['id'] == '*'
+                            ? avatar('', group: true, radius: 16)
+                            : avatar(p['name'].toString(),
+                                radius: 16, url: p['avatarUrl']),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(p['name'].toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, color: strong)),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('@${p['username']}',
+                            style: TextStyle(color: inkMuted, fontSize: 13)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   Future<void> attach() async {
     final file = await openFile();
@@ -186,6 +309,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         'chatId': widget.chatId,
         'attachmentId': up['attachmentId'],
         if (input.text.trim().isNotEmpty) 'content': input.text.trim(),
+        if (input.text.trim().isNotEmpty) ...tagsFor(input.text.trim()),
       };
       final reply = replyTo;
       if (reply == null) {
@@ -483,6 +607,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final readers = m['readBy'];
     final read = readers is List && readers.any((id) => id != Api.user['id']);
     final sender = (m['senderName'] ?? '').toString();
+    final handle = (m['senderUsername'] ?? '').toString();
+    final who = (m['senderId'] ?? '').toString();
+    final shown =
+        sender.isNotEmpty ? sender : (mine ? myDisplayName() : 'Member');
+    final picture =
+        m['senderProfilePic'] ?? (mine ? MyPicture.url.value : null);
     final radius = BorderRadius.only(
       topLeft: Radius.circular(mine || starts ? 18 : 5),
       topRight: Radius.circular(!mine || starts ? 18 : 5),
@@ -498,15 +628,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
         decoration: BoxDecoration(
             color: mine ? mineBubble : tint, borderRadius: radius),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (group && !mine && starts && sender.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Text(sender,
-                  style: TextStyle(
-                      color: nameColor(sender),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700)),
-            ),
           if (preview is Map && !gone)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -611,8 +732,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     'https://www.google.com/maps?q=${place['latitude']},${place['longitude']}'),
               ),
             if (text.isNotEmpty && place is! Map)
-              Text(text,
-                  style: TextStyle(color: fg, fontSize: 15, height: 1.3)),
+              messageText(context, text, people,
+                  style: TextStyle(color: fg, fontSize: 15, height: 1.3),
+                  mine: mine,
+                  group: group,
+                  onOpen: (id, name) => showPerson(context, id, name: name)),
           ],
           const SizedBox(height: 3),
           Align(
@@ -663,19 +787,54 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ]),
       ),
     );
-    Widget line = core;
-    if (group && !mine) {
-      line = Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            ends
-                ? avatar(sender, radius: 14, url: m['senderProfilePic'])
-                : const SizedBox(width: 28),
-            const SizedBox(width: 8),
-            Flexible(child: core),
-          ]);
-    }
+    final head = starts
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 3),
+            child: GestureDetector(
+              onTap: who.isEmpty
+                  ? null
+                  : () => showPerson(context, who, name: shown),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: Text(shown,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: nameColor(shown),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+                if (handle.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text('@$handle',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: inkMuted, fontSize: 12)),
+                  ),
+                ],
+              ]),
+            ),
+          )
+        : null;
+    final face = starts
+        ? GestureDetector(
+            onTap: who.isEmpty
+                ? null
+                : () => showPerson(context, who, name: shown),
+            child: avatar(shown, radius: 17, url: picture))
+        : const SizedBox(width: 34);
+    final stack = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [if (head != null) head, core]);
+    final Widget line = Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: mine
+            ? [Flexible(child: stack), const SizedBox(width: 8), face]
+            : [face, const SizedBox(width: 8), Flexible(child: stack)]);
     return Padding(
       padding: EdgeInsets.only(top: starts ? 8 : 2, bottom: 2),
       child: Align(
@@ -705,6 +864,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget composer(Map<String, dynamic>? banner) {
     final plain = InputBorder.none;
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if (picks.isNotEmpty) mentionBar(),
       if (banner != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
@@ -778,7 +938,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       controller: input,
                       minLines: 1,
                       maxLines: 5,
-                      onChanged: typed,
+                      onChanged: (text) {
+                        typed(text);
+                        watchMention();
+                      },
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => send(),
                       decoration: InputDecoration(
@@ -849,8 +1012,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
             preferredSize: const Size.fromHeight(1),
             child: Container(height: 1, color: inkLine)),
         title: Row(children: [
-          avatar(widget.title,
-              group: widget.groupId != null, radius: 20, url: widget.photo),
+          GestureDetector(
+            onTap: widget.peerId == null
+                ? null
+                : () => showPerson(context, widget.peerId!, name: widget.title),
+            child: avatar(widget.title,
+                group: widget.groupId != null, radius: 20, url: widget.photo),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

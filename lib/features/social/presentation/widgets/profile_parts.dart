@@ -5,7 +5,10 @@ import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/backgrounds.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/constants/countries.dart';
 import '../../data/repositories/social_repository.dart';
+import 'person_card.dart';
+import 'person_panel.dart';
 import 'post_card.dart';
 
 /// 1200 becomes 1.2K and 1500000 becomes 1.5M, so a count always fits under a profile picture.
@@ -68,7 +71,7 @@ class StarRow extends StatelessWidget {
       ]);
 }
 
-/// The top of a profile: picture, counts, name, what the person does, and the buttons that matter.
+/// The top of a profile: cover picture, profile picture, counts, name, what the person does, and the buttons that matter.
 class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
     super.key,
@@ -79,30 +82,34 @@ class ProfileHeader extends StatelessWidget {
     this.bio,
     this.location,
     this.avatarUrl,
+    this.coverUrl,
     this.skills = const [],
     this.rating,
     this.reviews = 0,
     this.badges = const [],
     this.actions,
     this.onAvatarTap,
+    this.onCoverTap,
     this.onReviews,
   });
   final String name;
   final String? username, headline, bio, location;
-  final Object? avatarUrl;
+  final Object? avatarUrl, coverUrl;
   final List<String> skills;
   final num? rating;
   final int reviews;
   final List<Widget> stats;
   final List<Widget> badges;
   final Widget? actions;
-  final VoidCallback? onAvatarTap, onReviews;
+  final VoidCallback? onAvatarTap, onCoverTap, onReviews;
 
   Widget picture(double size) {
     final face = Container(
       padding: EdgeInsets.all(3),
       decoration: BoxDecoration(
-          shape: BoxShape.circle, border: Border.all(color: accent, width: 2)),
+          shape: BoxShape.circle,
+          color: surface,
+          border: Border.all(color: accent, width: 2)),
       child: Initial(name, size: size, url: avatarUrl),
     );
     if (onAvatarTap == null) return face;
@@ -127,20 +134,93 @@ class ProfileHeader extends StatelessWidget {
     );
   }
 
+  Widget cover(double height) {
+    final url = Media.avatar(coverUrl);
+    final plain = DecoratedBox(
+        decoration: BoxDecoration(
+            gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+          accent.withValues(alpha: 0.8),
+          accent.withValues(alpha: 0.3),
+        ])));
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: height,
+        width: double.infinity,
+        child: Stack(fit: StackFit.expand, children: [
+          if (url == null)
+            plain
+          else
+            Image.network(url,
+                fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain),
+          if (onCoverTap != null)
+            Positioned(
+              right: 10,
+              top: 10,
+              child: Material(
+                color: Colors.black54,
+                shape: StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onCoverTap,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.photo_camera_outlined,
+                          size: 16, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text('Cover photo',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final wide = c.maxWidth >= 560;
         final size = wide ? 112.0 : 78.0;
+        final ring = size + 10;
+        final edge = wide ? 24.0 : 14.0;
+        final coverHeight = wide ? 190.0 : 130.0;
+        final statsRow = Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: stats);
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            picture(size),
-            SizedBox(width: wide ? 36 : 14),
-            Expanded(
-                child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: stats)),
-          ]),
-          SizedBox(height: 14),
+          SizedBox(
+            height: coverHeight + ring / 2,
+            child: Stack(children: [
+              Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: coverHeight,
+                  child: cover(coverHeight)),
+              Positioned(
+                  left: edge,
+                  top: coverHeight - ring / 2,
+                  child: picture(size)),
+              if (wide)
+                Positioned(
+                    left: edge + ring + 12,
+                    right: 0,
+                    top: coverHeight,
+                    bottom: 0,
+                    child: Center(child: statsRow)),
+            ]),
+          ),
+          if (!wide) Padding(padding: EdgeInsets.only(top: 6), child: statsRow),
+          SizedBox(height: 12),
           Text(name,
               style: TextStyle(
                   fontSize: 20, fontWeight: FontWeight.w800, color: strong)),
@@ -310,7 +390,7 @@ class _GridTile extends StatelessWidget {
   }
 }
 
-/// A row of people to follow that scrolls sideways.
+/// A row of people to follow that scrolls sideways, as square cards.
 class PeopleStrip extends StatelessWidget {
   const PeopleStrip(
       {super.key,
@@ -336,7 +416,7 @@ class PeopleStrip extends StatelessWidget {
                 fontSize: 15, fontWeight: FontWeight.w800, color: strong)),
       ),
       SizedBox(
-        height: 190,
+        height: 160,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: people.length,
@@ -344,48 +424,14 @@ class PeopleStrip extends StatelessWidget {
           itemBuilder: (_, i) {
             final p = people[i];
             final id = p['id'].toString();
-            final on = followed.contains(id);
-            final name = (p['name'] ?? 'Member').toString();
-            final line = (p['headline'] ?? '').toString();
-            return SizedBox(
-              width: 150,
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () => onOpen(p),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(10, 14, 10, 12),
-                    child: Column(children: [
-                      Initial(name, size: 58, url: p['avatarUrl']),
-                      SizedBox(height: 8),
-                      Text(name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700, color: strong)),
-                      Text(
-                          line.isNotEmpty
-                              ? line
-                              : '${compact(p['followers'])} followers',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: inkMuted, fontSize: 12)),
-                      Spacer(),
-                      SizedBox(
-                        width: double.infinity,
-                        child: on
-                            ? OutlinedButton(
-                                onPressed: () => onFollow(p),
-                                child: Text('Following'))
-                            : FilledButton(
-                                onPressed: () => onFollow(p),
-                                child: Text('Follow')),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
+            return PersonCard(
+              person: p,
+              size: 160,
+              following: followed.contains(id),
+              onFollow: () => onFollow(p),
+              onOpen: () => onOpen(p),
+              onPicture: () =>
+                  showPerson(context, id, name: (p['name'] ?? '').toString()),
             );
           },
         ),
@@ -443,6 +489,35 @@ Future<bool> changeProfilePicture(
   });
   if (saved && context.mounted) toast(context, 'Your picture is updated');
   return saved;
+}
+
+/// Lets the person pick a picture, uploads it and makes it the cover across the top of their profile. True when it was saved.
+Future<bool> changeCoverPhoto(BuildContext context) async {
+  var saved = false;
+  await attempt(context, () async {
+    final id = await Media.pickAndUpload();
+    if (id == null) return;
+    await SocialRepository.putProfilesCover({'coverUrl': '/api/v1/media/$id'});
+    saved = true;
+  });
+  if (saved && context.mounted) toast(context, 'Your cover photo is updated');
+  return saved;
+}
+
+/// Email, phone and place, for each part the person has not hidden. Tapping one copies it.
+List<Widget> contactChipsFor(Map<String, dynamic> contact) {
+  String text(String key) => (contact[key] ?? '').toString().trim();
+  final country = text('country');
+  final place = [text('city'), text('region'), countries[country] ?? country]
+      .where((s) => s.isNotEmpty)
+      .join(', ');
+  return [
+    if (text('email').isNotEmpty)
+      ContactChip(Icons.mail_outline, text('email')),
+    if (text('phone').isNotEmpty)
+      ContactChip(Icons.phone_outlined, text('phone')),
+    if (place.isNotEmpty) ContactChip(Icons.place_outlined, place),
+  ];
 }
 
 /// Follows or unfollows one person.
