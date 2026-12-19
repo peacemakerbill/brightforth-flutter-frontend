@@ -1,30 +1,55 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/wallet_repository.dart';
 import 'extras.dart';
 import 'history.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
-class WalletScreen extends StatelessWidget {
+class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
+  @override
+  State<WalletScreen> createState() => _WalletScreenState();
+}
+
+class _WalletScreenState extends State<WalletScreen> {
+  int tab = 0;
+  final Set<int> opened = {0};
+
+  void pick(int i) => setState(() {
+        tab = i;
+        opened.add(i);
+      });
 
   @override
-  Widget build(BuildContext context) => const DefaultTabController(
-        length: 3,
-        child: Column(children: [
-          TabBar(tabs: [
-            Tab(text: 'Wallet'),
-            Tab(text: 'Activity'),
-            Tab(text: 'History'),
+  Widget build(BuildContext context) => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: SegmentedPills(
+                  value: tab,
+                  options: const ['Wallet', 'Activity', 'History'],
+                  onChanged: pick),
+            ),
+            Expanded(
+              child: IndexedStack(index: tab, children: [
+                _Balance(onSeeAll: () => pick(1)),
+                opened.contains(1)
+                    ? const _Activity()
+                    : const SizedBox.shrink(),
+                opened.contains(2) ? HistoryTab() : const SizedBox.shrink(),
+              ]),
+            ),
           ]),
-          Expanded(
-              child: TabBarView(
-                  children: [_Balance(), _Activity(), HistoryTab()])),
-        ]),
+        ),
       );
 }
 
@@ -109,7 +134,8 @@ class _Recipient {
 double _number(String text) => double.tryParse(text.replaceAll(',', '')) ?? 0;
 
 class _Balance extends StatefulWidget {
-  const _Balance();
+  const _Balance({required this.onSeeAll});
+  final VoidCallback onSeeAll;
   @override
   State<_Balance> createState() => _BalanceState();
 }
@@ -132,6 +158,8 @@ class _BalanceState extends State<_Balance> {
   }
 
   int unread = 0;
+  bool hide = false;
+  int tick = 0;
 
   Future<void> _loadUnread() async {
     try {
@@ -761,6 +789,145 @@ class _BalanceState extends State<_Balance> {
     await _loadUnread();
   }
 
+  Widget balanceCard() {
+    final amount = hide ? '****' : _grouped(balance);
+    final equivalent = hide ? null : _equivalent();
+    final account = me['accountNumber']?.toString();
+    final soft = paper.withValues(alpha: 0.72);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF14141C), Color(0xFF2B2B3A)]),
+      ),
+      child: Stack(children: [
+        Positioned(
+          right: -50,
+          top: -60,
+          child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: coral.withValues(alpha: 0.18))),
+        ),
+        Positioned(
+          right: 50,
+          bottom: -80,
+          child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.05))),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(26, 18, 18, 22),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text('Available balance',
+                    style: TextStyle(
+                        color: soft,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600)),
+              ),
+              IconButton(
+                tooltip: hide ? 'Show balance' : 'Hide balance',
+                icon: Icon(
+                    hide
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    color: soft,
+                    size: 20),
+                onPressed: () => setState(() => hide = !hide),
+              ),
+            ]),
+            const SizedBox(height: 2),
+            Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text('USD',
+                      style: TextStyle(
+                          color: soft,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(amount,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 46,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -1)),
+                    ),
+                  ),
+                ]),
+            if (equivalent != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(equivalent, style: TextStyle(color: soft)),
+              ),
+            const SizedBox(height: 22),
+            Row(children: [
+              if (account != null && account.isNotEmpty)
+                Flexible(
+                  child: Material(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    shape: const StadiumBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () async {
+                        await Clipboard.setData(ClipboardData(text: account));
+                        if (mounted) toast(context, 'Account copied');
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(
+                            child: Text(account,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 13)),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(Icons.copy, size: 14, color: soft),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              const Spacer(),
+              if (frozen)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                      color: Colors.lightBlueAccent.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20)),
+                  child: const Text('Frozen',
+                      style: TextStyle(
+                          color: Colors.lightBlueAccent,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (problem != null) {
@@ -769,117 +936,112 @@ class _BalanceState extends State<_Balance> {
               padding: const EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(problem!, textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                    onPressed: refresh, child: const Text('Try again')),
+                const SizedBox(height: 14),
+                PillButton('Try again', onTap: refresh),
               ])));
     }
     return RefreshIndicator(
       onRefresh: () async {
+        setState(() => tick++);
         await refresh();
         await _loadUnread();
       },
-      child: ListView(padding: const EdgeInsets.all(16), children: [
-        Card(
-          color: ink,
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(children: [
-              const Text('Available balance', style: TextStyle(color: paper)),
-              Text(usd(balance),
-                  style: TextStyle(
-                      color: accent,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w700)),
-              if (_equivalent() != null)
-                Text(_equivalent()!, style: const TextStyle(color: paper)),
-              if (me['accountNumber'] != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(me['accountNumber'].toString(),
-                        style: const TextStyle(color: paper))),
+      child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+          children: [
+            balanceCard(),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                  child:
+                      _Action(Icons.add, 'Add money', deposit, primary: true)),
+              Expanded(child: _Action(Icons.south_west, 'Withdraw', withdraw)),
+              Expanded(child: _Action(Icons.north_east, 'Send', send)),
+              Expanded(
+                  child: _Action(
+                      Icons.request_quote_outlined, 'Request', _requests)),
             ]),
-          ),
-        ),
-        if (frozen)
-          const Padding(
-              padding: EdgeInsets.only(top: 12),
-              child: Text(
-                  'This wallet is frozen. Money cannot move until staff unfreeze it.')),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: deposit, child: const Text('Add money')),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: withdraw, child: const Text('Withdraw')),
-        const SizedBox(height: 8),
-        OutlinedButton(
-            onPressed: send, child: const Text('Send to another wallet')),
-        const SizedBox(height: 16),
-        if (!frozen)
-          ListTile(
-            leading: const Icon(Icons.ac_unit),
-            title: const Text('Freeze my wallet'),
-            subtitle:
-                const Text('Stop all money moving if you fear a break in'),
-            onTap: freezeMine,
-          ),
-        ListTile(
-          title: const Text('M-Pesa number'),
-          subtitle: Text((me['mpesaPhoneNumber'] ?? 'Not set').toString()),
-          trailing: const Icon(Icons.edit_outlined),
-          onTap: _setMpesaPhone,
-        ),
-        ListTile(
-          title: const Text('PayPal email'),
-          subtitle: Text((me['paypalEmail'] ?? 'Not set').toString()),
-          trailing: const Icon(Icons.edit_outlined),
-          onTap: _setPaypalEmail,
-        ),
-        ListTile(
-          title: const Text('Display currency'),
-          subtitle: Text('$_preferred. Your money is always kept in USD'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _setCurrency,
-        ),
-        ListTile(
-          title: const Text('Cards'),
-          subtitle: const Text('Saved cards for adding money'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _cards,
-        ),
-        ListTile(
-          title: const Text('Recipients'),
-          subtitle: const Text('People you pay often'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _recipients,
-        ),
-        ListTile(
-          title: const Text('Requests'),
-          subtitle: const Text('Ask someone to pay, or pay a code'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _requests,
-        ),
-        ListTile(
-          title: const Text('Scheduled top-ups'),
-          subtitle: const Text('Add money from your card every week or month'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _topups,
-        ),
-        ListTile(
-          title: const Text('Spending limits'),
-          subtitle: const Text('The most that can leave your wallet'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _limits,
-        ),
-        ListTile(
-          title: const Text('Notifications'),
-          subtitle: Text(unread > 0
-              ? '$unread unread'
-              : 'Money received, requests and top-ups'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _notifications,
-        ),
-        TextButton(onPressed: refresh, child: const Text('Refresh')),
-      ]),
+            if (frozen)
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: Colors.lightBlueAccent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16)),
+                child: Row(children: [
+                  Icon(Icons.ac_unit, color: strong, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                        'This wallet is frozen. Money cannot move until staff unfreeze it.',
+                        style: TextStyle(color: strong, height: 1.35)),
+                  ),
+                ]),
+              ),
+            _heading('Recent activity',
+                trailing: TextButton(
+                    onPressed: widget.onSeeAll, child: const Text('See all'))),
+            _Recent(key: ValueKey('$tick-$balance'), onTap: widget.onSeeAll),
+            _heading('Payment accounts'),
+            _Group([
+              _Row(Icons.phone_android, 'M-Pesa number',
+                  (me['mpesaPhoneNumber'] ?? 'Not set').toString(),
+                  onTap: _setMpesaPhone,
+                  trailing:
+                      Icon(Icons.edit_outlined, size: 20, color: inkMuted)),
+              _Row(Icons.alternate_email, 'PayPal email',
+                  (me['paypalEmail'] ?? 'Not set').toString(),
+                  onTap: _setPaypalEmail,
+                  trailing:
+                      Icon(Icons.edit_outlined, size: 20, color: inkMuted)),
+              _Row(Icons.credit_card, 'Cards', 'Saved cards for adding money',
+                  onTap: _cards),
+            ]),
+            _heading('Manage'),
+            _Group([
+              _Row(Icons.people_outline, 'Recipients', 'People you pay often',
+                  onTap: _recipients),
+              _Row(Icons.request_page_outlined, 'Requests',
+                  'Ask someone to pay, or pay a code',
+                  onTap: _requests),
+              _Row(Icons.autorenew, 'Scheduled top-ups',
+                  'Add money from your card every week or month',
+                  onTap: _topups),
+            ]),
+            _heading('Preferences and safety'),
+            _Group([
+              _Row(Icons.currency_exchange, 'Display currency',
+                  '$_preferred. Your money is always kept in USD',
+                  onTap: _setCurrency),
+              _Row(Icons.speed, 'Spending limits',
+                  'The most that can leave your wallet',
+                  onTap: _limits),
+              _Row(
+                  Icons.notifications_none,
+                  'Notifications',
+                  unread > 0
+                      ? '$unread unread'
+                      : 'Money received, requests and top-ups',
+                  onTap: _notifications,
+                  trailing: unread > 0
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Text('$unread',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700)))
+                      : null),
+              if (!frozen)
+                _Row(Icons.ac_unit, 'Freeze my wallet',
+                    'Stop all money moving if you fear a break in',
+                    onTap: freezeMine, danger: true),
+            ]),
+          ]),
     );
   }
 }
@@ -988,18 +1150,12 @@ class _Activity extends StatelessWidget {
           final waiting = r['status'].toString() == 'PENDING' &&
               r['id'] != null &&
               r['kind'] != 'transfer';
-          return ListTile(
-            title: Text(r['title'].toString()),
-            subtitle: Text([
-              r['status'],
-              r['at'].toString().split('.').first.replaceFirst('T', ' '),
-              if (r['note'] != null && r['note'].toString().isNotEmpty)
-                r['note'],
-              if (waiting) 'Tap to check',
-            ].join('   ')),
-            trailing: Text(usd((r['amount'] as num?) ?? 0)),
-            onTap: waiting ? () => _manage(c, r, reload) : null,
-          );
+          return Column(children: [
+            _ActivityTile(r,
+                waiting: waiting,
+                onTap: waiting ? () => _manage(c, r, reload) : null),
+            Divider(height: 1, thickness: 1, indent: 62, color: inkLine),
+          ]);
         },
       );
 }
@@ -1221,4 +1377,249 @@ class _CardsSheetState extends State<_CardsSheet> {
       ),
     );
   }
+}
+
+const _positive = Color(0xFF1B8F5A);
+const _negative = Color(0xFFC53030);
+
+/// 12345.6 as 12,345.60
+String _grouped(num v) {
+  final parts = v.abs().toStringAsFixed(2).split('.');
+  final whole = parts[0];
+  final b = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    if (i > 0 && (whole.length - i) % 3 == 0) b.write(',');
+    b.write(whole[i]);
+  }
+  return '${v < 0 ? '-' : ''}$b.${parts[1]}';
+}
+
+Widget _heading(String text, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 24, 0, 8),
+      child: Row(children: [
+        Expanded(
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w700, color: strong)),
+        ),
+        if (trailing != null) trailing,
+      ]),
+    );
+
+/// A round button with its name under it.
+class _Action extends StatelessWidget {
+  const _Action(this.icon, this.label, this.onTap, {this.primary = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle, color: primary ? mineBubble : tint),
+              child:
+                  Icon(icon, color: primary ? Colors.white : strong, size: 24),
+            ),
+            const SizedBox(height: 8),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: strong)),
+          ]),
+        ),
+      );
+}
+
+/// Rows in one rounded card, with a thin line between them.
+class _Group extends StatelessWidget {
+  const _Group(this.children);
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: inkLine)),
+        child: Column(children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, thickness: 1, indent: 70, color: inkLine),
+            children[i],
+          ],
+        ]),
+      );
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.icon, this.title, this.subtitle,
+      {this.onTap, this.trailing, this.danger = false});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: danger ? _negative.withValues(alpha: 0.1) : tint),
+              child: Icon(icon, size: 20, color: danger ? _negative : strong),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: danger ? _negative : strong)),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(subtitle!,
+                            style: TextStyle(fontSize: 13, color: inkMuted)),
+                      ),
+                  ]),
+            ),
+            trailing ?? Icon(Icons.chevron_right, color: inkMuted),
+          ]),
+        ),
+      );
+}
+
+/// One payment: what it was, when, and how much, in green when money came in.
+class _ActivityTile extends StatelessWidget {
+  const _ActivityTile(this.r, {this.waiting = false, this.onTap});
+  final Map<String, dynamic> r;
+  final bool waiting;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = r['title'].toString();
+    final incoming = r['kind'] == 'deposit' ||
+        (r['kind'] == 'transfer' && title.startsWith('Received'));
+    final status = r['status'].toString().toUpperCase();
+    final done =
+        const ['COMPLETED', 'SUCCESS', 'SUCCEEDED', 'DONE'].contains(status);
+    final failed =
+        const ['FAILED', 'CANCELLED', 'REJECTED', 'EXPIRED'].contains(status);
+    final amount = (r['amount'] as num?) ?? 0;
+    final note = (r['note'] ?? '').toString();
+    final detail = [
+      ago(r['at']),
+      if (!done) status.toLowerCase(),
+      if (failed && note.isNotEmpty) note,
+      if (waiting) 'tap to check',
+    ].where((s) => s.isNotEmpty).join(', ');
+    final tone = failed ? inkMuted : (incoming ? _positive : strong);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        child: Row(children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: incoming ? _positive.withValues(alpha: 0.12) : tint),
+            child: Icon(incoming ? Icons.south_west : Icons.north_east,
+                size: 20, color: incoming ? _positive : strong),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: strong)),
+              const SizedBox(height: 2),
+              Text(detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13, color: failed ? _negative : inkMuted)),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Text('${incoming ? '+' : '-'}${_grouped(amount)}',
+              style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: tone,
+                  decoration: failed ? TextDecoration.lineThrough : null)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The last few payments, shown on the wallet page itself.
+class _Recent extends StatefulWidget {
+  const _Recent({super.key, required this.onTap});
+  final VoidCallback onTap;
+  @override
+  State<_Recent> createState() => _RecentState();
+}
+
+class _RecentState extends State<_Recent> {
+  late final Future<List<dynamic>> rows = const _Activity().load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
+        future: rows,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const SizedBox(
+                height: 90, child: Center(child: BrandSpinner()));
+          }
+          final list = snap.data ?? const [];
+          if (snap.hasError || list.isEmpty) {
+            return _Group([
+              Padding(
+                padding: const EdgeInsets.all(26),
+                child: Center(
+                  child: Text(
+                      snap.hasError
+                          ? 'Could not load your activity. Pull down to try again.'
+                          : 'No money has moved yet. Add money to get started.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: inkMuted, height: 1.4)),
+                ),
+              ),
+            ]);
+          }
+          return _Group([
+            for (final r in list.take(4))
+              _ActivityTile(Map<String, dynamic>.from(r as Map),
+                  onTap: widget.onTap),
+          ]);
+        },
+      );
 }

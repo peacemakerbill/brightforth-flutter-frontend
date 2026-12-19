@@ -9,6 +9,7 @@ import 'features/admin/presentation/screens/admin.dart';
 import 'features/funding/presentation/screens/campaigns.dart';
 import 'features/messenger/presentation/screens/calls.dart';
 import 'features/messenger/presentation/screens/home.dart';
+import 'features/social/presentation/screens/explore.dart';
 import 'features/social/presentation/screens/feed.dart';
 import 'features/auth/presentation/screens/login.dart';
 import 'features/account/presentation/screens/profile.dart';
@@ -112,6 +113,7 @@ class _HomeState extends State<Home> {
         'Fund',
         const CampaignsScreen()
       ),
+      (Icons.groups_outlined, Icons.groups, 'Social', const SocialScreen()),
       (
         Icons.chat_bubble_outline,
         Icons.chat_bubble,

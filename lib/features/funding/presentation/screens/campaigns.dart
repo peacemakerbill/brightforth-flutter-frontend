@@ -38,6 +38,8 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   String? problem;
   // Each load gets a number, so a slow answer to an old search cannot replace a newer one.
   int ticket = 0;
+  // The view the rows on screen were loaded for. Until it matches the chosen view they are not drawn.
+  String shown = 'browse';
 
   @override
   void initState() {
@@ -60,6 +62,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
 
   Future<void> load() async {
     final mine = ++ticket;
+    final asked = view;
     setState(() {
       loading = true;
       problem = null;
@@ -72,7 +75,8 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
           ..clear()
           ..addAll([for (final r in list) Map<String, dynamic>.from(r as Map)]);
         page = 0;
-        more = view == 'browse' && list.length >= _pageSize;
+        shown = asked;
+        more = asked == 'browse' && list.length >= _pageSize;
         loading = false;
       });
     } catch (e) {
@@ -387,7 +391,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
 
   Widget backedRow(Map<String, dynamic> k) {
     final c = k['campaign'];
-    final amount = shortMoney(k['amount'] as num);
+    final amount = shortMoney((k['amount'] as num?) ?? 0);
     final (state, color) = switch (k['status']) {
       'DONE' => ('In escrow', Color(0xFF1B8F5A)),
       'FAILED' => ('Did not go through', Color(0xFFC53030)),
@@ -460,6 +464,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   }
 
   Widget results() {
+    if (shown != view) return problem != null ? failed() : skeletons();
     if (loading && rows.isEmpty) return skeletons();
     if (problem != null && rows.isEmpty) return failed();
     if (rows.isEmpty) return none();

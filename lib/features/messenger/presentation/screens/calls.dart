@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
 import '../widgets/pills.dart';
+import '../widgets/stamps.dart';
+import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/call_repository.dart';
 
 Future<void> _enter(BuildContext context, dynamic joined) async {
@@ -569,6 +573,357 @@ class _IncomingCallsState extends State<IncomingCalls> {
 }
 
 /// Call history, plus making and joining call links.
+/// Calls one person. Every call lives in a chat, so their private chat is opened first.
+Future<void> callPerson(BuildContext context, String userId,
+        {required bool video}) =>
+    attempt(context, () async {
+      final c = await ChatRepository.postChatsPrivate({'otherUserId': userId});
+      if (!context.mounted) return;
+      await startCall(context, c['id'].toString(), video: video);
+    });
+
+String _spoken(int seconds) {
+  if (seconds <= 0) return '';
+  if (seconds < 60) return '$seconds s';
+  final m = (seconds / 60).round();
+  return m < 60 ? '$m min' : '${m ~/ 60} h ${m % 60} min';
+}
+
+typedef _Pick = (String, String, bool);
+
+/// Chooses who to call: people you already chat with, groups, or anyone you search for.
+class _CallPicker extends StatefulWidget {
+  const _CallPicker({required this.groupsOnly});
+  final bool groupsOnly;
+  @override
+  State<_CallPicker> createState() => _CallPickerState();
+}
+
+class _CallPickerState extends State<_CallPicker> {
+  List<Map<String, dynamic>>? chats;
+  List<Map<String, dynamic>> people = [];
+  String? problem;
+  String q = '';
+  late String kind = widget.groupsOnly ? 'groups' : 'all';
+  Timer? debounce;
+  int ticket = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final rows = await ChatRepository.getChats() as List;
+      final list = [for (final r in rows) Map<String, dynamic>.from(r as Map)];
+      list.sort((a, b) => (b['lastMessageAt'] ?? '')
+          .toString()
+          .compareTo((a['lastMessageAt'] ?? '').toString()));
+      if (mounted) setState(() => chats = list);
+    } catch (e) {
+      if (mounted) setState(() => problem = Api.message(e));
+    }
+  }
+
+  bool isGroup(Map<String, dynamic> c) => c['chatType'] == 'GROUP';
+
+  String nameOf(Map<String, dynamic> c) => isGroup(c)
+      ? (c['groupName'] ?? 'Group').toString()
+      : personName(c['otherUser']);
+
+  Object? photoOf(Map<String, dynamic> c) {
+    if (isGroup(c)) return c['groupPhotoUrl'];
+    final o = c['otherUser'];
+    return o is Map ? o['profilePictureUrl'] : null;
+  }
+
+  void typed(String v) {
+    debounce?.cancel();
+    final t = v.trim();
+    setState(() {
+      q = t;
+      if (t.length < 2) people = [];
+    });
+    ticket++;
+    if (t.length < 2 || kind == 'groups') return;
+    debounce = Timer(const Duration(milliseconds: 350), () => search(t));
+  }
+
+  Future<void> search(String t) async {
+    final mine = ++ticket;
+    try {
+      final rows =
+          await ChatRepository.getUsersSearch(Uri.encodeQueryComponent(t))
+              as List;
+      if (!mounted || mine != ticket) return;
+      final have = {
+        for (final c in chats ?? <Map<String, dynamic>>[])
+          if (!isGroup(c) && c['otherUser'] is Map)
+            c['otherUser']['id'].toString()
+      };
+      setState(() => people = [
+            for (final r in rows)
+              if (r is Map &&
+                  r['id'].toString() != Api.user['id'].toString() &&
+                  !have.contains(r['id'].toString()))
+                Map<String, dynamic>.from(r)
+          ]);
+    } catch (_) {
+      // The chats below still work without the search.
+    }
+  }
+
+  Widget tile(String name, String sub, Object? photo, bool group, _Pick voice,
+          _Pick video) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(children: [
+          avatar(name, group: group, radius: 24, url: photo),
+          const SizedBox(width: 14),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: strong)),
+              Text(sub, style: TextStyle(fontSize: 13, color: inkMuted)),
+            ]),
+          ),
+          RoundIcon(Icons.call_outlined,
+              tooltip: 'Voice call',
+              onTap: () => Navigator.pop(context, voice)),
+          RoundIcon(Icons.videocam_outlined,
+              tooltip: 'Video call',
+              onTap: () => Navigator.pop(context, video)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final all = chats;
+    final text = q.toLowerCase();
+    final shown = [
+      for (final c in all ?? <Map<String, dynamic>>[])
+        if ((kind == 'all' ||
+                (kind == 'groups' && isGroup(c)) ||
+                (kind == 'people' && !isGroup(c))) &&
+            nameOf(c).toLowerCase().contains(text))
+          c
+    ];
+    final none = BorderSide.none;
+    final field = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30), borderSide: none);
+    return FractionallySizedBox(
+      heightFactor: 0.88,
+      child: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+            child: Row(children: [
+              Expanded(
+                child: Text(widget.groupsOnly ? 'Group call' : 'New call',
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: strong)),
+              ),
+              IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: TextField(
+              onChanged: typed,
+              decoration: InputDecoration(
+                hintText: widget.groupsOnly
+                    ? 'Search your groups'
+                    : 'Search people and groups',
+                prefixIcon: Icon(Icons.search, color: inkMuted),
+                filled: true,
+                fillColor: tint,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                border: field,
+                enabledBorder: field,
+                focusedBorder: field,
+              ),
+            ),
+          ),
+          if (!widget.groupsOnly)
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                children: [
+                  for (final e in const {
+                    'all': 'All',
+                    'people': 'People',
+                    'groups': 'Groups'
+                  }.entries) ...[
+                    PillChip(e.value,
+                        on: kind == e.key,
+                        onTap: () => setState(() => kind = e.key)),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+          Expanded(
+            child: all == null
+                ? Center(
+                    child:
+                        problem == null ? const BrandSpinner() : Text(problem!))
+                : ListView(children: [
+                    for (final c in shown)
+                      tile(
+                          nameOf(c),
+                          isGroup(c)
+                              ? (c['memberCount'] == null
+                                  ? 'Group'
+                                  : '${c['memberCount']} members')
+                              : 'Chat',
+                          photoOf(c),
+                          isGroup(c),
+                          ('chat', c['id'].toString(), false),
+                          ('chat', c['id'].toString(), true)),
+                    if (people.isNotEmpty && kind != 'groups') ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                        child: Text('More people',
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: inkMuted)),
+                      ),
+                      for (final u in people)
+                        tile(
+                            personName(u),
+                            (u['username'] ?? '').toString().isEmpty
+                                ? 'Member'
+                                : '@${u['username']}',
+                            u['profilePictureUrl'],
+                            false,
+                            ('user', u['id'].toString(), false),
+                            ('user', u['id'].toString(), true)),
+                    ],
+                    if (shown.isEmpty && people.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(40),
+                        child: Text(
+                            q.isEmpty
+                                ? 'No chats yet. Search for someone by name to call them.'
+                                : 'Nobody found. Try another name.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: inkMuted, height: 1.4)),
+                      ),
+                  ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// What to put on a new call link: a name, voice or video, and how long it works.
+class _NewLink extends StatefulWidget {
+  const _NewLink();
+  @override
+  State<_NewLink> createState() => _NewLinkState();
+}
+
+class _NewLinkState extends State<_NewLink> {
+  final title = TextEditingController();
+  bool video = true;
+  int? hours;
+
+  @override
+  void dispose() {
+    title.dispose();
+    super.dispose();
+  }
+
+  Widget label(String t) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 8),
+        child: Text(t,
+            style: TextStyle(
+                fontSize: 13, fontWeight: FontWeight.w700, color: inkMuted)),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Create a call link',
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: strong)),
+                const SizedBox(height: 6),
+                Text(
+                    'Anyone signed in to Brightforth can join with the link. Share it in a chat, by email or copy it.',
+                    style: TextStyle(color: inkMuted, height: 1.4)),
+                label('Name (optional)'),
+                TextField(
+                  controller: title,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                      hintText: 'Weekly check in', counterText: ''),
+                ),
+                label('Type'),
+                Row(children: [
+                  PillChip('Video',
+                      on: video, onTap: () => setState(() => video = true)),
+                  const SizedBox(width: 8),
+                  PillChip('Voice only',
+                      on: !video, onTap: () => setState(() => video = false)),
+                ]),
+                label('The link works for'),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final e in const {
+                    1: '1 hour',
+                    24: '1 day',
+                    168: '1 week',
+                    0: 'As long as allowed'
+                  }.entries)
+                    PillChip(e.value,
+                        on: (hours ?? 0) == e.key,
+                        onTap: () =>
+                            setState(() => hours = e.key == 0 ? null : e.key)),
+                ]),
+                const SizedBox(height: 22),
+                PillButton('Create link',
+                    icon: Icons.add_link,
+                    onTap: () => Navigator.pop(context, {
+                          'type': video ? 'VIDEO' : 'AUDIO',
+                          if (title.text.trim().isNotEmpty)
+                            'title': title.text.trim(),
+                          if (hours != null) 'expiresInHours': hours,
+                        })),
+              ]),
+        ),
+      );
+}
+
 class CallsTab extends StatefulWidget {
   const CallsTab({super.key});
   @override
@@ -582,21 +937,197 @@ class _CallsTabState extends State<CallsTab> {
     if (mounted) setState(() => version++);
   }
 
-  Future<void> newLink() => attempt(context, () async {
-        final call = await CallRepository.postCallsLinks({'type': 'VIDEO'});
-        await Clipboard.setData(
-            ClipboardData(text: call['linkUrl'].toString()));
-        if (mounted) toast(context, 'Call link copied');
+  Future<void> pickAndCall({required bool groupsOnly}) async {
+    final pick = await showModalBottomSheet<_Pick>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => _CallPicker(groupsOnly: groupsOnly),
+    );
+    if (pick == null || !mounted) return;
+    if (pick.$1 == 'chat') {
+      await startCall(context, pick.$2, video: pick.$3);
+    } else {
+      await callPerson(context, pick.$2, video: pick.$3);
+    }
+    reload();
+  }
+
+  Future<void> newLink() async {
+    final body = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => const _NewLink(),
+    );
+    if (body == null || !mounted) return;
+    await attempt(context, () async {
+      final call = await CallRepository.postCallsLinks(body);
+      reload();
+      if (mounted) await showLink(Map<String, dynamic>.from(call as Map));
+    });
+  }
+
+  Future<void> copyLink(Map<String, dynamic> call) async {
+    await Clipboard.setData(ClipboardData(text: call['linkUrl'].toString()));
+    if (mounted) toast(context, 'Link copied');
+  }
+
+  Future<void> emailLink(Map<String, dynamic> call) async {
+    final name = (call['title'] ?? 'Brightforth call').toString();
+    final subject = Uri.encodeComponent('Join my call: $name');
+    final body = Uri.encodeComponent('Join the call here:\n${call['linkUrl']}');
+    final uri = Uri.parse('mailto:?subject=$subject&body=$body');
+    final ok = await launchUrl(uri);
+    if (!ok && mounted) toast(context, 'No email app is set up on this device');
+  }
+
+  Future<void> sendInChat(Map<String, dynamic> call) async {
+    final chat = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => const _ChatPicker(),
+    );
+    if (chat == null || !mounted) return;
+    final name = (call['title'] ?? 'my call').toString();
+    await attempt(context, () async {
+      await ChatRepository.postMessages({
+        'chatId': chat,
+        'content': 'Join $name: ${call['linkUrl']}',
+      });
+      if (mounted) toast(context, 'Link sent');
+    });
+  }
+
+  Future<void> startNow(Map<String, dynamic> call) =>
+      attempt(context, () async {
+        final r = await CallRepository.postCallsJoin(call['id'], {});
+        if (mounted) await _enter(context, r);
         reload();
       });
 
+  Future<void> showLink(Map<String, dynamic> call) {
+    final video = call['type'] == 'VIDEO';
+    final ends = chatTime(call['linkExpiresAt']);
+    final url = (call['linkUrl'] ?? '').toString();
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent.withValues(alpha: 0.16)),
+                    child: Icon(
+                        video ? Icons.videocam_outlined : Icons.call_outlined,
+                        color: accent),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text((call['title'] ?? 'Call link').toString(),
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: strong)),
+                          if (ends != null)
+                            Text(
+                                'Works until ${chatDayLabel(ends)}, ${chatClock(ends)}',
+                                style:
+                                    TextStyle(fontSize: 13, color: inkMuted)),
+                        ]),
+                  ),
+                ]),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                      color: tint, borderRadius: BorderRadius.circular(14)),
+                  child: SelectableText(url,
+                      style: TextStyle(fontSize: 14, color: strong)),
+                ),
+                const SizedBox(height: 16),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  PillButton('Start now', icon: Icons.play_arrow, onTap: () {
+                    Navigator.pop(c);
+                    startNow(call);
+                  }),
+                  PillButton('Copy link',
+                      icon: Icons.copy,
+                      filled: false,
+                      onTap: () => copyLink(call)),
+                  PillButton('Send in a chat',
+                      icon: Icons.chat_bubble_outline,
+                      filled: false, onTap: () {
+                    Navigator.pop(c);
+                    sendInChat(call);
+                  }),
+                  PillButton('Email',
+                      icon: Icons.mail_outline,
+                      filled: false,
+                      onTap: () => emailLink(call)),
+                ]),
+              ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> join() async {
-    final v = await ask(context, 'Join a call', ['Call link or code']);
+    final v = await ask(context, 'Join with a link', ['Call link or code']);
     if (v == null || v[0].isEmpty || !mounted) return;
-    final code = v[0].split('/').where((s) => s.isNotEmpty).last;
+    final code =
+        Uri.encodeComponent(v[0].split('/').where((s) => s.isNotEmpty).last);
     await attempt(context, () async {
-      final r = await CallRepository.postCallsLinksJoin(
-          Uri.encodeComponent(code), {});
+      final pre = await Api.get('$messenger/calls/links/$code');
+      if (!mounted) return;
+      if (pre is Map) {
+        if (pre['joinable'] == false) {
+          toast(
+              context,
+              pre['full'] == true
+                  ? 'This call is full'
+                  : pre['locked'] == true
+                      ? 'The host has locked this call'
+                      : 'This call has ended or the link has expired');
+          return;
+        }
+        final host = (pre['hostName'] ?? 'someone').toString();
+        final n = (pre['participantCount'] ?? 0) as num;
+        final go = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: Text((pre['title'] ?? 'Join this call').toString()),
+                content: Text(
+                    'Hosted by $host. ${n == 0 ? 'Nobody has joined yet.' : n == 1 ? '1 person is in the call.' : '$n people are in the call.'}'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Join')),
+                ],
+              ),
+            ) ??
+            false;
+        if (!go || !mounted) return;
+      }
+      final r = await CallRepository.postCallsLinksJoin(code, {});
       if (mounted) await _enter(context, r);
       reload();
     });
@@ -613,38 +1144,99 @@ class _CallsTabState extends State<CallsTab> {
     return names.isEmpty ? 'Call' : names.join(', ');
   }
 
+  Widget tile(double width, IconData icon, String title, String sub,
+          VoidCallback onTap) =>
+      SizedBox(
+        width: width,
+        child: Material(
+          color: surface,
+          shape: softShape(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: accent.withValues(alpha: 0.14)),
+                      child: Icon(icon, color: accent, size: 22),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: strong)),
+                    const SizedBox(height: 2),
+                    Text(sub,
+                        maxLines: 2,
+                        style: TextStyle(
+                            fontSize: 12.5, height: 1.3, color: inkMuted)),
+                  ]),
+            ),
+          ),
+        ),
+      );
+
+  Widget actions() => LayoutBuilder(builder: (context, box) {
+        final w = (box.maxWidth - 10) / 2;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          tile(w, Icons.call_outlined, 'New call', 'Call a person or a group',
+              () => pickAndCall(groupsOnly: false)),
+          tile(w, Icons.groups_outlined, 'Group call',
+              'Ring everyone in a group', () => pickAndCall(groupsOnly: true)),
+          tile(w, Icons.add_link, 'Create link', 'Invite anyone with a link',
+              newLink),
+          tile(w, Icons.login, 'Join with a link', 'Paste a link or a code',
+              join),
+        ]);
+      });
+
   @override
   Widget build(BuildContext context) => Loader(
         key: ValueKey(version),
         searchHint: 'Search calls',
         load: () async => await CallRepository.getCalls() as List,
-        empty: 'No calls yet',
+        empty: 'No calls yet. Start one above.',
         header: (_) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              PillButton('New call link', icon: Icons.add_link, onTap: newLink),
-              const SizedBox(width: 8),
-              PillButton('Join with a link',
-                  icon: Icons.login, filled: false, onTap: join),
-              const SizedBox(width: 8),
-              PillButton('Clear history',
-                  icon: Icons.clear_all,
-                  filled: false,
-                  onTap: () => attempt(context, () async {
+          padding: const EdgeInsets.only(bottom: 6),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            actions(),
+            const SizedBox(height: 18),
+            Row(children: [
+              Expanded(
+                child: Text('Recent calls',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: strong)),
+              ),
+              TextButton(
+                  onPressed: () => attempt(context, () async {
                         await CallRepository.deleteCalls();
                         reload();
-                      })),
+                      }),
+                  child:
+                      Text('Clear history', style: TextStyle(color: inkMuted))),
             ]),
-          ),
+          ]),
         ),
         item: (c, x, _) {
           final open = ['RINGING', 'ACTIVE', 'WAITING'].contains(x['status']);
           final video = x['type'] == 'VIDEO';
           final link = x['kind'] == 'LINK';
+          final out = x['initiatorId'] == Api.user['id'];
           final status = x['status'].toString().toLowerCase();
           final stamp = ago(x['createdAt'] ?? x['startedAt'] ?? x['endedAt']);
+          final length = _spoken(((x['durationSeconds'] ?? 0) as num).toInt());
+          final chat = x['chatId']?.toString();
           return Column(children: [
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -679,8 +1271,9 @@ class _CallsTabState extends State<CallsTab> {
                         const SizedBox(height: 2),
                         Text(
                             [
-                              video ? 'Video' : 'Voice',
+                              if (!link) out ? 'Outgoing' : 'Incoming',
                               status,
+                              if (length.isNotEmpty) length,
                               if (stamp.isNotEmpty) stamp
                             ].join(', '),
                             maxLines: 1,
@@ -697,17 +1290,145 @@ class _CallsTabState extends State<CallsTab> {
                             reload();
                           }))
                 else
-                  IconButton(
-                      tooltip: 'Remove from history',
-                      icon: Icon(Icons.delete_outline, color: inkMuted),
-                      onPressed: () => attempt(c, () async {
+                  PopupMenuButton<String>(
+                    tooltip: 'More',
+                    icon: Icon(Icons.more_horiz, color: inkMuted),
+                    onSelected: (v) async {
+                      switch (v) {
+                        case 'voice':
+                          await startCall(c, chat!, video: false);
+                          reload();
+                        case 'video':
+                          await startCall(c, chat!, video: true);
+                          reload();
+                        case 'link':
+                          await showLink(Map<String, dynamic>.from(x));
+                        case 'remove':
+                          await attempt(c, () async {
                             await CallRepository.deleteCallsById(x['id']);
                             reload();
-                          })),
+                          });
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (chat != null && !link) ...[
+                        PopupMenuItem(
+                            value: 'voice', child: Text('Call back by voice')),
+                        PopupMenuItem(
+                            value: 'video', child: Text('Call back by video')),
+                      ],
+                      if (link && x['linkUrl'] != null)
+                        PopupMenuItem(
+                            value: 'link', child: Text('Share the link')),
+                      PopupMenuItem(
+                          value: 'remove', child: Text('Remove from history')),
+                    ],
+                  ),
               ]),
             ),
             Divider(height: 1, thickness: 1, color: inkLine),
           ]);
         },
       );
+}
+
+/// Picks one of your chats and returns its id.
+class _ChatPicker extends StatefulWidget {
+  const _ChatPicker();
+  @override
+  State<_ChatPicker> createState() => _ChatPickerState();
+}
+
+class _ChatPickerState extends State<_ChatPicker> {
+  List<Map<String, dynamic>>? chats;
+  String? problem;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      try {
+        final rows = await ChatRepository.getChats() as List;
+        if (mounted) {
+          setState(() => chats = [
+                for (final r in rows) Map<String, dynamic>.from(r as Map)
+              ]);
+        }
+      } catch (e) {
+        if (mounted) setState(() => problem = Api.message(e));
+      }
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = chats;
+    return FractionallySizedBox(
+      heightFactor: 0.7,
+      child: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Send to',
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      color: strong)),
+            ),
+          ),
+          Expanded(
+            child: all == null
+                ? Center(
+                    child:
+                        problem == null ? const BrandSpinner() : Text(problem!))
+                : all.isEmpty
+                    ? Center(
+                        child: Text('You have no chats yet',
+                            style: TextStyle(color: inkMuted)))
+                    : ListView(children: [
+                        for (final c in all)
+                          InkWell(
+                            onTap: () =>
+                                Navigator.pop(context, c['id'].toString()),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 8),
+                              child: Row(children: [
+                                avatar(
+                                    c['chatType'] == 'GROUP'
+                                        ? (c['groupName'] ?? 'Group').toString()
+                                        : personName(c['otherUser']),
+                                    group: c['chatType'] == 'GROUP',
+                                    radius: 22,
+                                    url: c['chatType'] == 'GROUP'
+                                        ? c['groupPhotoUrl']
+                                        : (c['otherUser'] is Map
+                                            ? c['otherUser']
+                                                ['profilePictureUrl']
+                                            : null)),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                      c['chatType'] == 'GROUP'
+                                          ? (c['groupName'] ?? 'Group')
+                                              .toString()
+                                          : personName(c['otherUser']),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: strong)),
+                                ),
+                              ]),
+                            ),
+                          ),
+                      ]),
+          ),
+        ]),
+      ),
+    );
+  }
 }
