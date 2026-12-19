@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/launch.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/brand.dart';
@@ -68,6 +69,10 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    if (Launch.activated) {
+      Launch.activated = false;
+      note = 'Your account is activated. Sign in to continue.';
+    }
     loadSocialProviders().then((v) {
       if (mounted) setState(() => providers = v);
     });

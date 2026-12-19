@@ -19,9 +19,11 @@ import 'features/auth/presentation/screens/login.dart';
 import 'features/account/presentation/screens/profile.dart';
 import 'features/wallet/presentation/screens/wallet.dart';
 import 'features/account/presentation/screens/sponsor.dart';
+import 'core/launch.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  Launch.read(args);
   await appearance.load();
   runApp(const Brightforth());
 }

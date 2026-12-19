@@ -1,7 +1,9 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/constants/countries.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../messenger/presentation/screens/chats.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
@@ -27,6 +29,7 @@ class _PersonScreenState extends State<PersonScreen> {
   final List<Map<String, dynamic>> posts = [];
   List<Map<String, dynamic>> reviewRows = [];
   List<Map<String, dynamic>> people = [];
+  Map<String, dynamic> contact = const {};
   final Set<String> followed = {};
   bool following = false;
   String tab = 'grid';
@@ -86,9 +89,17 @@ class _PersonScreenState extends State<PersonScreen> {
       } catch (_) {
         // Suggestions are a bonus.
       }
+      var details = <String, dynamic>{};
+      try {
+        details = Map<String, dynamic>.from(
+            await AuthRepository.getPerson(widget.userId) as Map);
+      } catch (_) {
+        // The page is still useful without the contact details.
+      }
       if (!mounted) return;
       setState(() {
         data = d;
+        contact = details;
         posts
           ..clear()
           ..addAll([
@@ -198,11 +209,33 @@ class _PersonScreenState extends State<PersonScreen> {
     ]);
   }
 
+  /// Email, phone and place, for each part the person has not hidden. Tapping one copies it.
+  List<Widget> contactChips() {
+    String text(String key) => (contact[key] ?? '').toString().trim();
+    final email = text('email');
+    final phone = text('phone');
+    final country = text('country');
+    final place = [
+      text('city'),
+      text('region'),
+      countries[country] ?? country,
+    ].where((s) => s.isNotEmpty).join(', ');
+    return [
+      if (email.isNotEmpty) ContactChip(Icons.mail_outline, email),
+      if (phone.isNotEmpty) ContactChip(Icons.phone_outlined, phone),
+      if (place.isNotEmpty) ContactChip(Icons.place_outlined, place),
+    ];
+  }
+
+  String text(String key) => (contact[key] ?? '').toString().trim();
+
   Widget header() {
     final d = data!;
     final p = profile;
     return ProfileHeader(
       name: (d['name'] ?? 'Member').toString(),
+      username: text('username'),
+      badges: contactChips(),
       headline: (p['headline'] ?? '').toString(),
       bio: (p['bio'] ?? '').toString(),
       location: (p['location'] ?? '').toString(),

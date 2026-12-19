@@ -34,10 +34,11 @@ entry="[Desktop Entry]
 Type=Application
 Name=Brightforth
 Comment=Get your ideas funded, clear a debt and build your network
-Exec=$bundle/brightforth_frontend
+Exec=\"$bundle/brightforth_frontend\" %u
 Icon=$icon
 Terminal=false
 Categories=Network;Finance;
+MimeType=x-scheme-handler/brightforth;
 StartupWMClass=$id"
 if [ "$(cat "$apps/$id.desktop" 2>/dev/null || true)" != "$entry" ]; then
   printf '%s\n' "$entry" > "$apps/$id.desktop"
@@ -45,6 +46,7 @@ if [ "$(cat "$apps/$id.desktop" 2>/dev/null || true)" != "$entry" ]; then
 fi
 if [ "$changed" = 1 ]; then
   update-desktop-database "$apps" 2>/dev/null || true
+  xdg-mime default "$id.desktop" x-scheme-handler/brightforth 2>/dev/null || true
   gtk-update-icon-cache -f -t "$data/icons/hicolor" 2>/dev/null || true
 fi
 [ "$quiet" = 1 ] || echo "Brightforth is in your application menu."

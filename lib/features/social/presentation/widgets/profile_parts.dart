@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -451,3 +452,24 @@ Future<void> setFollowing(String userId, bool follow) => follow
 
 /// The signed-in person's id, as text.
 String get myId => Api.user['id'].toString();
+
+/// One line of contact or place details, shown as a chip. Tapping it copies the text.
+class ContactChip extends StatelessWidget {
+  const ContactChip(this.icon, this.text, {super.key});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ActionChip(
+        avatar: Icon(icon, size: 18, color: accent),
+        label: Text(text),
+        backgroundColor: tint,
+        side: BorderSide(color: inkLine),
+        visualDensity: VisualDensity.compact,
+        tooltip: 'Copy',
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: text));
+          if (context.mounted) toast(context, 'Copied');
+        },
+      );
+}

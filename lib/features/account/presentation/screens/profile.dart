@@ -9,6 +9,7 @@ import '../../../../core/constants/countries.dart';
 import '../../../../core/ui/ui.dart';
 import 'appearance.dart';
 import 'change_username.dart';
+import 'visibility.dart';
 import 'edit_details.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../../core/widgets/sign_out.dart';
@@ -354,6 +355,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 action(Icons.edit_outlined, 'Edit my details', edit),
                 action(Icons.badge_outlined, 'Verify my identity', verify),
                 action(Icons.public, 'Edit public profile', publicProfile),
+                action(
+                    Icons.visibility_outlined,
+                    'What people see on my profile',
+                    () => editVisibility(context)),
                 action(Icons.auto_awesome_outlined, 'AI campaign coach', coach),
                 if (Api.user['activationRequired'] == true)
                   Card(
