@@ -312,4 +312,26 @@ class WalletRepository {
   static Future<Map<String, dynamic>> postPochiWithdrawal(Object? body,
           {String? key}) async =>
       _map(await Api.post('$wallet/disbursements/b2pochi', body, key: key));
+
+  /// Looks up which business a till or paybill belongs to. An answer that cannot be read comes back as {found: false, message}.
+  static Future<Map<String, dynamic>> postOrgOwner(
+      String kind, String number) async {
+    final r = await Api.post(
+        '$wallet/wallet/org-owner/check', {'kind': kind, 'number': number});
+    final d = _data(r);
+    if (d is Map) return Map<String, dynamic>.from(d);
+    return {
+      'found': false,
+      'message': (r is Map ? r['message'] : null) ??
+          'This number could not be checked',
+    };
+  }
+
+  static Future<Map<String, dynamic>> postBusinessWithdrawal(Object? body,
+          {String? key}) async =>
+      _map(await Api.post('$wallet/disbursements/b2b', body, key: key));
+
+  /// For each person found in a search: whether they have a wallet that can receive money, and their email with the middle hidden.
+  static Future<List<dynamic>> postPeopleResolve(List<String> ids) async =>
+      _list(await Api.post('$wallet/wallet/people/resolve', {'userIds': ids}));
 }

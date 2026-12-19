@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'business_form.dart';
 import 'wallet_missing.dart';
 
 const _green = Color(0xFF1B8F5A);
@@ -328,6 +329,14 @@ class _GatewaysTabState extends State<GatewaysTab> {
 
   String _describe(Map<String, dynamic> p) {
     final d = _details(p);
+    if (p['provider'] == 'MPESA_TILL' || p['provider'] == 'MPESA_PAYBILL') {
+      final org = d['organizationName'] ?? '';
+      final account = d['accountReference'] ?? '';
+      final what = p['provider'] == 'MPESA_TILL'
+          ? 'Till ${d['number']}'
+          : 'Paybill ${d['number']}${account.isEmpty ? '' : ', account $account'}';
+      return org.isEmpty ? what : '$org, $what';
+    }
     if (p['provider'] == 'NOWPAYMENTS') {
       final addr = d['destination'] ?? '';
       final short = addr.length > 14
@@ -388,6 +397,13 @@ class _GatewaysTabState extends State<GatewaysTab> {
       'flutterwaveAccountBank': v[3],
       if (v[4].isNotEmpty) 'flutterwaveBeneficiaryName': v[4],
     });
+  }
+
+  Future<void> _addBusiness(String kind) async {
+    final b = await showBusinessForm(context, kind: kind);
+    if (b == null || !mounted) return;
+    final name = b.name.isEmpty ? b.organization : b.name;
+    await _savePayee(name, b.provider, b.details);
   }
 
   Future<void> _addCrypto() async {
@@ -458,6 +474,8 @@ class _GatewaysTabState extends State<GatewaysTab> {
         : 'No card saved yet';
     final flutterwave = _of('FLUTTERWAVE');
     final crypto = _of('NOWPAYMENTS');
+    final tills = _of('MPESA_TILL');
+    final paybills = _of('MPESA_PAYBILL');
     return RefreshIndicator(
       onRefresh: load,
       child: ListView(
@@ -498,6 +516,27 @@ class _GatewaysTabState extends State<GatewaysTab> {
                     if (pochi.isNotEmpty)
                       _Mini('Remove', () => _removePhone(true), danger: true),
                   ]),
+              _gap(),
+              _Line('Till numbers',
+                  tills.isEmpty ? 'None saved' : '${tills.length} saved',
+                  note:
+                      'Pay shops and businesses from your wallet. M-Pesa confirms the business name before you save one.',
+                  actions: [
+                    _Mini('Add a till', () => _addBusiness('TILL')),
+                  ]),
+              _gap(),
+              if (tills.isNotEmpty) _recipients('MPESA_TILL'),
+              _Line('Paybills',
+                  paybills.isEmpty ? 'None saved' : '${paybills.length} saved',
+                  note:
+                      'Pay bills and services. Save the account number too, or type it each time.',
+                  actions: [
+                    _Mini('Add a paybill', () => _addBusiness('PAYBILL')),
+                  ]),
+              if (paybills.isNotEmpty) ...[
+                _gap(),
+                _recipients('MPESA_PAYBILL'),
+              ],
             ],
           ),
           SizedBox(height: 14),

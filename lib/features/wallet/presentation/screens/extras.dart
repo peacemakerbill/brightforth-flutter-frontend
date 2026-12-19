@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../messenger/presentation/widgets/people.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'people_picker.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -260,22 +262,23 @@ class _RequestsSheetState extends _SheetState<RequestsSheet> {
   }
 
   Future<void> create() async {
-    final v = await ask(context, 'Ask someone to pay', [
-      'Amount in USD',
-      'What it is for (optional)',
-      'Their wallet email (optional, only they can then pay it)',
-    ]);
+    final v = await showPanel<_NewRequest>(context,
+        title: 'Ask someone to pay',
+        subtitle:
+            'You get a link to share. If you choose a person, they also get a notice in their wallet.',
+        icon: Icons.request_quote_outlined,
+        builder: (c) => _RequestForm());
     if (v == null || !mounted) return;
-    final amount = _amount(v[0]);
-    if (amount <= 0) {
-      toast(context, 'Enter an amount');
-      return;
-    }
+    final amount = v.amount;
     await run(() async {
+      final who = v.payer;
       final r = await WalletRepository.postRequest({
         'amount': amount,
-        if (v[1].trim().isNotEmpty) 'note': v[1].trim(),
-        if (v[2].trim().isNotEmpty) 'payerEmail': v[2].trim(),
+        if (v.note.trim().isNotEmpty) 'note': v.note.trim(),
+        if (who != null && who.userId != null)
+          'payerUserId': who.userId
+        else if (who != null && who.email.isNotEmpty)
+          'payerEmail': who.email,
       });
       final code = '${r['code']}';
       await Clipboard.setData(ClipboardData(text: requestLink(code)));
@@ -768,4 +771,132 @@ class _NotificationsSheetState extends _SheetState<NotificationsSheet> {
           ],
         ],
       );
+}
+
+class _NewRequest {
+  const _NewRequest(this.amount, this.note, this.payer);
+  final double amount;
+  final String note;
+  final WalletPerson? payer;
+}
+
+/// The form for asking someone to pay: the amount, what it is for, and optionally who should pay, found by searching.
+class _RequestForm extends StatefulWidget {
+  const _RequestForm();
+  @override
+  State<_RequestForm> createState() => _RequestFormState();
+}
+
+class _RequestFormState extends State<_RequestForm> {
+  final amount = TextEditingController();
+  final note = TextEditingController();
+  WalletPerson? payer;
+
+  @override
+  void dispose() {
+    amount.dispose();
+    note.dispose();
+    super.dispose();
+  }
+
+  bool get ready => _amount(amount.text) > 0;
+
+  Future<void> choose() async {
+    final who = await pickWalletPerson(context, title: 'Who should pay?');
+    if (who != null && mounted) setState(() => payer = who);
+  }
+
+  Widget label(String text) => Padding(
+        padding: EdgeInsets.only(left: 4, bottom: 6, top: 14),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 13.5, fontWeight: FontWeight.w700, color: strong)),
+      );
+
+  Widget who() {
+    final w = payer;
+    return Material(
+      color: tint,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: choose,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            if (w == null)
+              CircleAvatar(
+                  radius: 22,
+                  backgroundColor: surface,
+                  child: Icon(Icons.link, color: strong))
+            else
+              avatar(w.name, radius: 22, url: w.avatarUrl),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(w == null ? 'Anyone with the link' : w.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: strong)),
+                    Text(
+                        w == null
+                            ? 'Tap to choose one person instead'
+                            : (w.line.isEmpty
+                                ? 'Only they can pay it'
+                                : w.line),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: inkMuted)),
+                  ]),
+            ),
+            if (w != null)
+              IconButton(
+                  tooltip: 'Let anyone pay',
+                  icon: Icon(Icons.close, size: 20, color: inkMuted),
+                  onPressed: () => setState(() => payer = null))
+            else
+              Icon(Icons.chevron_right, color: inkMuted),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        label('Amount in USD'),
+        TextField(
+          controller: amount,
+          autofocus: true,
+          keyboardType: TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+              hintText: '0.00', prefixIcon: Icon(Icons.attach_money)),
+        ),
+        label('What it is for'),
+        TextField(
+          controller: note,
+          maxLength: 140,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+              hintText: 'Optional, for example Dinner on Friday',
+              counterText: '',
+              prefixIcon: Icon(Icons.notes)),
+        ),
+        label('Who should pay'),
+        who(),
+        SizedBox(height: 18),
+        PanelActions(
+            onConfirm: ready
+                ? () => Navigator.pop(context,
+                    _NewRequest(_amount(amount.text), note.text, payer))
+                : null,
+            confirm: 'Create request'),
+      ]);
 }

@@ -8,9 +8,11 @@ import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'business_form.dart';
 import 'extras.dart';
 import 'gateways.dart';
 import 'history.dart';
+import 'people_picker.dart';
 import 'wallet_missing.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
@@ -82,6 +84,8 @@ const _depositMethods = {
 const _withdrawMethods = {
   'MPESA': 'M-Pesa',
   'POCHI': 'M-Pesa Pochi la Biashara',
+  'TILL': 'M-Pesa till number',
+  'PAYBILL': 'M-Pesa paybill',
   'STRIPE': 'Stripe (bank account)',
   'PAYPAL': 'PayPal',
   'FLUTTERWAVE': 'Flutterwave (bank or mobile money)',
@@ -91,6 +95,8 @@ const _withdrawMethods = {
 const _gatewayIcons = {
   'MPESA': Icons.phone_android,
   'POCHI': Icons.storefront_outlined,
+  'TILL': Icons.point_of_sale,
+  'PAYBILL': Icons.receipt_long_outlined,
   'STRIPE': Icons.credit_card,
   'PAYPAL': Icons.alternate_email,
   'FLUTTERWAVE': Icons.swap_horiz,
@@ -550,11 +556,12 @@ class _BalanceState extends State<_Balance> {
     final method =
         await _pick(context, 'Withdraw to', _withdrawMethods, unavailable: {
       ...noWithdraw,
-      if (noWithdraw.contains('MPESA')) 'POCHI',
+      if (noWithdraw.contains('MPESA')) ...['POCHI', 'TILL', 'PAYBILL'],
     });
     if (method == null || !mounted) return;
     final body = <String, dynamic>{'provider': method, 'currency': 'USD'};
     Map<String, String>? fresh;
+    BusinessDetails? keepBusiness;
     switch (method) {
       case 'MPESA':
         if ((me['mpesaPhoneNumber'] ?? '').toString().isEmpty &&
@@ -575,6 +582,35 @@ class _BalanceState extends State<_Balance> {
             context, 'Withdraw to Pochi la Biashara', ['Amount in USD']);
         if (w8 == null) return;
         body['amount'] = _number(w8[0]);
+      case 'TILL':
+      case 'PAYBILL':
+        final chosen = await _pickBusiness(method);
+        if (chosen == null || !mounted) return;
+        final biz = chosen.$1;
+        if (chosen.$2) keepBusiness = biz;
+        final needAccount = !biz.till && biz.account.isEmpty;
+        final w9 = await askForm(
+            context,
+            'Pay ${biz.organization}',
+            [
+              PanelField('Amount in USD',
+                  keyboard: TextInputType.numberWithOptions(decimal: true)),
+              if (needAccount) PanelField('Account number to pay into'),
+            ],
+            subtitle: biz.label,
+            confirm: 'Continue',
+            icon: Icons.storefront_outlined);
+        if (w9 == null || !mounted) return;
+        final account =
+            biz.till ? '' : (biz.account.isNotEmpty ? biz.account : w9[1]);
+        if (!biz.till && account.isEmpty) {
+          toast(context, 'Enter the account number to pay into');
+          return;
+        }
+        body['amount'] = _number(w9[0]);
+        body['kind'] = method;
+        body['number'] = biz.number;
+        if (account.isNotEmpty) body['accountReference'] = account;
       case 'STRIPE':
         if (!await _stripeReady() || !mounted) return;
         final w5 = await ask(
@@ -656,8 +692,13 @@ class _BalanceState extends State<_Balance> {
       toast(context, 'Enter an amount');
       return;
     }
-    if (!await _confirmQuote('WITHDRAWAL', method == 'POCHI' ? 'MPESA' : method,
-            body['amount'] as double, body['currency'] as String) ||
+    if (!await _confirmQuote(
+            'WITHDRAWAL',
+            (method == 'POCHI' || method == 'TILL' || method == 'PAYBILL')
+                ? 'MPESA'
+                : method,
+            body['amount'] as double,
+            body['currency'] as String) ||
         !mounted) {
       return;
     }
@@ -672,6 +713,9 @@ class _BalanceState extends State<_Balance> {
         if (method == 'POCHI') {
           body.remove('provider');
           r = await WalletRepository.postPochiWithdrawal(body, key: key);
+        } else if (method == 'TILL' || method == 'PAYBILL') {
+          body.remove('provider');
+          r = await WalletRepository.postBusinessWithdrawal(body, key: key);
         } else {
           r = await WalletRepository.postWithdrawal(body, key: key);
         }
@@ -684,45 +728,114 @@ class _BalanceState extends State<_Balance> {
       await refresh();
     });
     if (paid && toKeep != null && mounted) await _offerSave(method, toKeep);
+    final toKeepBusiness = keepBusiness;
+    if (paid && toKeepBusiness != null && mounted) {
+      await _offerKeepBusiness(toKeepBusiness);
+    }
+  }
+
+  /// The saved till or paybill to pay, or the form for a new one. The second value is true for a new one.
+  Future<(BusinessDetails, bool)?> _pickBusiness(String method) async {
+    final provider = method == 'TILL' ? 'MPESA_TILL' : 'MPESA_PAYBILL';
+    List<dynamic> list = const [];
+    try {
+      list = await WalletRepository.getPayees();
+    } catch (_) {
+      // Without the list the number is simply typed in.
+    }
+    final saved = <BusinessDetails>[];
+    for (final p in list) {
+      if (p is! Map || p['provider'] != provider) continue;
+      final b = BusinessDetails.fromPayee(Map<String, dynamic>.from(p));
+      if (b != null) saved.add(b);
+    }
+    if (saved.isNotEmpty) {
+      if (!mounted) return null;
+      final index = await pickOne<int>(context,
+          method == 'TILL' ? 'Pay which till?' : 'Pay which paybill?', [
+        for (var i = 0; i < saved.length; i++)
+          PickOption<int>(
+              i, saved[i].name.isEmpty ? saved[i].organization : saved[i].name,
+              subtitle: '${saved[i].organization}, ${saved[i].label}',
+              icon: Icons.storefront_outlined),
+        PickOption<int>(
+            -1, method == 'TILL' ? 'A different till' : 'A different paybill',
+            icon: Icons.add),
+      ]);
+      if (index == null || !mounted) return null;
+      if (index >= 0) return (saved[index], false);
+    }
+    if (!mounted) return null;
+    final b = await showBusinessForm(context,
+        kind: method, lockKind: true, confirm: 'Continue');
+    return b == null ? null : (b, true);
+  }
+
+  /// After a payment to a new till or paybill, offers to keep it for next time.
+  Future<void> _offerKeepBusiness(BusinessDetails b) async {
+    final yes = await confirmPanel(context,
+        title: 'Keep ${b.organization}?',
+        message:
+            'Save this ${b.till ? 'till' : 'paybill'} so you can pay it again in two taps.',
+        confirm: 'Save',
+        cancel: 'Not now',
+        icon: Icons.bookmark_add_outlined);
+    if (!yes || !mounted) return;
+    final name = b.organization.length > 40
+        ? b.organization.substring(0, 40)
+        : b.organization;
+    await attempt(context, () async {
+      await WalletRepository.postPayee(
+          {'name': name, 'provider': b.provider, 'details': b.details});
+      if (mounted) toast(context, 'Saved under Payment gateways');
+    });
   }
 
   Future<void> send() async {
-    final known = await _pickRecipient('WALLET');
-    if (known == null || !mounted) return;
-    final saved = known.name.isNotEmpty;
-    final typed = await ask(
+    final who = await pickWalletPerson(context, title: 'Send money to');
+    if (who == null || !mounted) return;
+    final typed = await askForm(
         context,
-        saved ? 'Send to ${known.name}' : 'Send money to another wallet',
-        [if (!saved) 'Their email', 'Amount in USD', 'Note (optional)']);
+        'Send to ${who.name}',
+        [
+          PanelField('Amount in USD',
+              keyboard: TextInputType.numberWithOptions(decimal: true)),
+          PanelField('Note', hint: 'Optional, they will see it'),
+        ],
+        subtitle: who.line,
+        confirm: 'Continue',
+        icon: Icons.north_east);
     if (typed == null || !mounted) return;
-    final v = saved ? [known.details['email'] ?? '', ...typed] : typed;
-    final amount = _number(v[1]);
-    if (v[0].isEmpty || amount <= 0) {
-      toast(context, 'Enter their email and an amount');
+    final amount = _number(typed[0]);
+    if (amount <= 0) {
+      toast(context, 'Enter an amount');
       return;
     }
     if (!await _confirmQuote('TRANSFER', 'WALLET', amount, 'USD') || !mounted) {
       return;
     }
-    final slot = 'send:${v.join(':')}';
+    final slot = 'send:${who.key}:${typed.join(':')}';
     final key = keys.putIfAbsent(slot, Api.newKey);
     var sent = false;
     await attempt(context, () async {
       await confirmed(context, () async {
         await WalletRepository.postTransfer({
-          'recipientAccountNumber': v[0],
+          if (who.userId != null)
+            'recipientUserId': who.userId
+          else
+            'recipientAccountNumber': who.email,
           'amount': amount,
-          if (v[2].isNotEmpty) 'description': v[2],
+          if (typed[1].isNotEmpty) 'description': typed[1],
           'reference': key,
         }, key: key);
       });
       keys.remove(slot);
       sent = true;
-      if (mounted) toast(context, 'Sent');
+      if (mounted) toast(context, 'Sent to ${who.name}');
       await refresh();
     });
-    if (sent && !saved && mounted) {
-      await _offerSave('WALLET', {'email': v[0].trim()});
+    if (sent && who.typed && who.name == who.email && mounted) {
+      await _offerSave('WALLET', {'email': who.email.trim()});
     }
   }
 

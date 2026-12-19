@@ -114,4 +114,11 @@ class SocialRepository {
 
   static Future<dynamic> getPeopleSuggested() =>
       Api.get('$social/people/suggested');
+
+  /// The picture each person uses, by user id. People without one are left out.
+  static Future<Map<String, dynamic>> getAvatars(List<String> ids) async {
+    final r = await Api.get(
+        '$social/profiles/avatars?ids=${Uri.encodeQueryComponent(ids.join(','))}');
+    return r is Map ? Map<String, dynamic>.from(r) : <String, dynamic>{};
+  }
 }
