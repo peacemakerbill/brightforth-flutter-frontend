@@ -1,3 +1,4 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
@@ -958,36 +959,19 @@ class _CallsTabState extends State<CallsTab> {
     });
   }
 
-  Future<void> copyLink(Map<String, dynamic> call) async {
-    await Clipboard.setData(ClipboardData(text: call['linkUrl'].toString()));
-    if (mounted) toast(context, 'Link copied');
-  }
+  Future<void> copyLink(Map<String, dynamic> call) =>
+      copyLinkText(context, call['linkUrl'].toString());
 
-  Future<void> emailLink(Map<String, dynamic> call) async {
-    final name = (call['title'] ?? 'Brightforth call').toString();
-    final subject = Uri.encodeComponent('Join my call: $name');
-    final body = Uri.encodeComponent('Join the call here:\n${call['linkUrl']}');
-    final uri = Uri.parse('mailto:?subject=$subject&body=$body');
-    final ok = await launchUrl(uri);
-    if (!ok && mounted) toast(context, 'No email app is set up on this device');
-  }
+  Future<void> emailLink(Map<String, dynamic> call) => emailLinkTo(
+      context, call['title']?.toString(), call['linkUrl'].toString());
 
-  Future<void> sendInChat(Map<String, dynamic> call) async {
-    final chat = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (c) => const _ChatPicker(),
-    );
-    if (chat == null || !mounted) return;
-    final name = (call['title'] ?? 'my call').toString();
-    await attempt(context, () async {
-      await ChatRepository.postMessages({
-        'chatId': chat,
-        'content': 'Join $name: ${call['linkUrl']}',
-      });
-      if (mounted) toast(context, 'Link sent');
-    });
+  Future<void> sendInChat(Map<String, dynamic> call) => sendLinkInChat(
+      context, call['title']?.toString(), call['linkUrl'].toString());
+
+  Future<void> openLinks() async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const CallLinksScreen()));
+    reload();
   }
 
   Future<void> startNow(Map<String, dynamic> call) =>
@@ -1070,6 +1054,11 @@ class _CallsTabState extends State<CallsTab> {
                       icon: Icons.mail_outline,
                       filled: false,
                       onTap: () => emailLink(call)),
+                  PillButton('Manage links', icon: Icons.link, filled: false,
+                      onTap: () {
+                    Navigator.pop(c);
+                    openLinks();
+                  }),
                 ]),
               ]),
         ),
@@ -1187,6 +1176,8 @@ class _CallsTabState extends State<CallsTab> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             actions(),
+            const SizedBox(height: 18),
+            CallLinksStrip(key: ValueKey(version), onOpen: openLinks),
             const SizedBox(height: 18),
             Row(children: [
               Expanded(
@@ -1407,6 +1398,555 @@ class _ChatPickerState extends State<_ChatPicker> {
           ),
         ]),
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ the links the person made
+
+String _span(int hours) {
+  if (hours >= 24 && hours % 24 == 0) {
+    final d = hours ~/ 24;
+    return d == 1 ? '1 day' : '$d days';
+  }
+  return hours == 1 ? '1 hour' : '$hours hours';
+}
+
+Future<void> copyLinkText(BuildContext context, String url) async {
+  await Clipboard.setData(ClipboardData(text: url));
+  if (context.mounted) toast(context, 'Link copied');
+}
+
+Future<void> emailLinkTo(
+    BuildContext context, String? title, String url) async {
+  final name = (title == null || title.isEmpty) ? 'Brightforth call' : title;
+  final subject = Uri.encodeComponent('Join my call: $name');
+  final body = Uri.encodeComponent('Join the call here:\n$url');
+  final ok = await launchUrl(Uri.parse('mailto:?subject=$subject&body=$body'));
+  if (!ok && context.mounted) {
+    toast(context, 'No email app is set up on this device');
+  }
+}
+
+Future<void> sendLinkInChat(
+    BuildContext context, String? title, String url) async {
+  final chat = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (c) => const _ChatPicker(),
+  );
+  if (chat == null || !context.mounted) return;
+  final name = (title == null || title.isEmpty) ? 'my call' : title;
+  await attempt(context, () async {
+    await ChatRepository.postMessages(
+        {'chatId': chat, 'content': 'Join $name: $url'});
+    if (context.mounted) toast(context, 'Link sent');
+  });
+}
+
+(String, Color) _linkState(String state) => switch (state) {
+      'ACTIVE' => ('Active', accent),
+      'EXPIRED' => ('Expired', inkMuted),
+      'REVOKED' => ('Revoked', coral),
+      _ => ('Ended', inkMuted),
+    };
+
+Widget _statePill(String state) {
+  final (label, color) = _linkState(state);
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+    decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(20)),
+    child: Text(label,
+        style: TextStyle(
+            fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
+  );
+}
+
+/// Runs one change to a link and says so. True when it worked.
+Future<bool> _change(
+    BuildContext context, Future<dynamic> Function() job, String done) async {
+  var ok = false;
+  await attempt(context, () async {
+    await job();
+    ok = true;
+  });
+  if (ok && context.mounted) toast(context, done);
+  return ok;
+}
+
+/// Everything the person can do with one of their links. True when the link changed, so the list should be read again.
+Future<bool> manageLink(BuildContext context, Map<String, dynamic> link) async {
+  final state = (link['state'] ?? 'ENDED').toString();
+  final live = state == 'ACTIVE';
+  final url = (link['url'] ?? '').toString();
+  final id = link['id'].toString();
+  final locked = link['locked'] == true;
+  final name = (link['title'] ?? '').toString();
+  final people = [
+    for (final x in (link['people'] as List? ?? const [])) x.toString()
+  ];
+  final joinedNow = ((link['joinedNow'] ?? 0) as num).toInt();
+  final joins = ((link['totalJoins'] ?? 0) as num).toInt();
+  final ends = chatTime(link['expiresAt']);
+  final made = chatTime(link['createdAt']);
+
+  final choice = await showPanel<String>(context,
+      title: name.isEmpty ? 'Call link' : name,
+      subtitle: made == null
+          ? null
+          : 'Made ${chatDayLabel(made)}, ${chatClock(made)}',
+      icon: link['type'] == 'VIDEO'
+          ? Icons.videocam_outlined
+          : Icons.call_outlined,
+      maxWidth: 520, builder: (c) {
+    Widget action(IconData icon, String title, String key,
+            {String? sub, bool danger = false}) =>
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, color: danger ? coral : accent),
+          title: Text(title,
+              style: TextStyle(
+                  fontWeight: FontWeight.w600, color: danger ? coral : strong)),
+          subtitle: sub == null ? null : Text(sub),
+          onTap: () => Navigator.pop(c, key),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        _statePill(state),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+              [
+                if (ends != null)
+                  live
+                      ? 'Works until ${chatDayLabel(ends)}, ${chatClock(ends)}'
+                      : 'Ran out ${chatDayLabel(ends)}, ${chatClock(ends)}',
+                if (joinedNow > 0) '$joinedNow in the call now',
+              ].join(', '),
+              style: TextStyle(fontSize: 13.5, color: inkMuted)),
+        ),
+      ]),
+      if (live)
+        Container(
+          margin: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+              color: tint, borderRadius: BorderRadius.circular(14)),
+          child: SelectableText(url,
+              style: TextStyle(fontSize: 14, color: strong)),
+        ),
+      if (joins > 0 || people.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: PanelNote(
+              [
+                joins == 1 ? 'Joined 1 time' : 'Joined $joins times',
+                if (people.isNotEmpty) people.take(8).join(', '),
+              ].join('. '),
+              icon: Icons.group_outlined),
+        ),
+      const SizedBox(height: 8),
+      if (live) ...[
+        action(Icons.play_arrow, 'Start now', 'start',
+            sub: 'Join the call yourself'),
+        action(Icons.copy, 'Copy link', 'copy'),
+        action(Icons.chat_bubble_outline, 'Send in a chat', 'chat'),
+        action(Icons.mail_outline, 'Email', 'email'),
+      ],
+      if (state != 'REVOKED')
+        action(Icons.update, live ? 'Extend' : 'Open again', 'extend',
+            sub: live
+                ? 'Keep it working for longer'
+                : 'Make it work again for a while'),
+      action(Icons.edit_outlined, 'Rename', 'rename'),
+      if (live)
+        action(locked ? Icons.lock_open_outlined : Icons.lock_outline,
+            locked ? 'Let new people join' : 'Stop new people joining', 'lock',
+            sub: 'People already in the call can stay'),
+      if (live)
+        action(Icons.link_off, 'Revoke link', 'revoke',
+            sub: 'It stops working now and the call ends', danger: true),
+      action(Icons.delete_outline, 'Delete', 'delete',
+          sub: 'Remove it from your list', danger: true),
+    ]);
+  });
+  if (choice == null || !context.mounted) return false;
+
+  switch (choice) {
+    case 'start':
+      await attempt(context, () async {
+        final r = await CallRepository.postCallsJoin(id, {});
+        if (context.mounted) await _enter(context, r);
+      });
+      return true;
+    case 'copy':
+      await copyLinkText(context, url);
+      return false;
+    case 'chat':
+      await sendLinkInChat(context, name, url);
+      return false;
+    case 'email':
+      await emailLinkTo(context, name, url);
+      return false;
+    case 'extend':
+      final most = ((link['maxHours'] ?? 168) as num).toInt();
+      final steps = <int, String>{
+        for (final e in const {1: '1 hour', 24: '1 day', 72: '3 days'}.entries)
+          if (e.key < most) e.key: e.value
+      };
+      steps[most] = 'The longest allowed (${_span(most)})';
+      final hours = await pickOne<int>(
+          context,
+          live ? 'Extend by' : 'Open again for',
+          [for (final e in steps.entries) PickOption<int>(e.key, e.value)],
+          icon: Icons.update);
+      if (hours == null || !context.mounted) return false;
+      return _change(
+          context,
+          () => CallRepository.postCallsLinksExtend(id, {'hours': hours}),
+          live ? 'Link extended' : 'The link works again');
+    case 'rename':
+      final v = await askForm(
+          context,
+          'Rename link',
+          [
+            PanelField('Name',
+                initial: name, hint: 'Weekly check in', maxLength: 80)
+          ],
+          confirm: 'Save',
+          icon: Icons.edit_outlined);
+      if (v == null || !context.mounted) return false;
+      return _change(
+          context,
+          () => CallRepository.putCallsLinksById(id, {'title': v[0]}),
+          'Name saved');
+    case 'lock':
+      return _change(
+          context,
+          () => CallRepository.postCallsLock(id, {'locked': !locked}),
+          locked ? 'New people can join again' : 'No one new can join');
+    case 'revoke':
+      final yes = await confirmPanel(context,
+          title: 'Revoke this link?',
+          message:
+              'It stops working straight away, and anyone in the call is disconnected.',
+          confirm: 'Revoke',
+          danger: true,
+          icon: Icons.link_off);
+      if (!yes || !context.mounted) return false;
+      return _change(context, () => CallRepository.postCallsLinksRevoke(id, {}),
+          'Link revoked');
+    case 'delete':
+      final sure = await confirmPanel(context,
+          title: 'Delete this link?',
+          message: live
+              ? 'It stops working, and it is removed from your list.'
+              : 'It is removed from your list.',
+          confirm: 'Delete',
+          danger: true,
+          icon: Icons.delete_outline);
+      if (!sure || !context.mounted) return false;
+      return _change(context, () => CallRepository.deleteCallsLinksById(id),
+          'Link deleted');
+    default:
+      return false;
+  }
+}
+
+/// One link in a list: what it is, how it stands and a button to copy it. Tapping it opens everything that can be done.
+class _LinkTile extends StatelessWidget {
+  const _LinkTile({required this.link, required this.onChanged});
+  final Map<String, dynamic> link;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = (link['state'] ?? 'ENDED').toString();
+    final live = state == 'ACTIVE';
+    final url = (link['url'] ?? '').toString();
+    final name = (link['title'] ?? '').toString();
+    final ends = chatTime(link['expiresAt']);
+    final joinedNow = ((link['joinedNow'] ?? 0) as num).toInt();
+    final joins = ((link['totalJoins'] ?? 0) as num).toInt();
+    final meta = [
+      if (ends != null)
+        live
+            ? 'Until ${chatDayLabel(ends)}, ${chatClock(ends)}'
+            : 'Ran out ${chatDayLabel(ends)}, ${chatClock(ends)}',
+      if (joinedNow > 0) '$joinedNow in the call',
+      if (joins > 0) (joins == 1 ? '1 join' : '$joins joins'),
+    ].join(', ');
+    return Material(
+      color: surface,
+      shape: softShape(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () async {
+          if (await manageLink(context, link)) onChanged();
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: live ? accent.withValues(alpha: 0.16) : tint),
+              child: Icon(
+                  link['type'] == 'VIDEO'
+                      ? Icons.videocam_outlined
+                      : Icons.call_outlined,
+                  color: live ? accent : inkMuted,
+                  size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Flexible(
+                        child: Text(name.isEmpty ? 'Call link' : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: strong)),
+                      ),
+                      const SizedBox(width: 8),
+                      _statePill(state),
+                    ]),
+                    if (meta.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(meta,
+                            style: TextStyle(fontSize: 12.5, color: inkMuted)),
+                      ),
+                    if (live)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Text(url,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: inkMuted)),
+                      ),
+                  ]),
+            ),
+            if (live)
+              IconButton(
+                  tooltip: 'Copy link',
+                  icon: const Icon(Icons.copy, size: 20),
+                  onPressed: () => copyLinkText(context, url))
+            else
+              const Icon(Icons.chevron_right),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A short list of the links that work, on the Calls tab, so they are always there to copy or manage.
+class CallLinksStrip extends StatefulWidget {
+  const CallLinksStrip({super.key, required this.onOpen});
+  final VoidCallback onOpen;
+  @override
+  State<CallLinksStrip> createState() => _CallLinksStripState();
+}
+
+class _CallLinksStripState extends State<CallLinksStrip> {
+  List<Map<String, dynamic>>? links;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final rows = await CallRepository.getCallsLinksMine() as List;
+      if (!mounted) return;
+      setState(() =>
+          links = [for (final r in rows) Map<String, dynamic>.from(r as Map)]);
+    } catch (_) {
+      if (mounted) setState(() => links = []);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = links;
+    final live = [
+      for (final l in all ?? const <Map<String, dynamic>>[])
+        if (l['state'] == 'ACTIVE') l
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(
+          child: Text('Your call links',
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w700, color: strong)),
+        ),
+        TextButton(
+            onPressed: widget.onOpen,
+            child: Text(
+                all == null || all.isEmpty
+                    ? 'Open'
+                    : 'Manage all (${all.length})',
+                style: TextStyle(color: accent))),
+      ]),
+      if (all != null && live.isEmpty)
+        Text(
+            all.isEmpty
+                ? 'Links you create stay here, so you can copy, extend or revoke them later.'
+                : 'None of your links works right now. Open the list to bring one back.',
+            style: TextStyle(fontSize: 13.5, height: 1.4, color: inkMuted))
+      else
+        for (final l in live.take(3))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _LinkTile(link: l, onChanged: load),
+          ),
+    ]);
+  }
+}
+
+/// Every link the person made, with its state, and what can be done with each: copy, share, extend, rename, lock, revoke, delete.
+class CallLinksScreen extends StatefulWidget {
+  const CallLinksScreen({super.key});
+  @override
+  State<CallLinksScreen> createState() => _CallLinksScreenState();
+}
+
+class _CallLinksScreenState extends State<CallLinksScreen> {
+  List<Map<String, dynamic>>? links;
+  String? problem;
+  String show = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final rows = await CallRepository.getCallsLinksMine() as List;
+      if (!mounted) return;
+      setState(() {
+        problem = null;
+        links = [for (final r in rows) Map<String, dynamic>.from(r as Map)];
+      });
+    } catch (e) {
+      if (mounted) setState(() => problem = Api.message(e));
+    }
+  }
+
+  Future<void> create() async {
+    final body = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => const _NewLink(),
+    );
+    if (body == null || !mounted) return;
+    var made = false;
+    await attempt(context, () async {
+      await CallRepository.postCallsLinks(body);
+      made = true;
+    });
+    if (!made || !mounted) return;
+    await load();
+    final first = links;
+    if (!mounted || first == null || first.isEmpty) return;
+    if (await manageLink(context, first.first)) await load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = links;
+    final shown = [
+      for (final l in all ?? const <Map<String, dynamic>>[])
+        if (show == 'all' ||
+            (show == 'active'
+                ? l['state'] == 'ACTIVE'
+                : l['state'] != 'ACTIVE'))
+          l
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Call links'), actions: [
+        IconButton(
+            tooltip: 'New link',
+            icon: const Icon(Icons.add_link),
+            onPressed: create),
+        const SizedBox(width: 6),
+      ]),
+      body: all == null
+          ? Center(
+              child: problem == null
+                  ? const CircularProgressIndicator()
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(problem!),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                          onPressed: load, child: const Text('Try again')),
+                    ]))
+          : RefreshIndicator(
+              onRefresh: load,
+              child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(spacing: 8, runSpacing: 8, children: [
+                                PillChip('All (${all.length})',
+                                    on: show == 'all',
+                                    onTap: () => setState(() => show = 'all')),
+                                PillChip('Active',
+                                    on: show == 'active',
+                                    onTap: () =>
+                                        setState(() => show = 'active')),
+                                PillChip('Past',
+                                    on: show == 'past',
+                                    onTap: () => setState(() => show = 'past')),
+                              ]),
+                              const SizedBox(height: 14),
+                              if (shown.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 48, horizontal: 16),
+                                  child: Center(
+                                    child: Text(
+                                        all.isEmpty
+                                            ? 'You have not made a call link yet. Use the button at the top to make one.'
+                                            : 'No links in this view.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                            height: 1.4, color: inkMuted)),
+                                  ),
+                                )
+                              else
+                                for (final l in shown)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: _LinkTile(link: l, onChanged: load),
+                                  ),
+                            ]),
+                      ),
+                    ),
+                  ]),
+            ),
     );
   }
 }

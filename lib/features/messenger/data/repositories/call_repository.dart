@@ -73,6 +73,23 @@ class CallRepository {
   static Future<dynamic> postCallsLinks(Object? body, {String? key}) =>
       Api.post('$messenger/calls/links', body, key: key);
 
+  static Future<dynamic> getCallsLinksMine() =>
+      Api.get('$messenger/calls/links/mine');
+
+  static Future<dynamic> postCallsLinksExtend(Object? linkId, Object? body,
+          {String? key}) =>
+      Api.post('$messenger/calls/links/$linkId/extend', body, key: key);
+
+  static Future<dynamic> putCallsLinksById(Object? linkId, Object? body) =>
+      Api.put('$messenger/calls/links/$linkId', body);
+
+  static Future<dynamic> postCallsLinksRevoke(Object? linkId, Object? body,
+          {String? key}) =>
+      Api.post('$messenger/calls/links/$linkId/revoke', body, key: key);
+
+  static Future<dynamic> deleteCallsLinksById(Object? linkId) =>
+      Api.delete('$messenger/calls/links/$linkId');
+
   static Future<dynamic> getCalls() => Api.get('$messenger/calls');
 
   static Future<dynamic> deleteCalls() => Api.delete('$messenger/calls');
