@@ -1,28 +1,20 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
-import '../../../../core/network/media.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
-import '../../../../core/widgets/pictures.dart';
 import '../../data/repositories/campaign_repository.dart';
+import '../widgets/campaign_parts.dart';
 import 'campaign_detail.dart';
-
-const _categories = <String, String>{
-  'EDUCATION': 'Education',
-  'HEALTH': 'Health',
-  'BUSINESS': 'Business',
-  'COMMUNITY': 'Community',
-  'EMERGENCY': 'Emergency',
-  'FAMILY': 'Family',
-  'OTHER': 'Other',
-};
+import 'start_campaign.dart';
 
 const _sorts = <String, String>{
   'newest': 'Newest',
   'ending': 'Ending soon',
   'raised': 'Most raised',
 };
+
+const _pageSize = 20;
 
 /// Browse what people are raising, see your own campaigns, and the ones you have backed.
 class CampaignsScreen extends StatefulWidget {
@@ -37,11 +29,23 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   String category = '';
   String sort = 'newest';
   String query = '';
-  int refresh = 0;
 
-  void bump() => setState(() => refresh++);
+  final List<Map<String, dynamic>> rows = [];
+  int page = 0;
+  bool more = false;
+  bool loading = true;
+  bool loadingMore = false;
+  String? problem;
+  // Each load gets a number, so a slow answer to an old search cannot replace a newer one.
+  int ticket = 0;
 
-  String get path {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(load);
+  }
+
+  String pathFor(int p) {
     if (view == 'mine') return '/mine';
     if (view == 'backed') return '/backed';
     final parts = <String>[
@@ -49,253 +53,440 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
       if (type.isNotEmpty) 'type=$type',
       if (category.isNotEmpty) 'category=$category',
       'sort=$sort',
+      if (p > 0) 'page=$p',
     ];
     return '?${parts.join('&')}';
   }
 
-  Future<void> create(VoidCallback reload) async {
-    final kind = await showDialog<String>(
-      context: context,
-      builder: (c) => SimpleDialog(
-          title: const Text('What do you need help with?'),
-          children: [
-            SimpleDialogOption(
-                onPressed: () => Navigator.pop(c, 'PROJECT'),
-                child: const Text('Funding a project')),
-            SimpleDialogOption(
-                onPressed: () => Navigator.pop(c, 'DEBT'),
-                child: const Text('Clearing a debt')),
-          ]),
-    );
-    if (kind == null || !mounted) return;
-    final debt = kind == 'DEBT';
-    final v = await ask(context, debt ? 'Debt campaign' : 'Project campaign', [
-      'Title',
-      'Your story',
-      if (debt) 'Who do you owe?',
-      if (debt)
-        'Amount in USD'
-      else
-        'Milestones, e.g. Materials:40000, Prototype:25000',
-      'Days to raise it, 2 to 365 (empty for no deadline)',
-    ]);
-    if (v == null || !mounted) return;
-    final days = v.last.trim().isEmpty ? null : int.tryParse(v.last.trim());
-    if (v.last.trim().isNotEmpty && (days == null || days < 2 || days > 365)) {
-      toast(context, 'Days must be a number from 2 to 365');
-      return;
-    }
-    final chosen = await showDialog<String>(
-      context: context,
-      builder: (c) => SimpleDialog(title: const Text('Category'), children: [
-        for (final e in _categories.entries)
-          SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, e.key), child: Text(e.value)),
-      ]),
-    );
-    if (chosen == null || !mounted) return;
-    final pictures = await choosePictures(context,
-        title: 'Add pictures (optional)', most: 6);
-    if (!mounted) return;
-    final milestones = debt
-        ? [
-            {'title': 'Pay ${v[2]}', 'amount': cents(v[3])}
-          ]
-        : [
-            for (final part in v[2].split(',').where((s) => s.contains(':')))
-              {
-                'title': part.split(':')[0].trim(),
-                'amount': cents(part.split(':')[1].trim())
-              }
-          ];
-    await attempt(context, () async {
-      await CampaignRepository.postCampaigns({
-        'type': kind,
-        'title': v[0],
-        'story': v[1],
-        'country': 'KE',
-        'category': chosen,
-        'media': pictures ?? const <String>[],
-        if (days != null)
-          'deadline': DateTime.now()
-              .toUtc()
-              .add(Duration(days: days))
-              .toIso8601String(),
-        if (debt) 'creditor': v[2],
-        'milestones': milestones,
-      });
-      if (mounted) toast(context, 'Submitted for review');
-      reload();
+  Future<void> load() async {
+    final mine = ++ticket;
+    setState(() {
+      loading = true;
+      problem = null;
     });
-  }
-
-  void open(String id, VoidCallback reload) => Navigator.push(context,
-          MaterialPageRoute(builder: (_) => CampaignDetailScreen(id: id)))
-      .then((_) => reload());
-
-  Widget card(Map<String, dynamic> x, VoidCallback reload) {
-    final media = (x['media'] as List?) ?? const [];
-    final target = (x['target'] as num?) ?? 0;
-    final raised = (x['raised'] as num?) ?? 0;
-    final days = dayText(x);
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => open(x['id'].toString(), reload),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (media.isNotEmpty)
-            SizedBox(
-              height: 150,
-              width: double.infinity,
-              child: Image.network(Media.url(media.first),
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stack) => Container(
-                      color: inkLine,
-                      child:
-                          Icon(Icons.broken_image_outlined, color: inkMuted))),
-            ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(x['title'].toString(),
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              Text('By ${x['ownerName'] ?? 'a Brightforth member'}',
-                  style: TextStyle(color: inkMuted, fontSize: 12)),
-              const SizedBox(height: 10),
-              LinearProgressIndicator(value: fraction(x), color: accent),
-              const SizedBox(height: 6),
-              Text('${money(raised)} of ${money(target)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(
-                  [
-                    statusText(x['status']),
-                    if (days.isNotEmpty) days,
-                  ].join(', '),
-                  style: TextStyle(color: inkMuted, fontSize: 12)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  Widget backedRow(Map<String, dynamic> k, VoidCallback reload) {
-    final c = k['campaign'];
-    final amount = money(k['amount'] as num);
-    final state = switch (k['status']) {
-      'DONE' => 'In escrow',
-      'FAILED' => 'Did not go through',
-      'REFUNDED' => 'Refunded',
-      _ => 'Processing',
-    };
-    if (c is! Map) {
-      return Card(
-          child: ListTile(
-              title: Text(amount),
-              subtitle: Text('$state, ${ago(k['createdAt'])}')));
+    try {
+      final list = await CampaignRepository.getCampaigns(pathFor(0)) as List;
+      if (!mounted || mine != ticket) return;
+      setState(() {
+        rows
+          ..clear()
+          ..addAll([for (final r in list) Map<String, dynamic>.from(r as Map)]);
+        page = 0;
+        more = view == 'browse' && list.length >= _pageSize;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted || mine != ticket) return;
+      setState(() {
+        problem = Api.message(e);
+        loading = false;
+      });
     }
-    final campaign = Map<String, dynamic>.from(c);
-    return Card(
-      child: ListTile(
-        onTap: () => open(campaign['id'].toString(), reload),
-        title: Text(campaign['title'].toString()),
-        subtitle: Text(
-            '$amount, $state, ${ago(k['createdAt'])}\n${statusText(campaign['status'])}, ${money((campaign['raised'] as num?) ?? 0)} of ${money((campaign['target'] as num?) ?? 0)}'),
-        isThreeLine: true,
-        trailing: const Icon(Icons.chevron_right),
-      ),
-    );
+  }
+
+  Future<void> loadMore() async {
+    final mine = ticket;
+    setState(() => loadingMore = true);
+    try {
+      final list =
+          await CampaignRepository.getCampaigns(pathFor(page + 1)) as List;
+      if (!mounted || mine != ticket) return;
+      setState(() {
+        rows.addAll(
+            [for (final r in list) Map<String, dynamic>.from(r as Map)]);
+        page += 1;
+        more = list.length >= _pageSize;
+      });
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
+    if (mounted) setState(() => loadingMore = false);
+  }
+
+  void change(VoidCallback f) {
+    setState(f);
+    load();
+  }
+
+  void open(String id) => Navigator.push(context,
+          MaterialPageRoute(builder: (_) => CampaignDetailScreen(id: id)))
+      .then((_) => load());
+
+  Future<void> start() async {
+    final made = await Navigator.push<bool>(
+        context, MaterialPageRoute(builder: (_) => StartCampaignScreen()));
+    if (made == true && mounted) {
+      toast(context,
+          'Submitted for review. You can follow it under My campaigns.');
+      change(() => view = 'mine');
+    }
   }
 
   bool get filtered =>
-      type.isNotEmpty || category.isNotEmpty || sort != _sorts.keys.first;
+      type.isNotEmpty ||
+      category.isNotEmpty ||
+      query.isNotEmpty ||
+      sort != _sorts.keys.first;
 
-  Widget header() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: PillTabs<String>(
-                value: view,
-                options: const {
-                  'browse': 'Browse',
-                  'mine': 'My campaigns',
-                  'backed': 'Backed by me',
-                },
-                onChanged: (v) => setState(() => view = v),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-                icon: const Icon(Icons.add),
-                label: const Text('Start'),
-                onPressed: () => create(bump)),
-          ]),
-          if (view == 'browse') ...[
-            const SizedBox(height: 12),
-            LiveSearch(
-                hint: 'Search campaigns',
-                initial: query,
-                onQuery: (v) => setState(() => query = v)),
-            const SizedBox(height: 10),
-            FilterBar(
-              onClear: filtered
-                  ? () => setState(() {
-                        type = '';
-                        category = '';
-                        sort = _sorts.keys.first;
-                      })
-                  : null,
+  void clearFilters() => change(() {
+        type = '';
+        category = '';
+        query = '';
+        sort = _sorts.keys.first;
+      });
+
+  Widget tabs() => Row(children: [
+        Expanded(
+          child: PillTabs<String>(
+            value: view,
+            options: const {
+              'browse': 'Browse',
+              'mine': 'My campaigns',
+              'backed': 'Backed by me',
+            },
+            onChanged: (v) => change(() => view = v),
+          ),
+        ),
+        SizedBox(width: 8),
+        FilledButton.icon(
+            icon: Icon(Icons.add, size: 20),
+            label: Text('Start'),
+            onPressed: start),
+      ]);
+
+  Widget intro() => Padding(
+        padding: EdgeInsets.only(top: 18, bottom: 4),
+        child: LayoutBuilder(builder: (context, box) {
+          final narrow = box.maxWidth < 560;
+          final points = Wrap(spacing: 18, runSpacing: 6, children: [
+            for (final p in const [
+              (Icons.lock_outline, 'Held in escrow'),
+              (Icons.flag_outlined, 'Paid out by milestone'),
+              (Icons.verified_outlined, 'Every campaign is reviewed'),
+            ])
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(p.$1, size: 16, color: accent),
+                SizedBox(width: 6),
+                Text(p.$2, style: TextStyle(color: inkMuted, fontSize: 13)),
+              ]),
+          ]);
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilterPill<String>(
-                  label: 'Type',
-                  icon: Icons.tune,
-                  value: type,
-                  options: const {
-                    '': 'All types',
-                    'PROJECT': 'Projects',
-                    'DEBT': 'Debts',
-                  },
-                  onChanged: (v) => setState(() => type = v),
-                ),
-                FilterPill<String>(
-                  label: 'Category',
-                  value: category,
-                  options: {'': 'Any category', ..._categories},
-                  onChanged: (v) => setState(() => category = v),
-                ),
-                FilterPill<String>(
-                  label: 'Sort',
-                  icon: Icons.sort,
-                  value: sort,
-                  options: _sorts,
-                  onChanged: (v) => setState(() => sort = v),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 8),
+                Text('Back people and projects you believe in',
+                    style: TextStyle(
+                        fontSize: narrow ? 22 : 28,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        color: strong)),
+                SizedBox(height: 8),
+                points,
+              ]);
+        }),
+      );
+
+  Widget categoryPills() => SizedBox(
+        height: 40,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          _CategoryPill(
+              label: 'All',
+              icon: Icons.apps_rounded,
+              selected: category.isEmpty,
+              onTap: () => change(() => category = '')),
+          for (final e in categoryNames.entries)
+            _CategoryPill(
+                label: e.value,
+                icon: categoryIcon(e.key),
+                selected: category == e.key,
+                onTap: () =>
+                    change(() => category = category == e.key ? '' : e.key)),
         ]),
       );
 
-  @override
-  Widget build(BuildContext context) => Column(children: [
-        header(),
-        Expanded(
-          child: Loader(
-            key: ValueKey('$view|$type|$category|$sort|$query|$refresh'),
-            load: () async =>
-                await CampaignRepository.getCampaigns(path) as List,
-            empty: view == 'backed'
-                ? 'You have not backed a campaign yet'
-                : 'No campaigns found',
-            searchHint: view == 'browse' ? null : 'Search these campaigns',
-            item: (c, x, reload) =>
-                view == 'backed' ? backedRow(x, reload) : card(x, reload),
-          ),
+  Widget browseControls() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(height: 16),
+        LiveSearch(
+            hint: 'Search campaigns by title',
+            initial: query,
+            onQuery: (v) {
+              if (v != query) change(() => query = v);
+            }),
+        SizedBox(height: 12),
+        categoryPills(),
+        SizedBox(height: 12),
+        FilterBar(
+          onClear: filtered ? clearFilters : null,
+          children: [
+            FilterPill<String>(
+              label: 'Type',
+              icon: Icons.tune,
+              value: type,
+              options: const {
+                '': 'All types',
+                'PROJECT': 'Projects',
+                'DEBT': 'Debts',
+              },
+              onChanged: (v) => change(() => type = v),
+            ),
+            FilterPill<String>(
+              label: 'Sort',
+              icon: Icons.sort,
+              value: sort,
+              options: _sorts,
+              onChanged: (v) => change(() => sort = v),
+            ),
+          ],
         ),
       ]);
+
+  Widget skeletons() => Padding(
+        padding: EdgeInsets.only(top: 20),
+        child: CardGrid(children: [for (var i = 0; i < 6; i++) CardSkeleton()]),
+      );
+
+  Widget failed() => Nothing(
+        icon: Icons.cloud_off_outlined,
+        title: 'Campaigns could not be loaded',
+        text: problem ?? '',
+        action: 'Try again',
+        onAction: load,
+      );
+
+  Widget none() {
+    if (view == 'mine') {
+      return Nothing(
+          icon: Icons.rocket_launch_outlined,
+          title: 'You have not started a campaign',
+          text:
+              'Raise money for a project, or ask your community to help clear a debt. Every campaign is reviewed before it opens.',
+          action: 'Start a campaign',
+          onAction: start);
+    }
+    if (view == 'backed') {
+      return Nothing(
+          icon: Icons.favorite_border,
+          title: 'You have not backed a campaign yet',
+          text:
+              'When you support someone, it shows here with where the money stands.',
+          action: 'Browse campaigns',
+          onAction: () => change(() => view = 'browse'));
+    }
+    if (filtered) {
+      return Nothing(
+          icon: Icons.search_off,
+          title: 'No campaigns match',
+          text: 'Try a different word, another category, or clear the filters.',
+          action: 'Clear filters',
+          onAction: clearFilters);
+    }
+    return Nothing(
+        icon: Icons.volunteer_activism_outlined,
+        title: 'No campaigns are open yet',
+        text:
+            'Be the first. Start a campaign and it will show here once it is approved.',
+        action: 'Start a campaign',
+        onAction: start);
+  }
+
+  Widget backedRow(Map<String, dynamic> k) {
+    final c = k['campaign'];
+    final amount = shortMoney(k['amount'] as num);
+    final (state, color) = switch (k['status']) {
+      'DONE' => ('In escrow', Color(0xFF1B8F5A)),
+      'FAILED' => ('Did not go through', Color(0xFFC53030)),
+      'REFUNDED' => ('Refunded', Color(0xFF6B7280)),
+      _ => ('Processing', Color(0xFFB7791F)),
+    };
+    final campaign =
+        c is Map ? Map<String, dynamic>.from(c) : <String, dynamic>{};
+    final hasCampaign = campaign['id'] != null;
+    return Material(
+      color: surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: inkLine)),
+      child: InkWell(
+        onTap: hasCampaign ? () => open(campaign['id'].toString()) : null,
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: Row(children: [
+            if (hasCampaign)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                    width: 84, child: CampaignCover(campaign, aspect: 1)),
+              ),
+            if (hasCampaign) SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        hasCampaign
+                            ? campaign['title'].toString()
+                            : 'A campaign that is no longer listed',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: strong)),
+                    SizedBox(height: 6),
+                    Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('You gave $amount',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w600, color: strong)),
+                          Tag(state, color: color),
+                          Text(ago(k['createdAt']),
+                              style: TextStyle(color: inkMuted, fontSize: 12)),
+                        ]),
+                    if (hasCampaign) ...[
+                      SizedBox(height: 10),
+                      FundingBar(fraction(campaign), height: 6),
+                      SizedBox(height: 4),
+                      Text(
+                          '${shortMoney((campaign['raised'] as num?) ?? 0)} of ${shortMoney((campaign['target'] as num?) ?? 0)}, ${statusText(campaign['status']).toLowerCase()}',
+                          style: TextStyle(color: inkMuted, fontSize: 12)),
+                    ],
+                  ]),
+            ),
+            if (hasCampaign) Icon(Icons.chevron_right, color: inkMuted),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget results() {
+    if (loading && rows.isEmpty) return skeletons();
+    if (problem != null && rows.isEmpty) return failed();
+    if (rows.isEmpty) return none();
+    if (view == 'backed') {
+      return Padding(
+        padding: EdgeInsets.only(top: 16),
+        child: Column(children: [
+          for (final k in rows)
+            Padding(padding: EdgeInsets.only(bottom: 12), child: backedRow(k)),
+        ]),
+      );
+    }
+    final lead = view == 'browse' &&
+        !filtered &&
+        rows.first['status'] == 'LIVE' &&
+        ((rows.first['media'] as List?) ?? const []).isNotEmpty;
+    final grid = lead ? rows.skip(1).toList() : rows;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (lead) ...[
+        SizedBox(height: 20),
+        FeaturedCampaign(
+            campaign: rows.first,
+            onTap: () => open(rows.first['id'].toString())),
+      ],
+      SizedBox(height: 22),
+      Row(children: [
+        Text(
+            view == 'mine'
+                ? 'Your campaigns'
+                : filtered
+                    ? 'Results'
+                    : 'All campaigns',
+            style: TextStyle(
+                fontSize: 18, fontWeight: FontWeight.w800, color: strong)),
+        SizedBox(width: 8),
+        Text('${rows.length}${more ? '+' : ''}',
+            style: TextStyle(color: inkMuted, fontWeight: FontWeight.w600)),
+        if (loading) ...[
+          SizedBox(width: 12),
+          SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2)),
+        ],
+      ]),
+      SizedBox(height: 14),
+      CardGrid(children: [
+        for (final c in grid)
+          CampaignCard(campaign: c, onTap: () => open(c['id'].toString())),
+      ]),
+      if (more)
+        Padding(
+          padding: EdgeInsets.only(top: 24),
+          child: Center(
+            child: OutlinedButton(
+                onPressed: loadingMore ? null : loadMore,
+                child: Text(loadingMore ? 'Loading...' : 'Show more')),
+          ),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+        onRefresh: load,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 40),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 1240),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      tabs(),
+                      if (view == 'browse') ...[
+                        intro(),
+                        browseControls(),
+                      ],
+                      results(),
+                    ]),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill(
+      {required this.label,
+      required this.icon,
+      required this.selected,
+      required this.onTap});
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? Color(0xFFFFFFFF) : strong;
+    return Padding(
+      padding: EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? mineBubble : surface,
+        shape: StadiumBorder(
+            side: BorderSide(color: selected ? mineBubble : inkLine)),
+        child: InkWell(
+          customBorder: StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 17, color: fg),
+              SizedBox(width: 7),
+              Text(label,
+                  style: TextStyle(
+                      color: fg, fontWeight: FontWeight.w600, fontSize: 13.5)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }
