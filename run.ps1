@@ -264,8 +264,8 @@ Say ''
 
 $platformLabel = ''
 if (-not $Platform -and -not $Device) {
-  $ids = @('chrome', 'web-server', 'windows', 'android')
-  $labels = @('Web, in Chrome', 'Web, open in any browser', 'Windows desktop app', 'Android phone or emulator')
+  $ids = @('windows', 'chrome', 'web-server', 'android')
+  $labels = @('Windows desktop app', 'Web, in Chrome', 'Web, open in any browser', 'Android phone or emulator')
   $pick = Menu 'Where do you want to run Brightforth?' $labels
   $Platform = $ids[$pick]; $platformLabel = $labels[$pick]
   if (-not $Mode) {

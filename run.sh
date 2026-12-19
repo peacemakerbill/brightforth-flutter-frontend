@@ -266,12 +266,14 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 if [ -z "$PLATFORM" ] && [ -z "$DEVICE" ]; then
-  ids=(chrome web-server); labels=("Web, in Chrome" "Web, open in any browser")
+  # The desktop app of this computer comes first, then the browsers, then phones.
   case "$(uname -s)" in
-    Darwin)               ids+=(macos ios);  labels+=("macOS desktop app" "iPhone or iOS simulator") ;;
-    MINGW*|MSYS*|CYGWIN*) ids+=(windows);    labels+=("Windows desktop app") ;;
-    *)                    ids+=(linux);      labels+=("Linux desktop app") ;;
+    Darwin)               ids=(macos);   labels=("macOS desktop app") ;;
+    MINGW*|MSYS*|CYGWIN*) ids=(windows); labels=("Windows desktop app") ;;
+    *)                    ids=(linux);   labels=("Linux desktop app") ;;
   esac
+  ids+=(chrome web-server); labels+=("Web, in Chrome" "Web, open in any browser")
+  case "$(uname -s)" in Darwin) ids+=(ios); labels+=("iPhone or iOS simulator") ;; esac
   ids+=(android); labels+=("Android phone or emulator")
   menu "Where do you want to run Brightforth?" "${labels[@]}"
   PLATFORM="${ids[$CHOICE]}"; PLATFORM_LABEL="${labels[$CHOICE]}"

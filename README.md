@@ -42,9 +42,9 @@ The launcher asks for a platform, environment and mode, shows which services are
 
 | I want to run on | Command |
 |---|---|
+| Linux desktop | `./run.sh -p linux` |
 | Chrome, at http://localhost:2000 | `./run.sh -p chrome` |
 | Any browser, without opening Chrome | `./run.sh -p web-server` |
-| Linux desktop | `./run.sh -p linux` |
 | Android phone over USB | `./run.sh -p android` (backend ports are forwarded with `adb reverse`) |
 | A phone on the same Wi-Fi | `./run.sh -p android --host 192.168.1.20` (your computer's IP) |
 | Windows | `run.bat` |
@@ -112,7 +112,7 @@ flowchart TD
 
 ### The launcher
 
-`run.sh` (and `run.bat` on Windows) opens with the Brightforth logo, shows which backend services answer, then asks for a platform and a mode with a menu you can drive with the arrow keys or the number keys. It keeps working when a terminal is plain: with `NO_COLOR` set, or in a terminal without colour or Unicode, it falls back to simple text.
+`run.sh` (and `run.bat` on Windows) opens with the Brightforth logo, shows which backend services answer, then asks for a platform and a mode with a menu (the desktop app of your computer is listed first, then Chrome, other browsers and phones) you can drive with the arrow keys or the number keys. It keeps working when a terminal is plain: with `NO_COLOR` set, or in a terminal without colour or Unicode, it falls back to simple text.
 
 | Option | Use |
 |---|---|
