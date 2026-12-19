@@ -134,7 +134,9 @@ banner() {
   say ""
   if [ "$COLORS" = 1 ] && [ "$UTF" = 1 ] && [ -f tool/logo-art.sh ]; then
     . tool/logo-art.sh
-    local size=W mode=X; [ "$COLS" -lt 80 ] && size=C; [ "$TRUE" = 1 ] && mode=T
+    local size=W mode=X
+    if [ "$COLS" -ge 118 ]; then size=L; elif [ "$COLS" -ge 100 ]; then size=M; elif [ "$COLS" -lt 80 ]; then size=C; fi
+    [ "$TRUE" = 1 ] && mode=T
     draw_logo "$size" "$mode"
     local sub="Flutter app"; [ -n "$ver" ] && sub="Flutter app  ${ver}"
     panel_text "${MU}${TAGLINE}" "${#TAGLINE}"

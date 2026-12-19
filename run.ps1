@@ -124,7 +124,7 @@ function Banner {
   $art = Join-Path $PSScriptRoot 'tool/logo-art.ps1'
   if ($script:Fancy -and (Test-Path $art)) {
     . $art
-    $size = if ($cols -lt 80) { 'C' } else { 'W' }
+    $size = if ($cols -ge 118) { 'L' } elseif ($cols -ge 100) { 'M' } elseif ($cols -lt 80) { 'C' } else { 'W' }
     Draw-Logo $size
     $sub = 'Flutter app'; if ($ver) { $sub = "Flutter app  $ver" }
     Panel-Text "${MU}${Tagline}" $Tagline.Length
