@@ -39,6 +39,44 @@ class CampaignRepository {
   static Future<dynamic> postCampaigns(Object? body, {String? key}) =>
       Api.post('$funding/campaigns', body, key: key);
 
+  static Future<dynamic> postCampaignsDrafts(Object? body) =>
+      Api.post('$funding/campaigns/drafts', body);
+
+  static Future<dynamic> putCampaignsDraft(Object? id, Object? body) =>
+      Api.put('$funding/campaigns/$id/draft', body);
+
+  static Future<dynamic> postCampaignsSubmit(Object? id) =>
+      Api.post('$funding/campaigns/$id/submit', {});
+
+  static Future<dynamic> deleteCampaign(Object? id) =>
+      Api.delete('$funding/campaigns/$id');
+
+  static Future<dynamic> getCampaignDocuments(Object? id) =>
+      Api.get('$funding/campaigns/$id/documents');
+
+  static Future<dynamic> uploadCampaignDocument(Object? id, List<int> bytes,
+          {required String title,
+          required String kind,
+          required bool shared}) =>
+      Api.uploadJson(
+          '$funding/campaigns/$id/documents?title=${Uri.encodeQueryComponent(title)}&kind=$kind&shared=$shared',
+          bytes);
+
+  static Future<dynamic> deleteCampaignDocument(Object? id, Object? docId) =>
+      Api.delete('$funding/campaigns/$id/documents/$docId');
+
+  static Future<dynamic> putCampaignDocumentShared(
+          Object? id, Object? docId, bool shared) =>
+      Api.put(
+          '$funding/campaigns/$id/documents/$docId/shared', {'shared': shared});
+
+  static Future<dynamic> getCampaignDocumentLink(Object? id, Object? docId) =>
+      Api.get('$funding/campaigns/$id/documents/$docId/link');
+
+  static Future<dynamic> postAdminCampaignDocumentReview(
+          Object? id, Object? docId, Object? body) =>
+      Api.post('$funding/admin/campaigns/$id/documents/$docId/review', body);
+
   static Future<dynamic> postCampaignsContributions(
           Object? campaignId, Object? body,
           {String? key}) =>

@@ -6,6 +6,7 @@ import 'staff.dart';
 import '../../../account/presentation/screens/security.dart';
 import '../../data/repositories/admin_repository.dart';
 import '../../../funding/data/repositories/campaign_repository.dart';
+import '../../../funding/presentation/widgets/documents.dart';
 import '../../../social/data/repositories/social_repository.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
 
@@ -56,16 +57,38 @@ class AdminScreen extends StatelessWidget {
 
   Widget campaigns() => Loader(
         searchHint: 'Search campaigns',
-        load: () async => await CampaignRepository.getAdminCampaigns() as List,
-        item: (c, x, reload) => ListTile(
-          title: Text('${x['title']}  ${money(x['target'] as num)}'),
-          subtitle: Text(x['story'].toString()),
-          trailing: decide(
-              c,
-              (body) =>
-                  CampaignRepository.postAdminCampaignsDecision(x['id'], body),
-              reload),
-        ),
+        load: () async {
+          // Campaigns waiting for a decision, then any other campaign with a document nobody has looked at yet.
+          final rows = <dynamic>[];
+          final seen = <Object?>{};
+          for (final s in const ['UNDER_REVIEW', 'DOCUMENTS']) {
+            for (final x
+                in await CampaignRepository.getAdminCampaignsByStatus(s)
+                    as List) {
+              if (seen.add(x['id'])) rows.add(x);
+            }
+          }
+          return rows;
+        },
+        item: (c, x, reload) => Column(children: [
+          ListTile(
+            title: Text('${x['title']}  ${money(x['target'] as num)}'),
+            subtitle: Text(x['story'].toString()),
+            trailing: x['status'] == 'UNDER_REVIEW'
+                ? decide(
+                    c,
+                    (body) => CampaignRepository.postAdminCampaignsDecision(
+                        x['id'], body),
+                    reload)
+                : Text(x['status'].toString()),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+                alignment: Alignment.centerLeft,
+                child: StaffDocuments(campaignId: x['id'].toString())),
+          ),
+        ]),
       );
 
   Widget milestones() => Loader(

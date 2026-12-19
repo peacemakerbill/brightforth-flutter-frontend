@@ -168,7 +168,11 @@ class Api {
         data: {'token': device}, options: await _opts());
   }
 
-  static Future<String> upload(String url, List<int> bytes) async {
+  static Future<String> upload(String url, List<int> bytes) async =>
+      (await uploadJson(url, bytes))['ref'] as String;
+
+  /// Sends the bytes as the request body and returns what the service answers.
+  static Future<dynamic> uploadJson(String url, List<int> bytes) async {
     final t = await freshToken();
     final res = await _dio.post(url,
         data: Stream.fromIterable([bytes]),
@@ -176,7 +180,7 @@ class Api {
           'Authorization': 'Bearer $t',
           Headers.contentLengthHeader: bytes.length,
         }));
-    return res.data['ref'] as String;
+    return res.data;
   }
 
   /// For endpoints that are called while signed out.

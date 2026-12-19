@@ -31,6 +31,7 @@ IconData categoryIcon(Object? category, [Object? type]) {
 
 /// What a status from the funding service means to a person.
 String statusText(Object? status) => switch (status) {
+      'DRAFT' => 'Draft',
       'UNDER_REVIEW' => 'Under review',
       'LIVE' => 'Open for support',
       'FUNDED' => 'Fully funded',
@@ -232,6 +233,9 @@ class CampaignCard extends StatelessWidget {
                     Tag(c['type'] == 'DEBT' ? 'Debt' : 'Project',
                         onMedia: true),
                     if (!live) Tag(statusText(c['status']), onMedia: true),
+                    if (((c['verifiedDocuments'] as num?) ?? 0) > 0)
+                      Tag('Verified documents',
+                          icon: Icons.verified_outlined, onMedia: true),
                   ]),
                 ),
                 if (days.isNotEmpty) ...[

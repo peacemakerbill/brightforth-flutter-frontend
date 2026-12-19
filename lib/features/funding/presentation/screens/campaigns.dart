@@ -112,14 +112,46 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
           MaterialPageRoute(builder: (_) => CampaignDetailScreen(id: id)))
       .then((_) => load());
 
-  Future<void> start() async {
-    final made = await Navigator.push<bool>(
-        context, MaterialPageRoute(builder: (_) => StartCampaignScreen()));
-    if (made == true && mounted) {
+  Future<void> start() => edit(null);
+
+  /// Opens the wizard on a new campaign, or on a saved draft to finish.
+  Future<void> edit(Map<String, dynamic>? draft) async {
+    final result = await Navigator.push<String>(context,
+        MaterialPageRoute(builder: (_) => StartCampaignScreen(draft: draft)));
+    if (!mounted) return;
+    if (result == 'submitted') {
       toast(context,
           'Submitted for review. You can follow it under My campaigns.');
       change(() => view = 'mine');
+    } else if (result == 'draft') {
+      toast(
+          context, 'Draft saved. You can carry on any time from My campaigns.');
+      change(() => view = 'mine');
+    } else if (view == 'mine') {
+      load();
     }
+  }
+
+  Future<void> deleteDraft(Map<String, dynamic> c) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('Delete this draft?'),
+        content: Text(
+            'The draft and any documents you added to it will be deleted. This cannot be undone.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d, false), child: Text('Keep it')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true), child: Text('Delete')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await attempt(context, () async {
+      await CampaignRepository.deleteCampaign(c['id']);
+    });
+    if (mounted) load();
   }
 
   bool get filtered =>
@@ -289,6 +321,70 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
         onAction: start);
   }
 
+  Widget draftRow(Map<String, dynamic> c) {
+    final name = (c['title'] ?? '').toString().trim();
+    final target = (c['target'] as num?) ?? 0;
+    return Material(
+      color: surface,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: inkLine)),
+      child: InkWell(
+        customBorder:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        onTap: () => edit(c),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(14, 12, 6, 12),
+          child: Row(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: tint),
+              child: Icon(categoryIcon(c['category'], c['type']),
+                  color: accent, size: 22),
+            ),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name.isEmpty ? 'Untitled draft' : name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: strong)),
+                    SizedBox(height: 6),
+                    Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Tag('Draft'),
+                          if (target > 0)
+                            Text(shortMoney(target),
+                                style: TextStyle(
+                                    color: strong,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13)),
+                          Text('Saved ${ago(c['updatedAt'] ?? c['createdAt'])}',
+                              style: TextStyle(color: inkMuted, fontSize: 12)),
+                        ]),
+                  ]),
+            ),
+            IconButton(
+                tooltip: 'Delete this draft',
+                icon: Icon(Icons.delete_outline, size: 22),
+                onPressed: () => deleteDraft(c)),
+            Icon(Icons.chevron_right, color: inkMuted),
+            SizedBox(width: 6),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget backedRow(Map<String, dynamic> k) {
     final c = k['campaign'];
     final amount = shortMoney(k['amount'] as num);
@@ -380,7 +476,19 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
         !filtered &&
         rows.first['status'] == 'LIVE' &&
         ((rows.first['media'] as List?) ?? const []).isNotEmpty;
-    final grid = lead ? rows.skip(1).toList() : rows;
+    final drafts = view == 'mine'
+        ? [
+            for (final c in rows)
+              if (c['status'] == 'DRAFT') c
+          ]
+        : <Map<String, dynamic>>[];
+    final others = view == 'mine'
+        ? [
+            for (final c in rows)
+              if (c['status'] != 'DRAFT') c
+          ]
+        : rows;
+    final grid = lead ? others.skip(1).toList() : others;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (lead) ...[
         SizedBox(height: 20),
@@ -389,31 +497,51 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
             onTap: () => open(rows.first['id'].toString())),
       ],
       SizedBox(height: 22),
-      Row(children: [
+      if (drafts.isNotEmpty) ...[
+        Row(children: [
+          Text('Drafts',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: strong)),
+          SizedBox(width: 8),
+          Text('${drafts.length}',
+              style: TextStyle(color: inkMuted, fontWeight: FontWeight.w600)),
+        ]),
+        SizedBox(height: 4),
         Text(
-            view == 'mine'
-                ? 'Your campaigns'
-                : filtered
-                    ? 'Results'
-                    : 'All campaigns',
-            style: TextStyle(
-                fontSize: 18, fontWeight: FontWeight.w800, color: strong)),
-        SizedBox(width: 8),
-        Text('${rows.length}${more ? '+' : ''}',
-            style: TextStyle(color: inkMuted, fontWeight: FontWeight.w600)),
-        if (loading) ...[
-          SizedBox(width: 12),
-          SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2)),
-        ],
-      ]),
-      SizedBox(height: 14),
-      CardGrid(children: [
-        for (final c in grid)
-          CampaignCard(campaign: c, onTap: () => open(c['id'].toString())),
-      ]),
+            'Only you can see these. Open one to finish it and send it for review.',
+            style: TextStyle(color: inkMuted, fontSize: 13)),
+        SizedBox(height: 14),
+        for (final c in drafts)
+          Padding(padding: EdgeInsets.only(bottom: 12), child: draftRow(c)),
+        SizedBox(height: 10),
+      ],
+      if (others.isNotEmpty) ...[
+        Row(children: [
+          Text(
+              view == 'mine'
+                  ? 'Your campaigns'
+                  : filtered
+                      ? 'Results'
+                      : 'All campaigns',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: strong)),
+          SizedBox(width: 8),
+          Text('${others.length}${more ? '+' : ''}',
+              style: TextStyle(color: inkMuted, fontWeight: FontWeight.w600)),
+          if (loading) ...[
+            SizedBox(width: 12),
+            SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
+        ]),
+        SizedBox(height: 14),
+        CardGrid(children: [
+          for (final c in grid)
+            CampaignCard(campaign: c, onTap: () => open(c['id'].toString())),
+        ]),
+      ],
       if (more)
         Padding(
           padding: EdgeInsets.only(top: 24),

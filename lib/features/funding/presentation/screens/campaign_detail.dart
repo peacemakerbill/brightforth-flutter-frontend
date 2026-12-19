@@ -7,6 +7,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../social/presentation/widgets/post_card.dart' show Initial;
 import '../../data/repositories/campaign_repository.dart';
 import '../widgets/campaign_parts.dart';
+import '../widgets/documents.dart';
 
 /// One campaign in full: pictures, story, milestones and supporters, with the actions that fit who is looking.
 class CampaignDetailScreen extends StatefulWidget {
@@ -258,6 +259,29 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
       SelectableText(c['story'].toString(),
           style: TextStyle(fontSize: 15, height: 1.65, color: strong)));
 
+  /// The owner adds and follows documents here. Everyone else sees which ones are verified, never the files.
+  Widget? documents(
+      Map<String, dynamic> c, Map<String, dynamic> d, bool owner) {
+    final open = const ['UNDER_REVIEW', 'LIVE', 'FUNDED', 'COMPLETED']
+        .contains(c['status']);
+    if (owner && open) {
+      return section(
+          'Documents',
+          DocumentManager(
+              campaignId: c['id'].toString(),
+              draft: false,
+              ensure: () async => c['id'].toString()));
+    }
+    final shown = [
+      for (final x in (d['documents'] as List?) ?? const [])
+        if (((x as Map)['status'] ?? 'VERIFIED') == 'VERIFIED' &&
+            x['shared'] != false)
+          Map<String, dynamic>.from(x)
+    ];
+    if (shown.isEmpty) return null;
+    return section('Verified documents', PublicDocuments(shown));
+  }
+
   Widget milestones(Map<String, dynamic> c, bool owner) {
     final list = (c['milestones'] as List?) ?? const [];
     final total = (c['target'] as num?) ?? 0;
@@ -339,6 +363,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
     final ended = d['ended'] == true;
     final media = [for (final m in (c['media'] as List?) ?? const []) m];
     final sponsors = (d['sponsors'] as List?) ?? const [];
+    final papers = documents(c, d, owner);
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 920;
       final left = <Widget>[
@@ -348,6 +373,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
         if (!wide) ...[SizedBox(height: 22), fundingPanel(c, owner, ended)],
         SizedBox(height: 22),
         story(c),
+        if (papers != null) ...[SizedBox(height: 16), papers],
         SizedBox(height: 16),
         milestones(c, owner),
         SizedBox(height: 16),

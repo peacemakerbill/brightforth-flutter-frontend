@@ -1,11 +1,12 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
-import 'package:dio/dio.dart' show DioException;
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/campaign_repository.dart';
 import '../widgets/campaign_parts.dart';
+import '../widgets/documents.dart';
 
 class _Step {
   final title = TextEditingController();
@@ -16,16 +17,27 @@ class _Step {
   }
 }
 
-/// A guided page to start a campaign: five short steps, a live preview, and a check of everything before it is sent for review.
+/// A guided page to start a campaign: six short steps, a live preview, and a check of everything before it is sent for review.
+/// What is written can be saved as a draft at any time and finished later. Closes with 'submitted' or 'draft', or nothing.
 class StartCampaignScreen extends StatefulWidget {
-  const StartCampaignScreen({super.key});
+  const StartCampaignScreen({super.key, this.draft});
+
+  /// A saved draft to carry on with. Without one, the page starts a new campaign.
+  final Map<String, dynamic>? draft;
 
   @override
   State<StartCampaignScreen> createState() => _StartCampaignScreenState();
 }
 
 class _StartCampaignScreenState extends State<StartCampaignScreen> {
-  static const _names = ['Type', 'Story', 'Funding', 'Details', 'Review'];
+  static const _names = [
+    'Type',
+    'Story',
+    'Funding',
+    'Details',
+    'Documents',
+    'Review'
+  ];
   static const _mostSteps = 12;
   static const _mostPictures = 6;
   static const _deadlines = <int?, String>{
@@ -75,20 +87,97 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
   final scroll = ScrollController();
   bool uploading = false;
   bool sending = false;
+  bool saving = false;
   String? problem;
-  // Kept until a request is refused, so sending again after a lost connection cannot create two campaigns.
-  String key = Api.newKey();
+  // Set once the campaign has been saved as a draft. From then on saving updates that draft.
+  String? draftId;
+  // What was last saved, so the page can tell whether anything has changed since.
+  String saved = '';
+  int documents = 0;
 
   bool get isDebt => kind == 'DEBT';
 
-  bool get dirty =>
-      title.text.trim().isNotEmpty ||
-      story.text.trim().isNotEmpty ||
-      creditor.text.trim().isNotEmpty ||
-      debt.text.trim().isNotEmpty ||
-      pictures.isNotEmpty ||
-      steps.any((s) =>
-          s.title.text.trim().isNotEmpty || s.amount.text.trim().isNotEmpty);
+  bool get dirty => snapshot() != saved;
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.draft;
+    if (d != null) restore(d);
+    saved = snapshot();
+  }
+
+  String decimal(num cents) =>
+      cents <= 0 ? '' : (cents / 100).toStringAsFixed(2);
+
+  /// Puts a saved draft back into the form.
+  void restore(Map<String, dynamic> d) {
+    draftId = d['id']?.toString();
+    kind = d['type'] == 'DEBT' ? 'DEBT' : 'PROJECT';
+    final c = (d['category'] ?? '').toString();
+    category = categoryNames.containsKey(c) ? c : '';
+    final n = d['draftDays'];
+    days = n is num ? n.toInt() : null;
+    title.text = (d['title'] ?? '').toString();
+    story.text = (d['story'] ?? '').toString();
+    creditor.text = (d['creditor'] ?? '').toString();
+    pictures
+      ..clear()
+      ..addAll(
+          [for (final m in (d['media'] as List?) ?? const []) m.toString()]);
+    final ms = (d['milestones'] as List?) ?? const [];
+    if (isDebt) {
+      if (ms.isNotEmpty) debt.text = decimal((ms.first['amount'] as num?) ?? 0);
+    } else if (ms.isNotEmpty) {
+      for (final s in steps) {
+        s.dispose();
+      }
+      steps.clear();
+      for (final m in ms) {
+        steps.add(_Step()
+          ..title.text = (m['title'] ?? '').toString()
+          ..amount.text = decimal((m['amount'] as num?) ?? 0));
+      }
+    }
+  }
+
+  /// What a draft holds right now. Nothing here is required, so a half-written campaign can always be saved.
+  Map<String, dynamic> draftBody() {
+    final ms = <Map<String, Object>>[];
+    if (isDebt) {
+      final who = creditor.text.trim();
+      final owed = cents(debt.text.trim());
+      if (who.isNotEmpty || owed > 0) {
+        ms.add({
+          'title': who.isEmpty ? 'Pay the debt' : 'Pay $who',
+          'amount': owed
+        });
+      }
+    } else {
+      for (final s in steps) {
+        if (s.title.text.trim().isEmpty && s.amount.text.trim().isEmpty) {
+          continue;
+        }
+        ms.add({
+          'title': s.title.text.trim(),
+          'amount': cents(s.amount.text.trim())
+        });
+      }
+    }
+    return {
+      'type': kind,
+      'title': title.text.trim(),
+      'story': story.text.trim(),
+      'country': 'KE',
+      if (category.isNotEmpty) 'category': category,
+      'media': List<String>.of(pictures),
+      'days': days,
+      if (isDebt) 'creditor': creditor.text.trim(),
+      'milestones': ms,
+    };
+  }
+
+  String snapshot() => jsonEncode(draftBody());
 
   int get total => isDebt
       ? cents(debt.text.trim())
@@ -149,7 +238,7 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
         }
       }
     }
-    if (s == 4 && !confirmed) {
+    if (s == 5 && !confirmed) {
       errors['confirm'] = 'Please confirm before you submit';
     }
     return errors.isEmpty;
@@ -203,8 +292,43 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
     if (mounted) setState(() => uploading = false);
   }
 
+  /// Saves what is written as a draft and gives back its id, or null when it could not be saved.
+  Future<String?> saveDraft() async {
+    if (saving) return null;
+    setState(() {
+      saving = true;
+      problem = null;
+    });
+    try {
+      final body = draftBody();
+      final res = draftId == null
+          ? await CampaignRepository.postCampaignsDrafts(body)
+          : await CampaignRepository.putCampaignsDraft(draftId, body);
+      draftId = (res as Map)['id'].toString();
+      saved = jsonEncode(body);
+      if (mounted) setState(() => saving = false);
+      return draftId;
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          saving = false;
+          problem = Api.message(e);
+        });
+        toTop();
+      }
+      return null;
+    }
+  }
+
+  Future<void> saveOnly() async {
+    final id = await saveDraft();
+    if (id != null && mounted) {
+      toast(context, 'Draft saved. You can carry on later from My campaigns.');
+    }
+  }
+
   Future<void> submit() async {
-    for (final s in [1, 2, 4]) {
+    for (final s in [1, 2, 5]) {
       if (!validate(s)) {
         setState(() {
           step = s;
@@ -218,43 +342,19 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
       problem = null;
       sending = true;
     });
-    final milestones = isDebt
-        ? [
-            {
-              'title': 'Pay ${creditor.text.trim()}',
-              'amount': cents(debt.text.trim())
-            }
-          ]
-        : [
-            for (final s in steps)
-              {
-                'title': s.title.text.trim(),
-                'amount': cents(s.amount.text.trim())
-              }
-          ];
+    final id = await saveDraft();
+    if (id == null) {
+      if (mounted) setState(() => sending = false);
+      return;
+    }
     try {
-      await CampaignRepository.postCampaigns({
-        'type': kind,
-        'title': title.text.trim(),
-        'story': story.text.trim(),
-        'country': 'KE',
-        'category': category,
-        'media': List<String>.of(pictures),
-        if (days != null)
-          'deadline': DateTime.now()
-              .toUtc()
-              .add(Duration(days: days!))
-              .toIso8601String(),
-        if (isDebt) 'creditor': creditor.text.trim(),
-        'milestones': milestones,
-      }, key: key);
-      if (mounted) Navigator.pop(context, true);
+      await CampaignRepository.postCampaignsSubmit(id);
+      if (mounted) Navigator.pop(context, 'submitted');
     } catch (e) {
-      // A refusal means nothing was created, so the next try is a new request. A lost connection keeps the key.
-      if (e is DioException && e.response != null) key = Api.newKey();
       if (mounted) {
         setState(() {
-          problem = Api.message(e);
+          problem =
+              '${Api.message(e)}\nYour draft is saved, so nothing is lost. You can come back to it from My campaigns.';
           sending = false;
         });
         toTop();
@@ -264,21 +364,31 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
 
   Future<void> leave(bool didPop) async {
     if (didPop) return;
-    final sure = await showDialog<bool>(
+    final choice = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('Leave without submitting?'),
-        content: Text('What you have written will be lost.'),
+        title: Text('Save your progress?'),
+        content: Text(
+            'Keep what you have written as a draft and finish it later, or leave without saving.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
+              onPressed: () => Navigator.pop(c, 'stay'),
               child: Text('Keep editing')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, 'leave'),
+              child: Text('Leave without saving')),
           FilledButton(
-              onPressed: () => Navigator.pop(c, true), child: Text('Leave')),
+              onPressed: () => Navigator.pop(c, 'save'),
+              child: Text('Save draft')),
         ],
       ),
     );
-    if (sure == true && mounted) Navigator.pop(context);
+    if (!mounted) return;
+    if (choice == 'leave') Navigator.pop(context);
+    if (choice == 'save') {
+      final id = await saveDraft();
+      if (id != null && mounted) Navigator.pop(context, 'draft');
+    }
   }
 
   // ---------------------------------------------------------------- pieces
@@ -815,10 +925,23 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
         ]),
       );
 
+  Widget documentsStep() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        heading('Add documents to build trust',
+            'Optional. Add papers that show who you are or what the money is for, such as a business registration, a certificate, a quote or a letter from the person you owe. Our team checks them.'),
+        panel([
+          DocumentManager(
+              campaignId: draftId,
+              draft: true,
+              ensure: saveDraft,
+              onCount: (n) => documents = n),
+        ]),
+      ]);
+
   Widget reviewStep(bool wide) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         heading('Check and submit',
-            'Read it once more. After you submit, our team reviews it. You can follow it under My campaigns.'),
+            'Read it once more. After you submit, our team reviews it. You can follow it under My campaigns. Not ready? Use Save draft at the top and come back later.'),
         panel([
           summaryRow(
               'Type', isDebt ? 'Clearing a debt' : 'Funding a project', 0),
@@ -856,6 +979,13 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
                   ? 'None added'
                   : '${pictures.length} added, the first is the cover',
               3),
+          Divider(),
+          summaryRow(
+              'Documents',
+              documents == 0
+                  ? 'None added'
+                  : '$documents added, private to you and our team',
+              4),
         ]),
         if (!wide) ...[previewBlock(), SizedBox(height: 16)],
         Container(
@@ -887,6 +1017,7 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
         1 => storyStep(),
         2 => fundingStep(),
         3 => detailsStep(),
+        4 => documentsStep(),
         _ => reviewStep(wide),
       };
 
@@ -978,7 +1109,17 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
         canPop: !dirty || sending,
         onPopInvokedWithResult: (didPop, result) => leave(didPop),
         child: Scaffold(
-          appBar: AppBar(title: Text('Start a campaign')),
+          appBar: AppBar(
+            title:
+                Text(widget.draft == null ? 'Start a campaign' : 'Your draft'),
+            actions: [
+              TextButton.icon(
+                  icon: Icon(Icons.bookmark_border, size: 18),
+                  label: Text(saving ? 'Saving...' : 'Save draft'),
+                  onPressed: saving || sending ? null : saveOnly),
+              SizedBox(width: 8),
+            ],
+          ),
           body: Column(children: [
             progress(),
             Expanded(child: content()),
