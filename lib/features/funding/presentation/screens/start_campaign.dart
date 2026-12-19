@@ -210,8 +210,9 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
       } else if (title.text.trim().length > 140) {
         errors['title'] = 'The title can be at most 140 characters';
       }
-      if (category.isEmpty)
+      if (category.isEmpty) {
         errors['category'] = 'Choose the category that fits best';
+      }
       final len = story.text.trim().length;
       if (len < 30) {
         errors['story'] = len == 0

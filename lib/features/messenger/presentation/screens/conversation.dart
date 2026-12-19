@@ -970,7 +970,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (newDay && t != null) dayChip(chatDayLabel(t)),
+                            if (newDay) dayChip(chatDayLabel(t)),
                             bubble(m,
                                 starts: older == null || !sameRun(older, m),
                                 ends: newer == null || !sameRun(m, newer)),
