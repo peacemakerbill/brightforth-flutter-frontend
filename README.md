@@ -239,12 +239,14 @@ Opening a post shows its comments in threads: replies sit under the comment they
 
 Under **Appearance** (the palette button at the top right, or Profile) a person picks:
 
-- one of eight themes, each with its own colours and its own animated background pattern: Brightforth (lattice), Ocean (tides), Forest (honeycomb), Dusk (orbits), Sandstone (strata), Slate (halftone), Rose (silk) and Midnight (constellation);
+- one of four styles, each with its own colours, bars, cards and spacing, and a light and a dark version: Gallery (photo first, white pages and a bar of icons), Ledger (calm and trusted, soft blue and roomy cards), Stream (bold and fast, black pages and bright pink) and Network (professional, grey pages and boxed cards);
 - light, dark, or whatever the device uses;
 - one of eight fonts: Inter, Poppins, Source Sans, Nunito, Lora, Playfair Display, Space Grotesk and IBM Plex Mono;
-- a text size, and whether the background moves. It stands still when the device asks for reduced motion.
+- a text size.
 
-The choice is kept on the device. The colours live in `lib/core/ui/look.dart` as one palette per theme and mode, and screens read them through `accent`, `strong`, `inkMuted`, `inkLine` and `surface` from `core/ui/ui.dart`. `paper`, `ink` and `coral` are the brand colours and never change, so the logo and the dark panels stay as designed. To add a theme, add a `ThemeSpec` to `themes`. To add a font, put its files in `assets/fonts`, list them in `pubspec.yaml` and add an `AppFont` to `fonts`. The font licences are in `assets/fonts/LICENSES.txt`.
+Every button in the app is a pill, in every style. Dialogs, sheets, menus, chips, switches and messages share the same rounded shapes.
+
+The choice is kept on the device. The colours and shapes live in `lib/core/ui/look.dart` as one `UiStyle` per style, with a palette for light and one for dark, and `brightforthTheme()` in `core/ui/ui.dart` turns the chosen one into the app theme. Screens read colours through `accent`, `strong`, `inkMuted`, `inkLine`, `surface` and `tint` from `core/ui/ui.dart`, and should never hold a colour of their own except over photos and video. `paper`, `ink` and `coral` are the brand colours and never change, so the logo and the dark panels stay as designed. To add a style, add a `UiStyle` to `uiStyles`. To add a font, put its files in `assets/fonts`, list them in `pubspec.yaml` and add an `AppFont` to `fonts`. The font licences are in `assets/fonts/LICENSES.txt`.
 
 ## Icons and splash screens
 

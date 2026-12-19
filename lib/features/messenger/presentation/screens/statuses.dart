@@ -333,6 +333,8 @@ class _StatusViewerState extends State<StatusViewer> {
       backgroundColor: background(s['backgroundColor']),
       appBar: AppBar(
         backgroundColor: Colors.black26,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         title: Text('${widget.title}  ${index + 1}/${items.length}'),
       ),
       body: Row(children: [

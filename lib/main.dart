@@ -144,17 +144,17 @@ class _HomeState extends State<Home> {
     void select(int i) => setState(() => index = i);
     return Scaffold(
       appBar: AppBar(
-        title: Row(children: [
-          const BrandLogo(height: 30),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          BrandLogo(height: 30, onDark: Look.dark),
           if (wide) ...[
             const SizedBox(width: 18),
-            Container(width: 1, height: 20, color: Colors.white24),
+            Container(width: 1, height: 20, color: inkLine),
             const SizedBox(width: 18),
             Text(items[index].$3,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w500,
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
                     fontSize: 15,
-                    color: Color(0xFFCFCFD6))),
+                    color: inkMuted)),
           ],
         ]),
         actions: [
@@ -170,10 +170,11 @@ class _HomeState extends State<Home> {
       body: wide
           ? Row(children: [
               NavigationRail(
-                backgroundColor: surface,
                 selectedIndex: index,
                 onDestinationSelected: select,
-                labelType: NavigationRailLabelType.all,
+                labelType: Look.style.navLabels
+                    ? NavigationRailLabelType.all
+                    : NavigationRailLabelType.none,
                 destinations: [
                   for (final x in items)
                     NavigationRailDestination(
@@ -188,14 +189,20 @@ class _HomeState extends State<Home> {
           : items[index].$4,
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
-              selectedIndex: index,
-              onDestinationSelected: select,
-              destinations: [
-                for (final x in items)
-                  NavigationDestination(
-                      icon: Icon(x.$1), selectedIcon: Icon(x.$2), label: x.$3),
-              ],
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: inkLine))),
+              child: NavigationBar(
+                selectedIndex: index,
+                onDestinationSelected: select,
+                destinations: [
+                  for (final x in items)
+                    NavigationDestination(
+                        icon: Icon(x.$1),
+                        selectedIcon: Icon(x.$2),
+                        label: x.$3),
+                ],
+              ),
             ),
     );
   }

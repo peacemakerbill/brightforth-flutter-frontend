@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
 
-/// Where people choose the theme, the font, light or dark, and how the background behaves.
+/// Where people choose the style, the font, light or dark, and the text size.
 class AppearanceScreen extends StatefulWidget {
   const AppearanceScreen({super.key});
 
@@ -16,11 +16,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
   }
 
   Widget heading(String title, String note) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 24, 4, 10),
+        padding: const EdgeInsets.fromLTRB(4, 26, 4, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title,
               style: TextStyle(
-                  color: strong, fontSize: 17, fontWeight: FontWeight.w700)),
+                  color: strong, fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
           Text(note, style: TextStyle(color: inkMuted, height: 1.4)),
         ]),
@@ -46,83 +46,130 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
         onSelectionChanged: (s) => change(() => appearance.setMode(s.first)),
       );
 
-  Widget themeTile(ThemeSpec spec, double width) {
-    final pal = Look.dark ? spec.dark : spec.light;
-    final chosen = spec.id == appearance.themeId;
+  Widget bar(double w, double h, Color c) => Container(
+      width: w,
+      height: h,
+      decoration:
+          BoxDecoration(color: c, borderRadius: BorderRadius.circular(h)));
+
+  /// A small picture of one style: its top bar, a card, a button and its bottom bar.
+  Widget mini(UiStyle st, Palette pal) {
+    final barColor = st.id == 'stream' ? pal.bg : pal.surface;
+    Widget tab(bool on) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: st.navPill && on ? 22 : 8,
+            height: st.navPill && on ? 10 : 8,
+            decoration: BoxDecoration(
+              color: st.navPill && on
+                  ? pal.primary.withValues(alpha: 0.25)
+                  : (on ? pal.text : pal.muted),
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          if (st.navLabels) ...[
+            const SizedBox(height: 2),
+            bar(12, 3, on ? pal.text : pal.muted),
+          ],
+        ]);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 156,
+        color: pal.bg,
+        child: Column(children: [
+          Container(
+            height: 24,
+            color: barColor,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: st.centerTitle ? Alignment.center : Alignment.centerLeft,
+            child: bar(34, 7, pal.text),
+          ),
+          Container(height: 1, color: pal.line),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: pal.surface,
+                  borderRadius: BorderRadius.circular(st.cardRadius / 1.6),
+                  border: st.cardBorder ? Border.all(color: pal.line) : null,
+                ),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                                color: pal.fill, shape: BoxShape.circle)),
+                        const SizedBox(width: 6),
+                        Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              bar(42, 5, pal.text),
+                              const SizedBox(height: 3),
+                              bar(28, 4, pal.muted),
+                            ]),
+                      ]),
+                      const SizedBox(height: 8),
+                      bar(double.infinity, 5, pal.fill),
+                      const SizedBox(height: 4),
+                      bar(60, 5, pal.fill),
+                      const Spacer(),
+                      bar(64, 16, pal.primary),
+                    ]),
+              ),
+            ),
+          ),
+          Container(height: 1, color: pal.line),
+          Container(
+            height: 28,
+            color: barColor,
+            child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [tab(true), tab(false), tab(false), tab(false)]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget styleTile(UiStyle st, double width) {
+    final pal = Look.dark ? st.dark : st.light;
+    final chosen = st.id == appearance.styleId;
     return SizedBox(
       width: width,
-      child: Semantics(
-        button: true,
-        selected: chosen,
-        label: '${spec.name} theme',
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+                color: chosen ? accent : inkLine, width: chosen ? 2 : 1)),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => change(() => appearance.setTheme(spec.id)),
-          child: Container(
-            decoration: BoxDecoration(
-              color: pal.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                  color: chosen ? pal.accent : Look.p.line,
-                  width: chosen ? 2.4 : 1),
-            ),
+          onTap: () => change(() => appearance.setStyle(st.id)),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(12)),
-                child: SizedBox(
-                  height: 92,
-                  width: double.infinity,
-                  child: CustomPaint(
-                    painter: BackdropPainter(
-                        spec.style, pal, Look.dark, BackdropPainter.still),
-                    child: Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          for (final c in [pal.deep, pal.accent, pal.surface])
-                            Container(
-                              width: 16,
-                              height: 16,
-                              margin: const EdgeInsets.only(right: 4),
-                              decoration: BoxDecoration(
-                                color: c,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                    color: pal.text.withValues(alpha: 0.2)),
-                              ),
-                            ),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(spec.name,
-                              style: TextStyle(
-                                  color: pal.text,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15)),
-                          const SizedBox(height: 2),
-                          Text(spec.note,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: pal.muted, fontSize: 12, height: 1.3)),
-                        ]),
-                  ),
-                  if (chosen) Icon(Icons.check_circle, color: pal.accent),
-                ]),
-              ),
+              mini(st, pal),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(
+                    child: Text(st.name,
+                        style: TextStyle(
+                            color: strong,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700))),
+                Icon(chosen ? Icons.check_circle : Icons.circle_outlined,
+                    color: chosen ? accent : inkMuted, size: 22),
+              ]),
+              const SizedBox(height: 2),
+              Text(st.note,
+                  style:
+                      TextStyle(color: inkMuted, fontSize: 13, height: 1.35)),
+              const SizedBox(height: 4),
             ]),
           ),
         ),
@@ -130,16 +177,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     );
   }
 
-  Widget themeGrid() => LayoutBuilder(builder: (context, box) {
+  Widget styleGrid() => LayoutBuilder(builder: (context, box) {
+        final columns = box.maxWidth >= 760 ? 4 : 2;
         const gap = 12.0;
-        final columns = box.maxWidth >= 760
-            ? 4
-            : box.maxWidth >= 520
-                ? 3
-                : 2;
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (final spec in themes) themeTile(spec, width),
+          for (final st in uiStyles) styleTile(st, width),
         ]);
       });
 
@@ -147,8 +190,6 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final chosen = font.id == appearance.fontId;
     return ListTile(
       onTap: () => change(() => appearance.setFont(font.id)),
-      selected: chosen,
-      selectedColor: strong,
       title: Text(font.label,
           style: TextStyle(
               fontFamily: font.family,
@@ -176,13 +217,13 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
   Widget sample() => Card(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               CircleAvatar(
-                  backgroundColor: accent,
-                  foregroundColor: Look.dark ? Look.p.bg : Colors.white,
+                  backgroundColor: Look.p.primary,
+                  foregroundColor: Colors.white,
                   child: const Icon(Icons.person_outline)),
               const SizedBox(width: 12),
               Expanded(
@@ -201,7 +242,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
             Text(
                 'Our borehole is finished. Thank you to everyone who gave, and to the crew who worked through the rains.',
                 style: TextStyle(color: strong, height: 1.45)),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             Row(children: [
               FilledButton(onPressed: () {}, child: const Text('Support')),
               const SizedBox(width: 10),
@@ -227,9 +268,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     heading('Light or dark',
                         'Device follows the setting on your phone or computer.'),
                     modePicker(),
-                    heading('Theme',
-                        'Each theme has its own colours and its own background pattern.'),
-                    themeGrid(),
+                    heading('Style',
+                        'Four ways for the whole app to look and feel. Each one has a light and a dark version.'),
+                    styleGrid(),
                     heading('Font', 'Used everywhere in the app.'),
                     Card(
                       child: Column(children: [
@@ -241,18 +282,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                     ),
                     heading('Text size', 'Makes everything larger or smaller.'),
                     sizePicker(),
-                    heading('Background', 'The pattern behind every screen.'),
-                    Card(
-                      child: SwitchListTile(
-                        value: appearance.animated,
-                        onChanged: (v) =>
-                            change(() => appearance.setAnimated(v)),
-                        title: const Text('Animate the background'),
-                        subtitle: const Text(
-                            'It stays still when your device asks to reduce motion.'),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 28),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: OutlinedButton.icon(
