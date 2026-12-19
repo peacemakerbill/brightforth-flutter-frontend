@@ -2,9 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
+import '../widgets/pills.dart';
 import '../../data/repositories/call_repository.dart';
 
 Future<void> _enter(BuildContext context, dynamic joined) async {
@@ -618,52 +620,94 @@ class _CallsTabState extends State<CallsTab> {
         load: () async => await CallRepository.getCalls() as List,
         empty: 'No calls yet',
         header: (_) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.icon(
-                onPressed: newLink,
-                icon: const Icon(Icons.add_link),
-                label: const Text('New call link')),
-            OutlinedButton.icon(
-                onPressed: join,
-                icon: const Icon(Icons.login),
-                label: const Text('Join with a link')),
-            TextButton.icon(
-                onPressed: () => attempt(context, () async {
-                      await CallRepository.deleteCalls();
-                      reload();
-                    }),
-                icon: const Icon(Icons.clear_all),
-                label: const Text('Clear history')),
-          ]),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              PillButton('New call link', icon: Icons.add_link, onTap: newLink),
+              const SizedBox(width: 8),
+              PillButton('Join with a link',
+                  icon: Icons.login, filled: false, onTap: join),
+              const SizedBox(width: 8),
+              PillButton('Clear history',
+                  icon: Icons.clear_all,
+                  filled: false,
+                  onTap: () => attempt(context, () async {
+                        await CallRepository.deleteCalls();
+                        reload();
+                      })),
+            ]),
+          ),
         ),
         item: (c, x, _) {
           final open = ['RINGING', 'ACTIVE', 'WAITING'].contains(x['status']);
-          return Card(
-            child: ListTile(
-              leading: Icon(x['type'] == 'VIDEO' ? Icons.videocam : Icons.call,
-                  color: open ? accent : strong),
-              title:
-                  Text(label(x), maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(x['status'].toString().toLowerCase()),
-              trailing: open
-                  ? TextButton(
-                      onPressed: () => attempt(c, () async {
+          final video = x['type'] == 'VIDEO';
+          final link = x['kind'] == 'LINK';
+          final status = x['status'].toString().toLowerCase();
+          final stamp = ago(x['createdAt'] ?? x['startedAt'] ?? x['endedAt']);
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: open ? accent.withValues(alpha: 0.16) : tint),
+                  child: Icon(
+                      link
+                          ? Icons.link
+                          : video
+                              ? Icons.videocam_outlined
+                              : Icons.call_outlined,
+                      color: open ? accent : strong,
+                      size: 22),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label(x),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                                color: strong)),
+                        const SizedBox(height: 2),
+                        Text(
+                            [
+                              video ? 'Video' : 'Voice',
+                              status,
+                              if (stamp.isNotEmpty) stamp
+                            ].join(', '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13.5, color: inkMuted)),
+                      ]),
+                ),
+                if (open)
+                  PillButton('Join',
+                      onTap: () => attempt(c, () async {
                             final r =
                                 await CallRepository.postCallsJoin(x['id'], {});
                             if (c.mounted) await _enter(c, r);
                             reload();
-                          }),
-                      child: const Text('Join'))
-                  : IconButton(
+                          }))
+                else
+                  IconButton(
                       tooltip: 'Remove from history',
-                      icon: const Icon(Icons.delete_outline),
+                      icon: Icon(Icons.delete_outline, color: inkMuted),
                       onPressed: () => attempt(c, () async {
                             await CallRepository.deleteCallsById(x['id']);
                             reload();
                           })),
+              ]),
             ),
-          );
+            Divider(height: 1, thickness: 1, color: inkLine),
+          ]);
         },
       );
 }

@@ -1,34 +1,126 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
+import '../widgets/pills.dart';
 import 'calls.dart';
 import 'chats.dart';
+import 'conversation.dart';
 import 'statuses.dart';
 
-/// The Messages section: chats, statuses and calls.
-class MessagesHome extends StatelessWidget {
+/// The Messages section: chats, statuses and calls. On a wide window the chat list sits beside the open conversation.
+class MessagesHome extends StatefulWidget {
   const MessagesHome({super.key});
-
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 3,
+  State<MessagesHome> createState() => _MessagesHomeState();
+}
+
+class _MessagesHomeState extends State<MessagesHome> {
+  static const wideFrom = 900.0;
+  int tab = 0;
+  final Set<int> opened = {0};
+  ChatTarget? current;
+
+  void pick(int i) => setState(() {
+        tab = i;
+        opened.add(i);
+      });
+
+  Widget list(bool wide) => Container(
+        color: surface,
         child: Column(children: [
-          Material(
-            color: surface,
-            child: TabBar(
-              labelColor: strong,
-              indicatorColor: accent,
-              tabs: [
-                Tab(text: 'Chats'),
-                Tab(text: 'Statuses'),
-                Tab(text: 'Calls'),
-              ],
-            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SegmentedPills(
+                value: tab,
+                options: const ['Chats', 'Statuses', 'Calls'],
+                onChanged: pick),
           ),
           Expanded(
-            child: TabBarView(
-                children: [ChatsScreen(), StatusesTab(), CallsTab()]),
+            child: IndexedStack(index: tab, children: [
+              ChatsScreen(
+                  selectedId: wide ? current?.chatId : null,
+                  onOpen: wide ? (t) => setState(() => current = t) : null),
+              opened.contains(1) ? StatusesTab() : SizedBox.shrink(),
+              opened.contains(2) ? CallsTab() : SizedBox.shrink(),
+            ]),
           ),
         ]),
       );
+
+  Widget pane() {
+    final t = current;
+    if (tab != 0 || t == null) return _Idle(tab: tab);
+    return ConversationScreen(
+      key: ValueKey(t.chatId),
+      chatId: t.chatId,
+      title: t.title,
+      groupId: t.groupId,
+      photo: t.photo,
+      online: t.online,
+      lastSeen: t.lastSeen,
+      onClose: () => setState(() => current = null),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth >= wideFrom;
+        if (!wide) return list(false);
+        return Row(children: [
+          SizedBox(width: 380, child: list(true)),
+          Container(width: 1, color: inkLine),
+          Expanded(child: pane()),
+        ]);
+      });
+}
+
+class _Idle extends StatelessWidget {
+  const _Idle({required this.tab});
+  final int tab;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, title, body) = switch (tab) {
+      1 => (
+          Icons.auto_awesome_motion_outlined,
+          'Statuses',
+          'Updates from the people you follow appear in the list. Choose one to watch it.'
+        ),
+      2 => (
+          Icons.call_outlined,
+          'Calls',
+          'Start a call from any conversation, or create a link and share it.'
+        ),
+      _ => (
+          Icons.chat_bubble_outline,
+          'Your messages',
+          'Choose a conversation from the list, or start a new one.'
+        ),
+    };
+    return Container(
+      color: Look.p.bg,
+      alignment: Alignment.center,
+      padding: EdgeInsets.all(32),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 360),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: accent.withValues(alpha: 0.12)),
+            child: Icon(icon, size: 38, color: accent),
+          ),
+          SizedBox(height: 18),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w700, color: strong)),
+          SizedBox(height: 8),
+          Text(body,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14.5, height: 1.4, color: inkMuted)),
+        ]),
+      ),
+    );
+  }
 }

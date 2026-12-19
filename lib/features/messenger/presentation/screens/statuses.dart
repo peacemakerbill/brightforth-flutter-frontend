@@ -4,10 +4,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
+import '../widgets/pills.dart';
 import 'safety.dart';
 import '../../data/repositories/status_repository.dart';
 
@@ -112,65 +114,175 @@ class _StatusesTabState extends State<StatusesTab> {
                       onPressed: load, child: const Text('Try again')),
                 ]));
     }
+    final unseen = [
+      for (final g in groups)
+        if ((g['unseenCount'] ?? 0) > 0) g
+    ];
+    final viewed = [
+      for (final g in groups)
+        if ((g['unseenCount'] ?? 0) <= 0) g
+    ];
+    final myName = (Api.user['name'] ?? 'Me').toString();
+    Widget heading(String label) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
+                  color: inkMuted)),
+        );
+    Widget ring(Map<String, dynamic> g, bool fresh) {
+      final user = g['user'];
+      final items = _maps(g['statuses']);
+      final latest = items.isEmpty ? null : items.last['createdAt'];
+      final n = (g['unseenCount'] ?? 0) as num;
+      final time = latest == null ? '' : ago(latest);
+      return InkWell(
+        onTap: () => view(personName(user), items),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(children: [
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(width: 2.5, color: fresh ? accent : inkLine),
+              ),
+              child: avatar(personName(user),
+                  radius: 24,
+                  url: user is Map ? user['profilePictureUrl'] : null),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(personName(user),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: strong)),
+                    const SizedBox(height: 2),
+                    Text(
+                        [fresh ? '$n new' : 'Viewed', if (time.isNotEmpty) time]
+                            .join(', '),
+                        style: TextStyle(fontSize: 13.5, color: inkMuted)),
+                  ]),
+            ),
+          ]),
+        ),
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: load,
-      child: ListView(padding: const EdgeInsets.all(12), children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton.icon(
-              onPressed: posting ? null : text,
-              icon: const Icon(Icons.edit_outlined),
-              label: const Text('Text status')),
-          OutlinedButton.icon(
-              onPressed: posting ? null : media,
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Photo, video or audio')),
-          TextButton.icon(
-              onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const PastStatusesScreen())),
-              icon: const Icon(Icons.history),
-              label: const Text('Past statuses')),
-        ]),
-        const SizedBox(height: 12),
-        if (own.isNotEmpty)
-          Card(
-            child: ListTile(
-              leading: avatar('Me'),
-              title: const Text('My status'),
-              subtitle:
-                  Text(own.length == 1 ? '1 update' : '${own.length} updates'),
-              onTap: () => view('My status', own),
-            ),
-          ),
-        if (groups.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Text('Statuses from people you follow will show up here',
-                textAlign: TextAlign.center),
-          ),
-        for (final g in groups)
-          Card(
-            child: ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                      width: 2.5,
-                      color: (g['unseenCount'] ?? 0) > 0
-                          ? accent
-                          : Colors.black12),
+      child: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+        InkWell(
+          onTap: own.isNotEmpty ? () => view('My status', own) : text,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(children: [
+              Stack(children: [
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        width: 2.5, color: own.isNotEmpty ? accent : inkLine),
+                  ),
+                  child: avatar(myName,
+                      radius: 24, url: Api.user['profilePictureUrl']),
                 ),
-                child: avatar(personName(g['user']), radius: 19),
+                if (own.isEmpty)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                          color: mineBubble,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: surface, width: 2)),
+                      child:
+                          const Icon(Icons.add, size: 14, color: Colors.white),
+                    ),
+                  ),
+              ]),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('My status',
+                          style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w600,
+                              color: strong)),
+                      const SizedBox(height: 2),
+                      Text(
+                          own.isEmpty
+                              ? 'Share what you are up to'
+                              : own.length == 1
+                                  ? '1 update'
+                                  : '${own.length} updates',
+                          style: TextStyle(fontSize: 13.5, color: inkMuted)),
+                    ]),
               ),
-              title: Text(personName(g['user'])),
-              subtitle: Text((g['unseenCount'] ?? 0) > 0
-                  ? '${g['unseenCount']} new'
-                  : 'Seen'),
-              onTap: () => view(personName(g['user']), _maps(g['statuses'])),
-            ),
+              RoundIcon(Icons.edit_outlined,
+                  tooltip: 'Text status', onTap: posting ? null : text),
+              RoundIcon(Icons.photo_camera_outlined,
+                  tooltip: 'Photo, video or audio',
+                  onTap: posting ? null : media),
+            ]),
           ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: PillButton('Past statuses',
+                icon: Icons.history,
+                filled: false,
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const PastStatusesScreen()))),
+          ),
+        ),
+        if (groups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 48, 32, 32),
+            child: Column(children: [
+              Container(
+                width: 84,
+                height: 84,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: accent.withValues(alpha: 0.12)),
+                child: Icon(Icons.auto_awesome_motion_outlined,
+                    size: 38, color: accent),
+              ),
+              const SizedBox(height: 18),
+              Text('No updates yet',
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: strong)),
+              const SizedBox(height: 8),
+              Text('Statuses from people you follow will show up here.',
+                  textAlign: TextAlign.center,
+                  style:
+                      TextStyle(fontSize: 14.5, height: 1.4, color: inkMuted)),
+            ]),
+          ),
+        if (unseen.isNotEmpty) heading('RECENT UPDATES'),
+        for (final g in unseen) ring(g, true),
+        if (viewed.isNotEmpty) heading('VIEWED'),
+        for (final g in viewed) ring(g, false),
       ]),
     );
   }

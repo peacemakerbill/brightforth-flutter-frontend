@@ -7,7 +7,9 @@ import 'conversation.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
+import '../widgets/pills.dart';
 import '../widgets/rich.dart';
+import '../widgets/stamps.dart';
 import 'safety.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/group_repository.dart';
@@ -16,8 +18,11 @@ Future<void> openPrivateChat(BuildContext context, String userId) =>
     attempt(context, () async {
       final c = await ChatRepository.postChatsPrivate({'otherUserId': userId});
       String title = 'Chat';
+      Object? photo;
       try {
-        title = personName(await ChatRepository.getUsersById(userId));
+        final other = await ChatRepository.getUsersById(userId);
+        title = personName(other);
+        if (other is Map) photo = other['profilePictureUrl'];
       } catch (_) {
         // The chat still opens without a name in the title.
       }
@@ -26,11 +31,30 @@ Future<void> openPrivateChat(BuildContext context, String userId) =>
           context,
           MaterialPageRoute(
               builder: (_) => ConversationScreen(
-                  chatId: c['id'].toString(), title: title)));
+                  chatId: c['id'].toString(), title: title, photo: photo)));
     });
 
+/// Everything the conversation needs to open from a row in the list.
+class ChatTarget {
+  const ChatTarget(
+      {required this.chatId,
+      required this.title,
+      this.groupId,
+      this.photo,
+      this.online = false,
+      this.lastSeen});
+  final String chatId, title;
+  final String? groupId;
+  final Object? photo, lastSeen;
+  final bool online;
+}
+
 class ChatsScreen extends StatefulWidget {
-  const ChatsScreen({super.key});
+  const ChatsScreen({super.key, this.onOpen, this.selectedId});
+
+  /// Set when the conversation opens beside the list instead of on its own page.
+  final ValueChanged<ChatTarget>? onOpen;
+  final String? selectedId;
   @override
   State<ChatsScreen> createState() => _ChatsScreenState();
 }
@@ -38,7 +62,8 @@ class ChatsScreen extends StatefulWidget {
 class _ChatsScreenState extends State<ChatsScreen> {
   List<Map<String, dynamic>>? chats;
   String? problem;
-  String filter = '';
+  String search = '';
+  String kind = 'all';
   int unread = 0;
   late final Live live = Live(
     queues: const ['messages', 'groups'],
@@ -84,37 +109,90 @@ class _ChatsScreenState extends State<ChatsScreen> {
     }
   }
 
-  String title(Map<String, dynamic> c) => c['chatType'] == 'GROUP'
+  bool isGroup(Map<String, dynamic> c) => c['chatType'] == 'GROUP';
+
+  String title(Map<String, dynamic> c) => isGroup(c)
       ? (c['groupName'] ?? 'Group').toString()
       : personName(c['otherUser']);
+
+  Object? photo(Map<String, dynamic> c) {
+    if (isGroup(c)) return c['groupPhotoUrl'];
+    final o = c['otherUser'];
+    return o is Map ? o['profilePictureUrl'] : null;
+  }
+
+  bool online(Map<String, dynamic> c) {
+    final o = c['otherUser'];
+    return !isGroup(c) && o is Map && o['online'] == true;
+  }
+
+  bool hasUnread(Map<String, dynamic> c) =>
+      ((c['unreadCount'] ?? 0) as num) > 0 || c['markedUnread'] == true;
 
   String preview(Map<String, dynamic> c) {
     final m = c['lastMessage'];
     if (m is! Map) return 'No messages yet';
+    String body;
     final text = (m['content'] ?? '').toString();
-    if (text.isNotEmpty) return text;
-    switch (m['messageType']) {
-      case 'IMAGE':
-        return 'Photo';
-      case 'VIDEO':
-        return 'Video';
-      case 'VOICE':
-        return 'Voice note';
-      case 'LOCATION':
-        return 'Location';
-      case 'CALL':
-        return 'Call';
-      default:
-        return (m['fileName'] ?? 'Message').toString();
+    if (m['deletedForEveryone'] == true) {
+      body = 'This message was deleted';
+    } else if (text.isNotEmpty) {
+      body = text;
+    } else {
+      switch (m['messageType']) {
+        case 'IMAGE':
+          body = 'Photo';
+        case 'VIDEO':
+          body = 'Video';
+        case 'VOICE':
+          body = 'Voice note';
+        case 'LOCATION':
+          body = 'Location';
+        case 'CALL':
+          body = 'Call';
+        default:
+          body = (m['fileName'] ?? 'Message').toString();
+      }
     }
+    if (m['senderId'] == Api.user['id']) return 'You: $body';
+    if (isGroup(c)) {
+      final who = (m['senderName'] ?? '').toString().trim();
+      if (who.isNotEmpty) return '${who.split(' ').first}: $body';
+    }
+    return body;
   }
 
-  Future<void> open(String chatId, String name, [String? groupId]) async {
+  ChatTarget target(Map<String, dynamic> c) {
+    final o = c['otherUser'];
+    return ChatTarget(
+      chatId: c['id'].toString(),
+      title: title(c),
+      groupId: c['groupId']?.toString(),
+      photo: photo(c),
+      online: online(c),
+      lastSeen: o is Map ? o['lastSeen'] : null,
+    );
+  }
+
+  Future<void> open(ChatTarget t) async {
+    final side = widget.onOpen;
+    if (side != null) {
+      side(t);
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted) load();
+      });
+      return;
+    }
     await Navigator.push(
         context,
         MaterialPageRoute(
             builder: (_) => ConversationScreen(
-                chatId: chatId, title: name, groupId: groupId)));
+                chatId: t.chatId,
+                title: t.title,
+                groupId: t.groupId,
+                photo: t.photo,
+                online: t.online,
+                lastSeen: t.lastSeen)));
     load();
   }
 
@@ -149,8 +227,23 @@ class _ChatsScreenState extends State<ChatsScreen> {
   Future<void> newChat() async {
     final picked = await pickPeople(context, title: 'New chat');
     if (picked == null || picked.isEmpty || !mounted) return;
-    await openPrivateChat(context, picked.first['id'].toString());
-    load();
+    final userId = picked.first['id'].toString();
+    await attempt(context, () async {
+      final c = await ChatRepository.postChatsPrivate({'otherUserId': userId});
+      var name = personName(picked.first);
+      Object? pic = picked.first['profilePictureUrl'];
+      try {
+        final other = await ChatRepository.getUsersById(userId);
+        name = personName(other);
+        if (other is Map) pic = other['profilePictureUrl'];
+      } catch (_) {
+        // The name from the search is good enough.
+      }
+      if (!mounted) return;
+      await open(
+          ChatTarget(chatId: c['id'].toString(), title: name, photo: pic));
+      await load();
+    });
   }
 
   Future<void> newGroup() async {
@@ -168,7 +261,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
       }).query;
       final g = await GroupRepository.postGroups(query, {});
       if (mounted) {
-        await open(g['chatId'].toString(), v[0], g['id'].toString());
+        await open(ChatTarget(
+            chatId: g['chatId'].toString(),
+            title: v[0],
+            groupId: g['id'].toString()));
+        await load();
       }
     });
   }
@@ -191,6 +288,218 @@ class _ChatsScreenState extends State<ChatsScreen> {
     super.dispose();
   }
 
+  PopupMenuItem<String> entry(String value, IconData icon, String text) =>
+      PopupMenuItem(
+          value: value,
+          child: Row(children: [
+            Icon(icon, size: 20, color: inkMuted),
+            SizedBox(width: 12),
+            Text(text),
+          ]));
+
+  Widget menu() => PopupMenuButton<String>(
+        tooltip: 'New',
+        offset: Offset(0, 48),
+        onSelected: (v) {
+          switch (v) {
+            case 'chat':
+              newChat();
+            case 'group':
+              newGroup();
+            case 'join':
+              join();
+            case 'blocked':
+              Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const BlockedScreen()));
+            case 'reports':
+              Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ReportsScreen()));
+            case 'notifications':
+              Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const NotificationsScreen()))
+                  .then((_) => load());
+            case 'admin':
+              Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const MessengerAdminScreen()));
+            case 'starred':
+              openStarred(context);
+          }
+        },
+        itemBuilder: (_) => [
+          entry('chat', Icons.edit_outlined, 'New chat'),
+          entry('group', Icons.group_add_outlined, 'New group'),
+          entry('join', Icons.link, 'Join with a link'),
+          PopupMenuDivider(),
+          entry('notifications', Icons.notifications_none,
+              unread > 0 ? 'Notifications ($unread new)' : 'Notifications'),
+          entry('starred', Icons.star_border, 'Starred messages'),
+          entry('blocked', Icons.block, 'Blocked people'),
+          if (['MODERATOR', 'ADMIN'].contains(Api.user['role']))
+            entry('reports', Icons.flag_outlined, 'Reports'),
+          if (Api.user['role'] == 'ADMIN')
+            entry('admin', Icons.tune, 'Messenger settings'),
+        ],
+        child: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(color: mineBubble, shape: BoxShape.circle),
+          child: Icon(Icons.add, color: Colors.white),
+        ),
+      );
+
+  InputDecoration searchLook() {
+    final none = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none);
+    return InputDecoration(
+      hintText: 'Search chats',
+      prefixIcon: Icon(Icons.search, color: inkMuted),
+      filled: true,
+      fillColor: tint,
+      isDense: true,
+      contentPadding: EdgeInsets.symmetric(vertical: 13),
+      border: none,
+      enabledBorder: none,
+      focusedBorder: none,
+    );
+  }
+
+  Widget row(Map<String, dynamic> c) {
+    final fresh = hasUnread(c);
+    final count = ((c['unreadCount'] ?? 0) as num).toInt();
+    final chosen =
+        widget.selectedId != null && widget.selectedId == c['id'].toString();
+    final name = title(c);
+    return Material(
+      color: chosen ? accent.withValues(alpha: 0.10) : Colors.transparent,
+      child: InkWell(
+        onTap: () => open(target(c)),
+        onLongPress: () => chatMenu(c),
+        onSecondaryTap: () => chatMenu(c),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(children: [
+            Stack(children: [
+              avatar(name, group: isGroup(c), radius: 26, url: photo(c)),
+              if (online(c))
+                Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 15,
+                      height: 15,
+                      decoration: BoxDecoration(
+                          color: Color(0xFF2EB67D),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: surface, width: 2.5)),
+                    )),
+            ]),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(
+                        child: Text(name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight:
+                                    fresh ? FontWeight.w800 : FontWeight.w600,
+                                color: strong)),
+                      ),
+                      SizedBox(width: 8),
+                      Text(chatListStamp(c['lastMessageAt']),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  fresh ? FontWeight.w700 : FontWeight.w500,
+                              color: fresh ? accent : inkMuted)),
+                    ]),
+                    SizedBox(height: 3),
+                    Row(children: [
+                      Expanded(
+                        child: Text(preview(c),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight:
+                                    fresh ? FontWeight.w600 : FontWeight.w400,
+                                color: fresh ? strong : inkMuted)),
+                      ),
+                      if (fresh) ...[
+                        SizedBox(width: 8),
+                        Container(
+                          constraints: BoxConstraints(minWidth: 22),
+                          height: 22,
+                          padding: EdgeInsets.symmetric(horizontal: 7),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(11)),
+                          child: count > 0
+                              ? Text(count > 99 ? '99+' : '$count',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700))
+                              : SizedBox(width: 6, height: 6),
+                        ),
+                      ],
+                    ]),
+                  ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget empty(bool nothingAtAll) => Padding(
+        padding: EdgeInsets.fromLTRB(32, 56, 32, 32),
+        child: Column(children: [
+          Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: accent.withValues(alpha: 0.12)),
+            child: Icon(Icons.chat_bubble_outline, size: 38, color: accent),
+          ),
+          SizedBox(height: 18),
+          Text(nothingAtAll ? 'No conversations yet' : 'Nothing matches',
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w700, color: strong)),
+          SizedBox(height: 8),
+          Text(
+              nothingAtAll
+                  ? 'Message someone you know, or create a group.'
+                  : 'Try a different name, or clear the filter.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14.5, height: 1.4, color: inkMuted)),
+          if (nothingAtAll) ...[
+            SizedBox(height: 20),
+            Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  PillButton('New chat',
+                      icon: Icons.edit_outlined, onTap: newChat),
+                  PillButton('New group',
+                      icon: Icons.group_add_outlined,
+                      filled: false,
+                      onTap: newGroup),
+                ]),
+          ],
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final all = chats;
@@ -201,124 +510,80 @@ class _ChatsScreenState extends State<ChatsScreen> {
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(problem!),
                   const SizedBox(height: 12),
-                  OutlinedButton(
-                      onPressed: load, child: const Text('Try again')),
+                  PillButton('Try again', onTap: load),
                 ]));
     }
+    final q = search.trim().toLowerCase();
+    final waiting = all.where(hasUnread).length;
+    final groups = all.where(isGroup).length;
     final rows = [
       for (final c in all)
-        if (title(c).toLowerCase().contains(filter.toLowerCase())) c
+        if ((kind == 'all' ||
+                (kind == 'unread' && hasUnread(c)) ||
+                (kind == 'groups' && isGroup(c)) ||
+                (kind == 'people' && !isGroup(c))) &&
+            (q.isEmpty ||
+                title(c).toLowerCase().contains(q) ||
+                preview(c).toLowerCase().contains(q)))
+          c
     ];
-    return RefreshIndicator(
-      onRefresh: load,
-      child: ListView(padding: const EdgeInsets.all(12), children: [
-        Row(children: [
+    return Column(children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 6),
+        child: Row(children: [
           Expanded(
             child: TextField(
-              onChanged: (v) => setState(() => filter = v),
-              decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search), hintText: 'Search chats'),
+              onChanged: (v) => setState(() => search = v),
+              decoration: searchLook(),
             ),
           ),
-          const SizedBox(width: 8),
-          PopupMenuButton<String>(
-            tooltip: 'New',
-            icon: Icon(Icons.add_circle, color: accent, size: 36),
-            onSelected: (v) {
-              switch (v) {
-                case 'chat':
-                  newChat();
-                case 'group':
-                  newGroup();
-                case 'join':
-                  join();
-                case 'blocked':
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const BlockedScreen()));
-                case 'reports':
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const ReportsScreen()));
-                case 'notifications':
-                  Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const NotificationsScreen()))
-                      .then((_) => load());
-                case 'admin':
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const MessengerAdminScreen()));
-                case 'starred':
-                  openStarred(context);
-              }
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                  value: 'notifications',
-                  child: Text(unread > 0
-                      ? 'Notifications ($unread new)'
-                      : 'Notifications')),
-              if (Api.user['role'] == 'ADMIN')
-                const PopupMenuItem(
-                    value: 'admin', child: Text('Messenger settings')),
-              const PopupMenuItem(
-                  value: 'starred', child: Text('Starred messages')),
-              const PopupMenuItem(
-                  value: 'blocked', child: Text('Blocked people')),
-              if (['MODERATOR', 'ADMIN'].contains(Api.user['role']))
-                const PopupMenuItem(value: 'reports', child: Text('Reports')),
-              const PopupMenuItem(value: 'chat', child: Text('New chat')),
-              const PopupMenuItem(value: 'group', child: Text('New group')),
-              const PopupMenuItem(
-                  value: 'join', child: Text('Join with a link')),
-            ],
-          ),
+          SizedBox(width: 10),
+          menu(),
         ]),
-        const SizedBox(height: 8),
-        if (rows.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(
-                all.isEmpty
-                    ? 'No chats yet. Tap the plus to start one.'
-                    : 'No chats match that',
-                textAlign: TextAlign.center),
-          ),
-        for (final c in rows)
-          Card(
-            child: ListTile(
-              leading: Stack(children: [
-                avatar(title(c), group: c['chatType'] == 'GROUP'),
-                if (c['chatType'] != 'GROUP' &&
-                    c['otherUser'] is Map &&
-                    c['otherUser']['online'] == true)
-                  Positioned(
-                      right: 0,
-                      bottom: 0,
-                      child: CircleAvatar(
-                          radius: 7,
-                          backgroundColor: surface,
-                          child: CircleAvatar(
-                              radius: 5, backgroundColor: Colors.green))),
-              ]),
-              title: Text(title(c),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text(preview(c),
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              trailing: (c['unreadCount'] ?? 0) > 0
-                  ? Badge(
-                      label: Text('${c['unreadCount']}'),
-                      backgroundColor: accent)
-                  : null,
-              onTap: () =>
-                  open(c['id'].toString(), title(c), c['groupId']?.toString()),
-              onLongPress: () => chatMenu(c),
-            ),
-          ),
-      ]),
-    );
+      ),
+      SizedBox(
+        height: 44,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+          children: [
+            PillChip('All',
+                on: kind == 'all', onTap: () => setState(() => kind = 'all')),
+            SizedBox(width: 8),
+            PillChip(waiting > 0 ? 'Unread $waiting' : 'Unread',
+                on: kind == 'unread',
+                onTap: () => setState(() => kind = 'unread')),
+            SizedBox(width: 8),
+            PillChip('People',
+                on: kind == 'people',
+                onTap: () => setState(() => kind = 'people')),
+            SizedBox(width: 8),
+            PillChip(groups > 0 ? 'Groups $groups' : 'Groups',
+                on: kind == 'groups',
+                onTap: () => setState(() => kind = 'groups')),
+          ],
+        ),
+      ),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: load,
+          child: rows.isEmpty
+              ? ListView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  children: [empty(all.isEmpty)])
+              : ListView.builder(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  itemCount: rows.length,
+                  itemBuilder: (context, i) => Column(children: [
+                    row(rows[i]),
+                    Padding(
+                      padding: EdgeInsets.only(left: 86),
+                      child: Divider(height: 1, thickness: 1, color: inkLine),
+                    ),
+                  ]),
+                ),
+        ),
+      ),
+    ]);
   }
 }

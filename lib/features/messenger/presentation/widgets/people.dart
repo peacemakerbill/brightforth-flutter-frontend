@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/network/media.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/chat_repository.dart';
 
@@ -13,15 +14,46 @@ String personName(dynamic p) {
   return (p['username'] ?? 'Someone').toString();
 }
 
-Widget avatar(String name, {bool group = false, double radius = 22}) =>
-    CircleAvatar(
-      radius: radius,
-      backgroundColor: ink,
-      foregroundColor: paper,
-      child: group
-          ? Icon(Icons.groups, size: radius)
-          : Text(name.isEmpty ? '?' : name.substring(0, 1).toUpperCase()),
-    );
+const _avatarColors = [
+  Color(0xFF3F6FA6),
+  Color(0xFF2E8B7E),
+  Color(0xFF8559A5),
+  Color(0xFFB0643A),
+  Color(0xFF5E8138),
+  Color(0xFFA64D68),
+  Color(0xFF4D62A6),
+  Color(0xFF8C7A2B),
+];
+
+/// A steady colour for a name, so the same person always looks the same.
+Color nameColor(String name) {
+  var h = 0;
+  for (final r in name.runes) {
+    h = (h * 31 + r) & 0x7fffffff;
+  }
+  return _avatarColors[h % _avatarColors.length];
+}
+
+/// A round picture, or the first letter of the name on the person's own colour. A group shows an icon.
+Widget avatar(String name,
+    {bool group = false, double radius = 22, Object? url}) {
+  final picture = Media.avatar(url);
+  final letter = name.trim().isEmpty
+      ? '?'
+      : String.fromCharCodes(name.trim().runes.take(1)).toUpperCase();
+  return CircleAvatar(
+    radius: radius,
+    backgroundColor: group ? accent : nameColor(name),
+    foregroundColor: Colors.white,
+    foregroundImage: picture == null ? null : NetworkImage(picture),
+    onForegroundImageError: picture == null ? null : (e, s) {},
+    child: group
+        ? Icon(Icons.groups, size: radius * 1.05)
+        : Text(letter,
+            style: TextStyle(
+                fontWeight: FontWeight.w700, fontSize: radius * 0.85)),
+  );
+}
 
 /// Search for people by name or username. Returns the chosen people, or null if cancelled.
 Future<List<Map<String, dynamic>>?> pickPeople(BuildContext context,
