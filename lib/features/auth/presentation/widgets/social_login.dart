@@ -120,11 +120,11 @@ class _Mark extends StatelessWidget {
       _ => 'social_$id',
     };
     return Image.asset('assets/brand/$file.png',
-        width: 22, height: 22, filterQuality: FilterQuality.high);
+        width: 24, height: 24, filterQuality: FilterQuality.medium);
   }
 }
 
-/// "Continue with" buttons for all four providers. One the server has no keys for looks quieter and explains itself when pressed.
+/// "Continue with" buttons for all four providers. They always look the same. One the server has no keys for explains itself when pressed.
 class SocialButtons extends StatelessWidget {
   const SocialButtons(
       {super.key,
@@ -144,13 +144,10 @@ class SocialButtons extends StatelessWidget {
           for (final p in socialProviders)
             SizedBox(
               width: width,
-              child: Opacity(
-                opacity: enabled != null && !enabled!.contains(p.id) ? 0.6 : 1,
-                child: OutlinedButton.icon(
-                  onPressed: busy ? null : () => onPick(p.id),
-                  icon: _Mark(p.id),
-                  label: Text(p.name),
-                ),
+              child: OutlinedButton.icon(
+                onPressed: busy ? null : () => onPick(p.id),
+                icon: _Mark(p.id),
+                label: Text(p.name),
               ),
             ),
         ]);

@@ -17,7 +17,8 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 }
 
 // Puts the Brightforth mark in the title bar and the taskbar. The icon ships
-// with the app's assets, next to the executable.
+// with the app's assets, next to the executable. Panels pick the size that fits
+// their buttons, so the window offers several sizes, not only the large one.
 static void set_window_icon(GtkWindow* window) {
   g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
   if (exe != nullptr) {
@@ -26,7 +27,22 @@ static void set_window_icon(GtkWindow* window) {
         dir, "data", "flutter_assets", "assets", "brand", "app-icon.png",
         nullptr);
     g_autoptr(GError) error = nullptr;
-    if (gtk_window_set_icon_from_file(window, icon, &error)) return;
+    GdkPixbuf* full = gdk_pixbuf_new_from_file(icon, &error);
+    if (full != nullptr) {
+      static const int sizes[] = {16, 24, 32, 48, 64, 128, 256};
+      GList* all = nullptr;
+      for (int size : sizes) {
+        GdkPixbuf* small =
+            gdk_pixbuf_scale_simple(full, size, size, GDK_INTERP_HYPER);
+        if (small != nullptr) all = g_list_append(all, small);
+      }
+      all = g_list_append(all, full);
+      gtk_window_set_icon_list(window, all);
+      g_list_free_full(all, g_object_unref);
+      return;
+    }
+    g_warning("Could not load the window icon from %s: %s", icon,
+              error != nullptr ? error->message : "unknown error");
   }
   // Fall back to the icon the installed launcher provides.
   gtk_window_set_icon_name(window, APPLICATION_ID);
@@ -139,6 +155,8 @@ MyApplication* my_application_new() {
   // corresponding .desktop file. This ensures better integration by allowing
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
+  // The window class is what a taskbar matches against the launcher entry, so it carries the same name.
+  gdk_set_program_class(APPLICATION_ID);
 
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",

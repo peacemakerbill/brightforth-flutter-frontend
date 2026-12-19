@@ -354,4 +354,9 @@ say ""
 say "  ${CO}r${R} hot reload     ${CO}R${R} hot restart     ${CO}q${R} quit"
 say ""
 rm -f "$SPIN_LOG" 2>/dev/null
+# The desktop app needs a launcher entry so the taskbar shows the Brightforth icon.
+if [ "$PLATFORM" = linux ] && [ "$(uname -s)" = Linux ] && [ -f linux/install-launcher.sh ]; then
+  case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=x64 ;; esac
+  bash linux/install-launcher.sh --quiet "$PWD/build/linux/$arch/$MODE/bundle" >/dev/null 2>&1 || true
+fi
 exec flutter "${args[@]}"
