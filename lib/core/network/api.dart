@@ -210,7 +210,18 @@ class Api {
     return List.generate(32, (_) => r.nextInt(16).toRadixString(16)).join();
   }
 
+  /// What the last failed call looked like, so a message can say whether it was a refusal, a typo or no connection.
+  static String? lastText;
+  static int? lastStatus;
+
   static String message(Object e) {
+    final text = _say(e);
+    lastText = text;
+    lastStatus = e is DioException ? e.response?.statusCode : null;
+    return text;
+  }
+
+  static String _say(Object e) {
     if (e is DioException) {
       final code = e.response?.statusCode;
       final d = e.response?.data;

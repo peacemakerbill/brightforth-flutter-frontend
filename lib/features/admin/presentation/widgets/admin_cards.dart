@@ -421,6 +421,21 @@ Future<void> finish(BuildContext panel, BuildContext list,
   }
 }
 
+/// Asks before something is done, with a clear name for the button that goes ahead. Returns true only when they go ahead.
+Future<bool> confirmStep(BuildContext context,
+        {required String title,
+        String? message,
+        String confirm = 'Confirm',
+        bool danger = false,
+        IconData? icon}) =>
+    confirmPanel(context,
+        title: title,
+        message: message,
+        confirm: confirm,
+        cancel: 'Cancel',
+        danger: danger,
+        icon: icon ?? (danger ? Icons.warning_amber_outlined : Icons.help_outline));
+
 /// Space under a card in a list that stacks them.
 Widget listGap(Widget card) =>
     Padding(padding: const EdgeInsets.only(bottom: 10), child: card);

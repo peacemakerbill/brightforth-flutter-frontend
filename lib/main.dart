@@ -77,7 +77,10 @@ class _BrightforthState extends State<Brightforth> with WidgetsBindingObserver {
             data: media.copyWith(
                 textScaler: TextScaler.linear(
                     media.textScaler.scale(1) * appearance.scale)),
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(fit: StackFit.expand, children: [
+              child ?? const SizedBox.shrink(),
+              const ToastLayer(),
+            ]),
           );
         },
         home: FutureBuilder<bool>(

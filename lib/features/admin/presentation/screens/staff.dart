@@ -389,22 +389,61 @@ class _UserSheetState extends State<UserSheet> {
         done: 'Details saved');
   }
 
+  /// One question with a clear name on the button that goes ahead.
+  Future<bool> go(String title,
+          {String? message,
+          String confirm = 'Confirm',
+          bool danger = false}) async =>
+      await confirmStep(context,
+          title: title, message: message, confirm: confirm, danger: danger) &&
+      mounted;
+
+  String words(Object? v) => switch ('$v'.toUpperCase()) {
+        'NONE' || 'NULL' || '' => 'Not submitted',
+        'PENDING' => 'Waiting for review',
+        'VERIFIED' => 'Verified',
+        'APPROVED' => 'Approved',
+        'REJECTED' => 'Rejected',
+        _ => nice(v),
+      };
+
   Future<void> changeRole() async {
     final r = await choose(context, 'New role for $name', roles);
-    if (r == null) return;
+    if (r == null || !mounted) return;
+    if (!await go('Change role to ${nice(r)}?',
+        message: 'This changes what $name can see and do in Brightforth.',
+        confirm: 'Change role')) {
+      return;
+    }
     await run(() => AdminRepository.putAdminUsersRole(id, {'role': r}),
         done: 'Role changed');
   }
 
-  Future<void> makeActive() => run(
-      () => AdminRepository.putAdminUsersStatus(id, {'status': 'ACTIVE'}),
-      done: 'The account is active again');
+  Future<void> makeActive() async {
+    if (!await go('Activate $name?',
+        message: 'They will be able to sign in again.',
+        confirm: 'Activate account')) {
+      return;
+    }
+    await run(
+        () => AdminRepository.putAdminUsersStatus(id, {'status': 'ACTIVE'}),
+        done: 'The account is active again');
+  }
 
   Future<void> suspend() async {
-    final v = await ask(context, 'Suspend $name', [
-      'Reason, shown to the user',
-      'Days (empty means until you lift it)'
-    ]);
+    final v = await askForm(
+        context,
+        'Suspend $name',
+        [
+          PanelField('Reason',
+              hint: 'Shown to the person', lines: 3),
+          PanelField('Days',
+              hint: 'Leave empty to suspend until you lift it',
+              keyboard: TextInputType.number),
+        ],
+        subtitle: 'They cannot sign in while the suspension lasts.',
+        confirm: 'Suspend account',
+        icon: Icons.pause_circle_outline);
     if (v == null) return;
     await run(
         () => AdminRepository.putAdminUsersStatus(id, {
@@ -416,7 +455,17 @@ class _UserSheetState extends State<UserSheet> {
   }
 
   Future<void> restrict(String what, String to) async {
-    final v = await ask(context, '$what $name', ['Reason, shown to the user']);
+    final v = await askForm(
+        context,
+        '$what $name',
+        [PanelField('Reason', hint: 'Shown to the person', lines: 3)],
+        subtitle: switch (to) {
+          'BANNED' => 'They cannot sign in until you lift the ban.',
+          'ARCHIVED' => 'The account is closed and its records are kept.',
+          _ => 'The account is switched off.',
+        },
+        confirm: '$what account',
+        icon: to == 'BANNED' ? Icons.block : Icons.person_off_outlined);
     if (v == null) return;
     await run(
         () => AdminRepository.putAdminUsersStatus(
@@ -425,18 +474,32 @@ class _UserSheetState extends State<UserSheet> {
   }
 
   Future<void> setIdentity() async {
-    final s = await choose(context, 'Identity status',
-        ['NONE', 'PENDING', 'VERIFIED', 'REJECTED']);
-    if (s == null) return;
+    final s = await pickOne<String>(context, 'Identity verification', [
+      for (final o in const ['NONE', 'PENDING', 'VERIFIED', 'REJECTED'])
+        PickOption<String>(o, words(o)),
+    ]);
+    if (s == null || !mounted) return;
+    if (!await go('Mark identity as ${words(s).toLowerCase()}?',
+        message: 'This is the identity status $name will have from now on.',
+        confirm: 'Update identity')) {
+      return;
+    }
     await run(
         () => AdminRepository.putAdminUsersVerification(id, {'kycStatus': s}),
         done: 'Identity status set');
   }
 
   Future<void> setSponsor() async {
-    final s = await choose(
-        context, 'Sponsor status', ['NONE', 'PENDING', 'APPROVED', 'REJECTED']);
-    if (s == null) return;
+    final s = await pickOne<String>(context, 'Sponsor approval', [
+      for (final o in const ['NONE', 'PENDING', 'APPROVED', 'REJECTED'])
+        PickOption<String>(o, o == 'NONE' ? 'Not requested' : words(o)),
+    ]);
+    if (s == null || !mounted) return;
+    if (!await go('Mark sponsor approval as ${words(s).toLowerCase()}?',
+        message: 'This is the sponsor status $name will have from now on.',
+        confirm: 'Update sponsor status')) {
+      return;
+    }
     await run(
         () =>
             AdminRepository.putAdminUsersVerification(id, {'sponsorStatus': s}),
@@ -444,23 +507,45 @@ class _UserSheetState extends State<UserSheet> {
   }
 
   Future<void> newPassword() async {
-    final v =
-        await ask(context, 'New password for $name', ['10 characters or more']);
+    final v = await askForm(
+        context,
+        'New password for $name',
+        [PanelField('New password', hint: '10 characters or more', obscure: true)],
+        subtitle: 'It replaces their current password straight away.',
+        confirm: 'Set password',
+        icon: Icons.password_outlined);
     if (v == null) return;
     await run(() => AdminRepository.putAdminUsersPassword(id, {'password': v[0]}),
         done: 'Password changed');
   }
 
-  Future<void> resetCode() => run(
-      () => AdminRepository.postAdminUsersPasswordReset(id, {}),
-      done: 'A reset code was sent');
+  Future<void> resetCode() async {
+    if (!await go('Send a password reset code to $name?',
+        message: 'They get a code and choose a new password themselves.',
+        confirm: 'Send code')) {
+      return;
+    }
+    await run(() => AdminRepository.postAdminUsersPasswordReset(id, {}),
+        done: 'A reset code was sent');
+  }
 
-  Future<void> signOutEverywhere() => run(
-      () => AdminRepository.postAdminUsersLogout(id, {}),
-      done: 'Signed out everywhere');
+  Future<void> signOutEverywhere() async {
+    if (!await go('End all sessions for $name?',
+        message:
+            'They are signed out on every device and need to sign in again.',
+        confirm: 'End all sessions')) {
+      return;
+    }
+    await run(() => AdminRepository.postAdminUsersLogout(id, {}),
+        done: 'Signed out on every device');
+  }
 
   Future<void> resetTwoFactor() async {
-    if (!await sure(context, 'Turn off two-factor for $name?') || !mounted) {
+    if (!await go('Turn off two-step verification for $name?',
+        message:
+            'Use this when they have lost their authenticator. They can set it up again after they sign in.',
+        confirm: 'Turn it off',
+        danger: true)) {
       return;
     }
     await run(() => AdminRepository.deleteAdminUsers2fa(id),
@@ -468,16 +553,26 @@ class _UserSheetState extends State<UserSheet> {
   }
 
   Future<void> setChannel() async {
-    final c = await choose(context, 'Send their codes by', ['EMAIL', 'SMS']);
-    if (c == null) return;
+    final c = await pickOne<String>(context, 'Send their codes by', const [
+      PickOption<String>('EMAIL', 'Email'),
+      PickOption<String>('SMS', 'Text message'),
+    ]);
+    if (c == null || !mounted) return;
+    if (!await go('Send codes to $name by ${c == 'SMS' ? 'text message' : 'email'}?',
+        message: 'Sign-in and security codes will arrive this way.',
+        confirm: 'Use ${c == 'SMS' ? 'text message' : 'email'}')) {
+      return;
+    }
     await run(() => AdminRepository.putAdminUsersOtpChannel(id, {'channel': c}),
         done: 'Code channel set');
   }
 
   Future<void> remove() async {
-    if (!await sure(context,
-            'Delete $name for good? Their wallet and campaigns are not moved. Ban or archive is usually safer.') ||
-        !mounted) {
+    if (!await go('Delete $name permanently?',
+        message:
+            'Their wallet and campaigns are not moved. Banning or archiving is usually safer, and it can be undone.',
+        confirm: 'Delete permanently',
+        danger: true)) {
       return;
     }
     var deleted = false;
@@ -508,8 +603,8 @@ class _UserSheetState extends State<UserSheet> {
       ('Date of birth', v('dateOfBirth')),
       ('Role', nice(v('role'))),
       ('Account', nice(status)),
-      ('Identity', nice(kyc)),
-      ('Sponsor', nice(sponsor)),
+      ('Identity', words(kyc)),
+      ('Sponsor', sponsor == 'NONE' ? 'Not requested' : words(sponsor)),
       ('User id', v('id')),
     ];
     return [
@@ -563,9 +658,9 @@ class _UserSheetState extends State<UserSheet> {
           bigAction('Edit details', Icons.edit_outlined, edit, primary: true),
           bigAction('Change role', Icons.badge_outlined, changeRole),
           if (active)
-            bigAction('Suspend', Icons.pause_circle_outline, suspend)
+            bigAction('Suspend account', Icons.pause_circle_outline, suspend)
           else
-            bigAction('Activate', Icons.check_circle_outline, makeActive,
+            bigAction('Activate account', Icons.check_circle_outline, makeActive,
                 primary: true),
           bigAction('Public profile', Icons.open_in_new,
               () => openProfile(context, '$id')),
@@ -591,44 +686,51 @@ class _UserSheetState extends State<UserSheet> {
       const AdminSection('Access'),
       ActionList([
         if (active) ...[
-          ActionItem('Suspend', Icons.pause_circle_outline, suspend,
+          ActionItem('Suspend account', Icons.pause_circle_outline, suspend,
               hint: 'For a number of days, or until you lift it'),
-          ActionItem('Ban', Icons.block, () => restrict('Ban', 'BANNED'),
-              hint: 'They cannot sign in', danger: true),
-          ActionItem('Deactivate', Icons.person_off_outlined,
-              () => restrict('Deactivate', 'DEACTIVATED')),
-          ActionItem('Archive', Icons.archive_outlined,
-              () => restrict('Archive', 'ARCHIVED')),
+          ActionItem('Ban account', Icons.block, () => restrict('Ban', 'BANNED'),
+              hint: 'They cannot sign in until you lift the ban', danger: true),
+          ActionItem('Deactivate account', Icons.person_off_outlined,
+              () => restrict('Deactivate', 'DEACTIVATED'),
+              hint: 'Switch the account off'),
+          ActionItem('Archive account', Icons.archive_outlined,
+              () => restrict('Archive', 'ARCHIVED'),
+              hint: 'Close the account and keep its records'),
         ] else
-          ActionItem('Activate', Icons.check_circle_outline, makeActive,
+          ActionItem('Activate account', Icons.check_circle_outline, makeActive,
               hint: 'Let them sign in again'),
       ]),
       const AdminSection('Verification'),
       ActionList([
-        ActionItem('Set identity status', Icons.verified_user_outlined,
+        ActionItem('Identity verification', Icons.verified_user_outlined,
             setIdentity,
-            hint: 'Currently ${nice(kyc)}'),
-        ActionItem('Set sponsor status', Icons.volunteer_activism_outlined,
+            hint: 'Now: ${words(kyc)}'),
+        ActionItem('Sponsor approval', Icons.volunteer_activism_outlined,
             setSponsor,
-            hint: 'Currently ${nice(sponsor)}'),
+            hint: sponsor == 'NONE'
+                ? 'Now: Not requested'
+                : 'Now: ${words(sponsor)}'),
       ]),
       const AdminSection('Security'),
       ActionList([
-        ActionItem('Set a new password', Icons.password_outlined, newPassword),
-        ActionItem('Send a reset code', Icons.mark_email_read_outlined,
+        ActionItem('Set a new password', Icons.password_outlined, newPassword,
+            hint: 'Replaces their current password'),
+        ActionItem('Send password reset code', Icons.mark_email_read_outlined,
             resetCode,
-            hint: 'They choose their own password'),
-        ActionItem('Sign out everywhere', Icons.logout, signOutEverywhere),
-        ActionItem('Reset two-factor', Icons.phonelink_lock_outlined,
-            resetTwoFactor,
+            hint: 'They choose a new password themselves'),
+        ActionItem('End all sessions', Icons.logout, signOutEverywhere,
+            hint: 'Signs them out on every device'),
+        ActionItem('Turn off two-step verification',
+            Icons.phonelink_lock_outlined, resetTwoFactor,
             hint: 'For someone who lost their authenticator'),
-        ActionItem('Set code channel', Icons.sms_outlined, setChannel,
-            hint: 'Email or text message'),
+        ActionItem('How codes are sent', Icons.sms_outlined, setChannel,
+            hint: 'By email or by text message'),
       ]),
       const AdminSection('Danger zone'),
       ActionList([
-        ActionItem('Delete account', Icons.delete_outline, remove,
-            hint: 'Permanent. Ban or archive is usually safer.', danger: true),
+        ActionItem('Delete account permanently', Icons.delete_outline, remove,
+            hint: 'This cannot be undone. Banning or archiving is usually safer.',
+            danger: true),
       ]),
     ]);
   }

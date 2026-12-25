@@ -4,12 +4,14 @@ import '../widgets/brand.dart';
 import 'filters.dart';
 import 'look.dart';
 import 'panels.dart';
+import 'toasts.dart';
 
 export '../widgets/brand.dart' show BrandSpinner;
 export 'look.dart';
 export 'filters.dart';
 export 'panels.dart';
 export 'currencies.dart';
+export 'toasts.dart' show ToastKind, ToastLayer;
 export 'frame.dart';
 
 // The three colours of the Brightforth brand. They never change with the style, so the logo and the dark panels stay as designed.
@@ -361,13 +363,9 @@ ThemeData brightforthTheme() {
   return base.copyWith(textTheme: text);
 }
 
-void toast(BuildContext c, String text) {
-  final wide = MediaQuery.sizeOf(c).width > 640;
-  ScaffoldMessenger.of(c).showSnackBar(SnackBar(
-      content: Text(text),
-      behavior: SnackBarBehavior.floating,
-      width: wide ? 460 : null));
-}
+/// Shows a message above everything on screen. Its colour follows what happened: green when it worked, red when it was refused or failed, amber when something needs checking, blue for a note.
+void toast(BuildContext c, String text, {ToastKind? kind}) =>
+    Toasts.show(text, kind: kind);
 
 /// Asks for some text fields in a panel. Returns null if cancelled. A label such as "Phone, e.g. 2547..." becomes a label with a hint, and the keyboard follows the label.
 Future<List<String>?> ask(

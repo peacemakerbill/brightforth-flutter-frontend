@@ -4,7 +4,6 @@ import '../../../../core/ui/ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
 import '../widgets/admin_cards.dart';
-import 'staff.dart';
 
 String _when(dynamic at) {
   final t = DateTime.tryParse('$at')?.toLocal();
@@ -138,11 +137,15 @@ class _WalletsTabState extends State<WalletsTab> {
                                       frozen ? 'Unfreeze' : 'Freeze',
                                       frozen ? Icons.lock_open : Icons.lock,
                                       () async {
-                                    if (!await sure(
-                                            p,
-                                            frozen
+                                    if (!await confirmStep(p,
+                                            title: frozen
                                                 ? 'Unfreeze this wallet?'
-                                                : 'Freeze this wallet? Money cannot move in or out.') ||
+                                                : 'Freeze this wallet?',
+                                            message: frozen
+                                                ? 'Money can move in and out again.'
+                                                : 'Money cannot move in or out until it is unfrozen.',
+                                            confirm: frozen ? 'Unfreeze' : 'Freeze',
+                                            danger: !frozen) ||
                                         !p.mounted ||
                                         !c.mounted) {
                                       return;
@@ -219,8 +222,11 @@ class _AdjustmentsTabState extends State<AdjustmentsTab> {
                             const AdminSection('Decision'),
                             Wrap(spacing: 10, runSpacing: 10, children: [
                               bigAction('Approve', Icons.check, () async {
-                                if (!await sure(p,
-                                        'Apply this change to the balance?') ||
+                                if (!await confirmStep(p,
+                                        title: 'Apply this change to the balance?',
+                                        message:
+                                            'The wallet balance changes as soon as you confirm.',
+                                        confirm: 'Apply change') ||
                                     !p.mounted ||
                                     !c.mounted) {
                                   return;
@@ -236,7 +242,15 @@ class _AdjustmentsTabState extends State<AdjustmentsTab> {
                                     'The balance was changed');
                               }, primary: true),
                               bigAction('Reject', Icons.close, () async {
-                                final v = await ask(p, 'Reject', ['Reason']);
+                                final v = await askForm(
+                                    p,
+                                    'Reject this change',
+                                    [
+                                      PanelField('Reason',
+                                          hint: 'Kept with the request', lines: 3)
+                                    ],
+                                    confirm: 'Reject change',
+                                    icon: Icons.close);
                                 if (v == null ||
                                     v[0].isEmpty ||
                                     !p.mounted ||

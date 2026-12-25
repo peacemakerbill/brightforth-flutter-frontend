@@ -20,20 +20,35 @@ class AdminScreen extends StatelessWidget {
   /// Approve and reject as two clear buttons in a detail panel.
   Widget decision(BuildContext panel, BuildContext list,
           Future<dynamic> Function(Object? body) send, VoidCallback reload,
-          {String approve = 'Approve', String reject = 'Reject'}) =>
+          {required String what,
+          String approve = 'Approve',
+          String reject = 'Reject'}) =>
       Wrap(spacing: 10, runSpacing: 10, children: [
-        bigAction(
-            approve,
-            Icons.check,
-            () => finish(
-                panel, list, () => send({'approve': true}), reload, 'Approved'),
-            primary: true),
-        bigAction(
-            reject,
-            Icons.close,
-            () => finish(panel, list, () => send({'approve': false}), reload,
-                'Rejected'),
-            danger: true),
+        bigAction(approve, Icons.check, () async {
+          if (!await confirmStep(panel,
+                  title: 'Approve $what?',
+                  message: 'Go ahead only when you have checked the details.',
+                  confirm: approve) ||
+              !panel.mounted ||
+              !list.mounted) {
+            return;
+          }
+          await finish(
+              panel, list, () => send({'approve': true}), reload, 'Approved');
+        }, primary: true),
+        bigAction(reject, Icons.close, () async {
+          if (!await confirmStep(panel,
+                  title: 'Reject $what?',
+                  message: 'It will be marked as rejected.',
+                  confirm: reject,
+                  danger: true) ||
+              !panel.mounted ||
+              !list.mounted) {
+            return;
+          }
+          await finish(
+              panel, list, () => send({'approve': false}), reload, 'Rejected');
+        }, danger: true),
       ]);
 
   Widget milestoneRows(List ms) => Column(children: [
@@ -80,7 +95,8 @@ class AdminScreen extends StatelessWidget {
                         c,
                         (body) =>
                             AdminRepository.postAdminKycDecision(u['id'], body),
-                        reload),
+                        reload,
+                        what: 'this identity check'),
                   ]),
         )),
       );
@@ -107,7 +123,8 @@ class AdminScreen extends StatelessWidget {
                         c,
                         (body) => AdminRepository.postAdminSponsorsDecision(
                             u['id'], body),
-                        reload),
+                        reload,
+                        what: 'this sponsor request'),
                   ]),
         )),
       );
@@ -165,7 +182,8 @@ class AdminScreen extends StatelessWidget {
                           c,
                           (body) => CampaignRepository
                               .postAdminCampaignsDecision(x['id'], body),
-                          reload),
+                          reload,
+                          what: 'this campaign'),
                     ],
                   ]),
         )),
@@ -215,18 +233,26 @@ class AdminScreen extends StatelessWidget {
                       SelectableText('${m['evidence'] ?? 'Nothing was written.'}',
                           style: const TextStyle(height: 1.5)),
                       const AdminSection('Decision'),
-                      bigAction(
-                          'Release the money',
-                          Icons.lock_open,
-                          () => finish(
-                              p,
-                              c,
-                              () => CampaignRepository
-                                  .postAdminCampaignsMilestonesRelease(
-                                      r['campaignId'], r['index'], {}),
-                              reload,
-                              'Released'),
-                          primary: true),
+                      bigAction('Release the money', Icons.lock_open, () async {
+                        if (!await confirmStep(p,
+                                title:
+                                    'Release ${money((m['amount'] as num?) ?? 0)} to the organiser?',
+                                message:
+                                    'Milestone ${(r['index'] as int) + 1} of "${r['campaign']}" is paid out of escrow.',
+                                confirm: 'Release money') ||
+                            !p.mounted ||
+                            !c.mounted) {
+                          return;
+                        }
+                        await finish(
+                            p,
+                            c,
+                            () => CampaignRepository
+                                .postAdminCampaignsMilestonesRelease(
+                                    r['campaignId'], r['index'], {}),
+                            reload,
+                            'Released');
+                      }, primary: true),
                     ]),
           ));
         },
@@ -265,8 +291,13 @@ class AdminScreen extends StatelessWidget {
                         icon: Icons.warning_amber_outlined),
                     const SizedBox(height: 12),
                     bigAction('Refund backers', Icons.undo, () async {
-                      if (!await sure(p,
-                              'Cancel "${x['title']}" and return every contribution?') ||
+                      if (!await confirmStep(p,
+                              title:
+                                  'Cancel "${x['title']}" and refund every backer?',
+                              message:
+                                  'Every contribution goes back to the person who made it. This cannot be undone.',
+                              confirm: 'Refund backers',
+                              danger: true) ||
                           !p.mounted) {
                         return;
                       }
@@ -372,23 +403,39 @@ class AdminScreen extends StatelessWidget {
                       if (decidable) ...[
                         const AdminSection('Decision'),
                         Wrap(spacing: 10, runSpacing: 10, children: [
-                          bigAction(
-                              'Approve',
-                              Icons.check,
-                              () => finish(p, c, () async {
-                                    final id =
-                                        Uri.encodeComponent(w['id'].toString());
-                                    if (type == 'DEPOSIT') {
-                                      await WalletRepository
-                                          .postApproveDeposit(id);
-                                    } else {
-                                      await WalletRepository
-                                          .postApproveWithdrawal(id);
-                                    }
-                                  }, reload, 'Approved'),
-                              primary: true),
+                          bigAction('Approve', Icons.check, () async {
+                            if (!await confirmStep(p,
+                                    title:
+                                        'Approve this ${type == 'DEPOSIT' ? 'deposit' : 'withdrawal'}${amount == null ? '' : ' of ${usd(amount)}'}?',
+                                    message: type == 'DEPOSIT'
+                                        ? 'The money is added to the wallet.'
+                                        : 'The money is paid out of the wallet.',
+                                    confirm: 'Approve') ||
+                                !p.mounted ||
+                                !c.mounted) {
+                              return;
+                            }
+                            await finish(p, c, () async {
+                              final id =
+                                  Uri.encodeComponent(w['id'].toString());
+                              if (type == 'DEPOSIT') {
+                                await WalletRepository.postApproveDeposit(id);
+                              } else {
+                                await WalletRepository.postApproveWithdrawal(
+                                    id);
+                              }
+                            }, reload, 'Approved');
+                          }, primary: true),
                           bigAction('Reject', Icons.close, () async {
-                            final v = await ask(p, 'Reject', ['Reason']);
+                            final v = await askForm(
+                                p,
+                                'Reject this ${type == 'DEPOSIT' ? 'deposit' : 'withdrawal'}',
+                                [
+                                  PanelField('Reason',
+                                      hint: 'Shown to the person', lines: 3)
+                                ],
+                                confirm: 'Reject payment',
+                                icon: Icons.close);
                             if (v == null || v[0].isEmpty || !p.mounted) return;
                             if (!c.mounted) return;
                             await finish(p, c, () async {
@@ -478,7 +525,12 @@ class AdminScreen extends StatelessWidget {
                         if (isPost)
                           bigAction('Take down the post', Icons.delete_outline,
                               () async {
-                            if (!await sure(p, 'Take down this post?') ||
+                            if (!await confirmStep(p,
+                                    title: 'Take down this post?',
+                                    message:
+                                        'The post is removed and the report is closed.',
+                                    confirm: 'Take down post',
+                                    danger: true) ||
                                 !p.mounted ||
                                 !c.mounted) {
                               return;
@@ -490,16 +542,24 @@ class AdminScreen extends StatelessWidget {
                                   r['id']);
                             }, reload, 'Post taken down');
                           }, primary: true, danger: true),
-                        bigAction(
-                            'Dismiss the report',
-                            Icons.done_all,
-                            () => finish(
-                                p,
-                                c,
-                                () => SocialRepository.deleteAdminReportsById(
-                                    r['id']),
-                                reload,
-                                'Dismissed')),
+                        bigAction('Dismiss the report', Icons.done_all, () async {
+                          if (!await confirmStep(p,
+                                  title: 'Dismiss this report?',
+                                  message:
+                                      'The report is closed and the content stays as it is.',
+                                  confirm: 'Dismiss report') ||
+                              !p.mounted ||
+                              !c.mounted) {
+                            return;
+                          }
+                          await finish(
+                              p,
+                              c,
+                              () => SocialRepository.deleteAdminReportsById(
+                                  r['id']),
+                              reload,
+                              'Dismissed');
+                        }),
                       ]),
                     ]),
           ));
