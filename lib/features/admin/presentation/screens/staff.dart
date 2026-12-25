@@ -1,4 +1,5 @@
 import '../../../account/presentation/screens/protect.dart';
+import '../../../messenger/presentation/widgets/people.dart' show avatar;
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/admin_repository.dart';
@@ -301,10 +302,8 @@ class _UsersTabState extends State<UsersTab> {
                 ListView(padding: const EdgeInsets.only(bottom: 88), children: [
               for (final u in items)
                 ListTile(
-                  leading: CircleAvatar(
-                      child: Text(u['name'].toString().isEmpty
-                          ? '?'
-                          : u['name'].toString()[0].toUpperCase())),
+                  leading: avatar(u['name'].toString(),
+                      url: u['profilePictureUrl']),
                   title: Text('${u['name']}   ${u['role']}   ${u['status']}'),
                   subtitle: Text('${u['email']}  ${u['phone']}'),
                   trailing: PopupMenuButton<String>(
