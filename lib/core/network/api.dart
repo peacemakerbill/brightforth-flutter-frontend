@@ -19,12 +19,15 @@ const walletUrl =
     String.fromEnvironment('WALLET_URL', defaultValue: 'http://$host:9105');
 const aiUrl =
     String.fromEnvironment('AI_URL', defaultValue: 'http://$host:9106');
+const hakikishaUrl = String.fromEnvironment('HAKIKISHA_URL',
+    defaultValue: 'http://$host:9110');
 const auth = '$authUrl/api/v1';
 const social = '$socialUrl/api/v1';
 const messenger = '$messengerUrl/api/v1';
 const funding = '$fundingUrl/api/v1';
 const wallet = '$walletUrl/api/v1';
 const ai = '$aiUrl/api/v1';
+const hakikisha = '$hakikishaUrl/api/v1';
 
 class Api {
   static final _dio = Dio(BaseOptions(

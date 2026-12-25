@@ -35,6 +35,12 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
       for (final s in services.entries) {
         all[s.key] = await s.value();
       }
+      // The name lookup service only runs where the paybill lookup is set up, so a missing answer does not stop the export.
+      try {
+        all['hakikisha'] = await PrivacyRepository.getLookupExport();
+      } catch (_) {
+        all['hakikisha'] = {'unavailable': 'The name lookup service did not answer'};
+      }
       final text = const JsonEncoder.withIndent('  ').convert(all);
       if (!mounted) return;
       await showPanel<void>(context,

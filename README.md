@@ -68,6 +68,7 @@ Backend addresses come from a JSON file in `config/env/`, passed in at build tim
 | `FUNDING_URL` | `http://localhost:9104` |
 | `WALLET_URL` | `http://localhost:9105` |
 | `AI_URL` | `http://localhost:9106` |
+| `HAKIKISHA_URL` | `http://localhost:9110` |
 
 For your own values, copy `development.json` to `development.local.json`. It is git-ignored and `run.sh` prefers it.
 

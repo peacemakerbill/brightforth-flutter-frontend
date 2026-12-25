@@ -19,6 +19,7 @@ One JSON file per environment, passed to Flutter with `--dart-define-from-file`.
 | `FUNDING_URL` | Campaigns and debt relief | `http://localhost:9104` |
 | `WALLET_URL` | Wallet and payments | `http://localhost:9105` |
 | `AI_URL` | AI assistant | `http://localhost:9106` |
+| `HAKIKISHA_URL` | M-Pesa name lookup, asked only for your own data export | `http://localhost:9110` |
 
 No trailing slash, and no `/api/v1`: the app adds that itself.
 

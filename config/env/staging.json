@@ -4,5 +4,6 @@
   "MESSENGER_URL": "https://messenger.staging.example.com",
   "FUNDING_URL": "https://funding.staging.example.com",
   "WALLET_URL": "https://wallet.staging.example.com",
-  "AI_URL": "https://ai.staging.example.com"
+  "AI_URL": "https://ai.staging.example.com",
+  "HAKIKISHA_URL": "https://hakikisha.staging.example.com"
 }

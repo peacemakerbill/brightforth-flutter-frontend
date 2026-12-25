@@ -4,6 +4,10 @@ import '../../../../core/network/api.dart';
 class PrivacyRepository {
   static Future<dynamic> getPrivacyExport() => Api.get('$auth/privacy/export');
 
+  /// What the M-Pesa name lookup service keeps about the person.
+  static Future<dynamic> getLookupExport() =>
+      Api.get('$hakikisha/privacy/export');
+
   static Future<dynamic> postPrivacyDeletion(Object? body, {String? key}) =>
       Api.post('$auth/privacy/deletion', body, key: key);
 
