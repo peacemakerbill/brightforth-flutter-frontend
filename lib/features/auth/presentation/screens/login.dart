@@ -224,7 +224,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  // ---------------------------------------------------------------- Google, GitHub, Facebook and Apple
+  // ---------------------------------------------------------------- Google, GitHub, Facebook and X
 
   Future<Map<String, dynamic>?> needDetails(Map<String, dynamic> known) {
     social?.dispose();

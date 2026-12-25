@@ -239,7 +239,7 @@ Opening a post shows its comments in threads: replies sit under the comment they
 
 Signing in, creating an account, forgot password, setting a new password and resending the activation link are all one page, `features/auth/presentation/screens/login.dart`. The brand panel stays where it is and only the content area changes, with a short fade, so nothing opens in a new window and the browser back button steps back inside the page. Creating an account takes two steps: the sign-in details first, then the personal and address details.
 
-Google, GitHub, Facebook and Apple are always shown. A provider works once its client id and secret are in the auth service environment and the admin has switched it on; until then its button explains that it is not set up yet instead of vanishing. On the web the page goes to the provider and comes back with a one-time ticket; on a phone or desktop the browser shows an 8 digit code that is typed in. If a provider does not give enough to make an account, the page asks for the rest in place.
+Google, GitHub, Facebook and X are always shown. A provider works once its client id and secret are in the auth service environment and the admin has switched it on; until then its button explains that it is not set up yet instead of vanishing. On the web the page goes to the provider and comes back with a one-time ticket; on a phone or desktop the browser shows an 8 digit code that is typed in. If a provider does not give enough to make an account, the page asks for the rest in place.
 
 ## People, reviews and profiles
 
