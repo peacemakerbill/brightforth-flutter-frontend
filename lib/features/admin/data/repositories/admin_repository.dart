@@ -25,6 +25,9 @@ class AdminRepository {
   static Future<dynamic> getAdminUsers(Object? query) =>
       Api.get('$auth/admin/users?$query');
 
+  static Future<dynamic> getAdminUsersById(Object? userId) =>
+      Api.get('$auth/admin/users/$userId');
+
   static Future<dynamic> postAdminUsers(Object? body, {String? key}) =>
       Api.post('$auth/admin/users', body, key: key);
 

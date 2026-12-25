@@ -3,12 +3,16 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
+import '../widgets/admin_cards.dart';
 import 'staff.dart';
 
 String _when(dynamic at) {
   final t = DateTime.tryParse('$at')?.toLocal();
   return t == null ? '' : t.toString().split('.').first;
 }
+
+String? _dollars(String key, Object? v) =>
+    const {'balance', 'amount'}.contains(key) && v is num ? usd(v) : null;
 
 /// What finance staff should look at first.
 class AlertsTab extends StatelessWidget {
@@ -18,17 +22,29 @@ class AlertsTab extends StatelessWidget {
   Widget build(BuildContext context) => Loader(
         load: () => WalletRepository.getAlerts(),
         empty: 'Nothing needs attention',
-        item: (c, a, reload) => Card(
-          child: ListTile(
-            leading: Icon(
-                a['severity'] == 'WARNING'
-                    ? Icons.warning_amber_outlined
-                    : Icons.info_outline,
-                color: a['severity'] == 'WARNING' ? accent : inkMuted),
-            title: Text('${a['title']}'),
-            subtitle: Text('${a['detail']}'),
-          ),
-        ),
+        item: (c, a, reload) {
+          final warning = a['severity'] == 'WARNING';
+          return listGap(AdminCard(
+            leading: IconBadge(
+                warning ? Icons.warning_amber_outlined : Icons.info_outline,
+                tone: warning ? Tone.warn : null),
+            title: '${a['title']}',
+            subtitle: '${a['detail']}',
+            tags: [if (a['severity'] != null) AdminTag('${a['severity']}')],
+            onTap: () => openRecord(c,
+                title: '${a['title']}',
+                subtitle: 'Alert',
+                icon: warning ? Icons.warning_amber_outlined : Icons.info_outline,
+                body: (p) => [
+                      SelectableText('${a['detail']}',
+                          style: const TextStyle(height: 1.5)),
+                      const AdminSection('Details'),
+                      Facts(factsOf(a,
+                          skip: const {'title', 'detail'},
+                          format: _dollars)),
+                    ]),
+          ));
+        },
       );
 }
 
@@ -94,49 +110,59 @@ class _WalletsTabState extends State<WalletsTab> {
                   empty: 'No wallet matches',
                   item: (c, w, reload) {
                     final frozen = w['frozen'] == true || w['isFrozen'] == true;
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              ListTile(
-                                title: Text('${w['accountNumber']}'),
-                                subtitle: SelectableText([
-                                  'Balance ${usd((w['balance'] as num?) ?? 0)}',
-                                  'User id ${w['userId']}',
-                                  if (frozen) 'Frozen',
-                                ].join('\n')),
-                              ),
-                              Wrap(spacing: 8, children: [
-                                TextButton(
-                                    onPressed: () => _adjust(w, 'CREDIT'),
-                                    child: const Text('Add money')),
-                                TextButton(
-                                    onPressed: () => _adjust(w, 'DEBIT'),
-                                    child: const Text('Take money')),
-                                TextButton(
-                                  child: Text(frozen ? 'Unfreeze' : 'Freeze'),
-                                  onPressed: () async {
+                    return listGap(AdminCard(
+                      leading: IconBadge(Icons.account_balance_wallet_outlined,
+                          tone: frozen ? Tone.bad : null),
+                      title: '${w['accountNumber']}',
+                      subtitle: 'Balance ${usd((w['balance'] as num?) ?? 0)}',
+                      lines: ['User ${w['userId']}'],
+                      tags: [if (frozen) const AdminTag('Frozen')],
+                      onTap: () => openRecord(c,
+                          title: '${w['accountNumber']}',
+                          subtitle: 'Wallet',
+                          icon: Icons.account_balance_wallet_outlined,
+                          body: (p) => [
+                                Facts(factsOf(w, format: _dollars)),
+                                const AdminSection('What you can do'),
+                                Wrap(spacing: 10, runSpacing: 10, children: [
+                                  bigAction('Add money', Icons.add, () async {
+                                    Navigator.pop(p);
+                                    await _adjust(w, 'CREDIT');
+                                  }, primary: true),
+                                  bigAction('Take money', Icons.remove,
+                                      () async {
+                                    Navigator.pop(p);
+                                    await _adjust(w, 'DEBIT');
+                                  }),
+                                  bigAction(
+                                      frozen ? 'Unfreeze' : 'Freeze',
+                                      frozen ? Icons.lock_open : Icons.lock,
+                                      () async {
                                     if (!await sure(
-                                            c,
+                                            p,
                                             frozen
                                                 ? 'Unfreeze this wallet?'
                                                 : 'Freeze this wallet? Money cannot move in or out.') ||
+                                        !p.mounted ||
                                         !c.mounted) {
                                       return;
                                     }
-                                    await attempt(c, () async {
-                                      await WalletRepository.putWalletFrozen(
-                                          w['userId'], !frozen);
-                                      reload();
-                                    });
-                                  },
-                                ),
+                                    await finish(
+                                        p,
+                                        c,
+                                        () => WalletRepository.putWalletFrozen(
+                                            w['userId'], !frozen),
+                                        reload,
+                                        frozen ? 'Unfrozen' : 'Frozen');
+                                  }, danger: !frozen),
+                                ]),
+                                const SizedBox(height: 10),
+                                Text(
+                                    'Adding or taking money is a request. A different staff member has to approve it.',
+                                    style: TextStyle(
+                                        fontSize: 13, color: inkMuted)),
                               ]),
-                            ]),
-                      ),
-                    );
+                    ));
                   },
                 ),
         ),
@@ -174,64 +200,61 @@ class _AdjustmentsTabState extends State<AdjustmentsTab> {
             item: (c, r, reload) {
               final add = r['type'] == 'CREDIT';
               final waiting = r['status'] == 'PENDING';
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ListTile(
-                          title: Text(
-                              '${add ? 'Add' : 'Take'} ${usd((r['amount'] as num?) ?? 0)} ${add ? 'to' : 'from'} ${r['accountNumber']}'),
-                          subtitle: SelectableText([
-                            '${r['reason']}',
-                            'Asked by ${r['requestedBy']}, ${_when(r['createdAt'])}',
-                            if (!waiting)
-                              '${r['status']}${r['decidedBy'] == null ? '' : ' by ${r['decidedBy']}'}',
-                            if (r['decisionNote'] != null)
-                              '${r['decisionNote']}',
-                          ].join('\n')),
-                        ),
-                        if (waiting)
-                          Wrap(spacing: 8, children: [
-                            FilledButton(
-                              child: const Text('Approve'),
-                              onPressed: () async {
-                                if (!await sure(c,
+              final title =
+                  '${add ? 'Add' : 'Take'} ${usd((r['amount'] as num?) ?? 0)} ${add ? 'to' : 'from'} ${r['accountNumber']}';
+              return listGap(AdminCard(
+                leading: IconBadge(add ? Icons.add : Icons.remove,
+                    tone: toneOf(r['status'])),
+                title: title,
+                subtitle: '${r['reason'] ?? ''}',
+                lines: ['Asked by ${r['requestedBy']}, ${_when(r['createdAt'])}'],
+                tags: [AdminTag('${r['status']}')],
+                onTap: () => openRecord(c,
+                    title: title,
+                    subtitle: 'Balance change',
+                    icon: add ? Icons.add : Icons.remove,
+                    body: (p) => [
+                          Facts(factsOf(r, skip: const {'id'}, format: _dollars)),
+                          if (waiting) ...[
+                            const AdminSection('Decision'),
+                            Wrap(spacing: 10, runSpacing: 10, children: [
+                              bigAction('Approve', Icons.check, () async {
+                                if (!await sure(p,
                                         'Apply this change to the balance?') ||
+                                    !p.mounted ||
                                     !c.mounted) {
                                   return;
                                 }
-                                await attempt(c, () async {
-                                  await confirmed(c, () async {
-                                    await WalletRepository
-                                        .postAdjustmentApproval(r['id']);
-                                  });
-                                  if (c.mounted) {
-                                    toast(c, 'The balance was changed');
-                                  }
-                                  reload();
-                                });
-                              },
-                            ),
-                            TextButton(
-                              child: const Text('Reject'),
-                              onPressed: () async {
-                                final v = await ask(c, 'Reject', ['Reason']);
-                                if (v == null || v[0].isEmpty || !c.mounted) {
+                                await finish(
+                                    p,
+                                    c,
+                                    () => confirmed(c, () async {
+                                          await WalletRepository
+                                              .postAdjustmentApproval(r['id']);
+                                        }),
+                                    reload,
+                                    'The balance was changed');
+                              }, primary: true),
+                              bigAction('Reject', Icons.close, () async {
+                                final v = await ask(p, 'Reject', ['Reason']);
+                                if (v == null ||
+                                    v[0].isEmpty ||
+                                    !p.mounted ||
+                                    !c.mounted) {
                                   return;
                                 }
-                                await attempt(c, () async {
-                                  await WalletRepository
-                                      .postAdjustmentRejection(r['id'], v[0]);
-                                  reload();
-                                });
-                              },
-                            ),
-                          ]),
-                      ]),
-                ),
-              );
+                                await finish(
+                                    p,
+                                    c,
+                                    () => WalletRepository
+                                        .postAdjustmentRejection(r['id'], v[0]),
+                                    reload,
+                                    'Rejected');
+                              }, danger: true),
+                            ]),
+                          ],
+                        ]),
+              ));
             },
           ),
         ),
@@ -274,30 +297,54 @@ class ProvidersTab extends StatelessWidget {
         },
         item: (c, s, reload) {
           final checked = s['status'] != 'NOT_CHECKED';
-          return Card(
-            child: ListTile(
-              title: Text('${s['provider']}'),
-              subtitle: SelectableText([
-                if (!checked) 'Never checked',
-                if (checked && _balances(s['balances']).isNotEmpty)
-                  _balances(s['balances']),
-                if (s['message'] != null) '${s['message']}',
-                if (s['lastUpdated'] != null)
-                  'Checked ${_when(s['lastUpdated'])}',
-              ].join('\n')),
-              trailing: TextButton(
-                child: const Text('Check now'),
-                onPressed: () => attempt(c, () async {
-                  final r = await WalletRepository.getGatewayBalance(
-                      '${s['provider']}');
-                  if (c.mounted) {
-                    toast(c, '${r['message'] ?? 'Checked'}');
-                  }
-                  reload();
-                }),
-              ),
-            ),
-          );
+          final balances = checked ? _balances(s['balances']) : '';
+          return listGap(AdminCard(
+            leading: IconBadge(Icons.account_balance_outlined,
+                tone: toneOf(s['status'])),
+            title: nice(s['provider']),
+            subtitle: checked
+                ? (balances.isEmpty ? '${s['message'] ?? 'Checked'}' : balances)
+                : 'Never checked',
+            lines: [
+              if (s['lastUpdated'] != null)
+                'Checked ${_when(s['lastUpdated'])}',
+            ],
+            tags: [AdminTag('${s['status']}')],
+            onTap: () => openRecord(c,
+                title: nice(s['provider']),
+                subtitle: 'Payment provider',
+                icon: Icons.account_balance_outlined,
+                body: (p) => [
+                      if (!checked)
+                        const PanelNote(
+                            'This provider has never been checked. Check it to see what it holds for the company.'),
+                      if (balances.isNotEmpty) ...[
+                        const AdminSection('Balances'),
+                        SelectableText(balances,
+                            style: const TextStyle(height: 1.6)),
+                      ],
+                      if (s['message'] != null) ...[
+                        const AdminSection('Last message'),
+                        SelectableText('${s['message']}'),
+                      ],
+                      if (s['lastUpdated'] != null) ...[
+                        const AdminSection('Checked'),
+                        Text(_when(s['lastUpdated'])),
+                      ],
+                      const SizedBox(height: 16),
+                      bigAction('Check now', Icons.refresh, () async {
+                        try {
+                          final r = await WalletRepository.getGatewayBalance(
+                              '${s['provider']}');
+                          if (p.mounted) Navigator.pop(p);
+                          if (c.mounted) toast(c, '${r['message'] ?? 'Checked'}');
+                          reload();
+                        } catch (e) {
+                          if (p.mounted) toast(p, Api.message(e));
+                        }
+                      }, primary: true),
+                    ]),
+          ));
         },
       );
 }
@@ -329,21 +376,32 @@ class _PlatformTabState extends State<PlatformTab> {
             load: () => WalletRepository.getProviderStats(days),
             empty: 'Nothing started in this period',
             header: (reload) => const LedgerCheckCard(),
-            item: (c, r, reload) => Card(
-              child: ListTile(
-                title: Text(
-                    '${r['provider']} ${r['kind'] == 'DEPOSIT' ? 'deposits' : 'withdrawals'}'),
-                subtitle: SelectableText([
-                  '${r['total']} started. ${r['success']} succeeded, ${r['failed']} failed, ${r['pending']} still pending.',
-                  if (r['successRate'] != null)
-                    'Success rate ${r['successRate']}% of those that finished',
-                  if (r['oldestPendingMinutes'] != null)
-                    'Oldest pending: ${r['oldestPendingMinutes']} minutes',
-                  if (r['commonFailure'] != null)
-                    'Most common failure: ${r['commonFailure']}',
-                ].join('\n')),
-              ),
-            ),
+            item: (c, r, reload) {
+              final title =
+                  '${nice(r['provider'])} ${r['kind'] == 'DEPOSIT' ? 'deposits' : 'withdrawals'}';
+              final rate = r['successRate'];
+              return listGap(AdminCard(
+                leading: IconBadge(
+                    r['kind'] == 'DEPOSIT' ? Icons.south_west : Icons.north_east),
+                title: title,
+                subtitle:
+                    '${r['total']} started. ${r['success']} succeeded, ${r['failed']} failed, ${r['pending']} pending.',
+                tags: [
+                  if (rate != null)
+                    AdminTag('$rate% success',
+                        tone: (rate is num && rate >= 90)
+                            ? Tone.good
+                            : Tone.warn),
+                ],
+                onTap: () => openRecord(c,
+                    title: title,
+                    subtitle: 'Last $days ${days == 1 ? 'day' : 'days'}',
+                    icon: Icons.insights_outlined,
+                    body: (p) => [
+                          Facts(factsOf(r)),
+                        ]),
+              ));
+            },
           ),
         ),
       ]);
