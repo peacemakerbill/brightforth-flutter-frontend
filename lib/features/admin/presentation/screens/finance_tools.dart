@@ -184,7 +184,7 @@ class _AdjustmentsTabState extends State<AdjustmentsTab> {
   Widget build(BuildContext context) => Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: PillTabs<String>(
+          child: AdminSegments<String>(
             value: status,
             options: const {'PENDING': 'Waiting', 'ALL': 'Recent'},
             onChanged: (v) => setState(() => status = v),
@@ -364,7 +364,7 @@ class _PlatformTabState extends State<PlatformTab> {
   Widget build(BuildContext context) => Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-          child: PillTabs<int>(
+          child: AdminSegments<int>(
             value: days,
             options: const {1: '24 hours', 7: '7 days', 30: '30 days'},
             onChanged: (v) => setState(() => days = v),

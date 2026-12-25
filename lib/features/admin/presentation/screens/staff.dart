@@ -124,15 +124,7 @@ class _UsersTabState extends State<UsersTab> {
       StatTile('Sponsor requests waiting', s['sponsorPending'],
           tone: Tone.warn),
     ];
-    return SizedBox(
-      height: 70,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: tiles.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, i) => tiles[i],
-      ),
-    );
+    return SizedBox(height: 70, child: HStrip(children: tiles));
   }
 
   Future<void> create() async {
@@ -200,6 +192,7 @@ class _UsersTabState extends State<UsersTab> {
   @override
   Widget build(BuildContext context) => Scaffold(
         floatingActionButton: FloatingActionButton.extended(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             onPressed: create,
             icon: const Icon(Icons.person_add_alt),
             label: const Text('New user')),
@@ -225,7 +218,7 @@ class _UsersTabState extends State<UsersTab> {
                               load();
                             }),
                       ),
-                      FilterPill<String>(
+                      AdminFilter<String>(
                         label: 'Role',
                         value: role,
                         options: {'': 'All roles', for (final r in roles) r: r},
@@ -235,7 +228,7 @@ class _UsersTabState extends State<UsersTab> {
                           load();
                         },
                       ),
-                      FilterPill<String>(
+                      AdminFilter<String>(
                         label: 'Status',
                         value: status,
                         options: {

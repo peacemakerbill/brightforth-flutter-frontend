@@ -108,8 +108,10 @@ class _WalletMissingState extends State<WalletMissing> {
                     : Icon(Icons.add),
                 label: Text('Try opening my wallet again'),
               ),
-            SizedBox(height: 10),
-            TextButton(onPressed: widget.onCreated, child: Text('Try again')),
+            if (!staff) ...[
+              SizedBox(height: 10),
+              TextButton(onPressed: widget.onCreated, child: Text('Try again')),
+            ],
           ]),
         ),
       ),

@@ -554,8 +554,7 @@ class AdminScreen extends StatelessWidget {
     return DefaultTabController(
       length: tabs.length,
       child: Column(children: [
-        TabBar(
-            isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
+        ScrollTabs([for (final t in tabs) t.$1]),
         Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
       ]),
     );

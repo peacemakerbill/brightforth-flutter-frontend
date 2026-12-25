@@ -88,20 +88,21 @@ class AdminTag extends StatelessWidget {
     final color = toneColor(tone ?? toneOf(text));
     final label = text == text.toUpperCase() ? nice(text) : text;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.13),
-          borderRadius: BorderRadius.circular(20)),
+          color: color.withValues(alpha: 0.09),
+          border: Border.all(color: color.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(5)),
       child: Text(label,
           style: TextStyle(
-              fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
+              fontSize: 11.5, fontWeight: FontWeight.w600, color: color)),
     );
   }
 }
 
-/// A round icon for cards that are about a thing and not a person.
+/// A square icon for cards that are about a thing and not a person.
 class IconBadge extends StatelessWidget {
-  const IconBadge(this.icon, {super.key, this.tone, this.size = 46});
+  const IconBadge(this.icon, {super.key, this.tone, this.size = 42});
   final IconData icon;
   final Tone? tone;
   final double size;
@@ -109,16 +110,22 @@ class IconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = tone;
-    final color = t == null ? accent : toneColor(t);
+    final color = t == null ? strong : toneColor(t);
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-          shape: BoxShape.circle, color: color.withValues(alpha: 0.13)),
-      child: Icon(icon, color: color, size: size * 0.5),
+          color: tint,
+          border: Border.all(color: inkLine),
+          borderRadius: BorderRadius.circular(8)),
+      child: Icon(icon, color: color, size: size * 0.48),
     );
   }
 }
+
+RoundedRectangleBorder _box({bool selected = false}) => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(10),
+    side: BorderSide(color: selected ? accent : inkLine));
 
 /// One card in an admin list. The whole card opens what it stands for.
 class AdminCard extends StatelessWidget {
@@ -145,10 +152,10 @@ class AdminCard extends StatelessWidget {
     final tail = trailing ??
         (onTap == null
             ? null
-            : Icon(Icons.chevron_right_rounded, color: inkMuted));
+            : Icon(Icons.chevron_right, size: 20, color: inkMuted));
     return Material(
       color: surface,
-      shape: softShape(20),
+      shape: _box(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -164,8 +171,8 @@ class AdminCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: strong)),
                     if ((subtitle ?? '').isNotEmpty)
                       Padding(
@@ -233,10 +240,8 @@ class StatTile extends StatelessWidget {
     final t = tone;
     final color = t == null ? strong : toneColor(t);
     return Material(
-      color: selected ? accent.withValues(alpha: 0.12) : surface,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: selected ? accent : inkLine)),
+      color: surface,
+      shape: _box(selected: selected),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -248,8 +253,8 @@ class StatTile extends StatelessWidget {
               children: [
                 Text('${value ?? 0}',
                     style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
                         color: color)),
                 Text(label, style: TextStyle(fontSize: 12.5, color: inkMuted)),
               ]),
@@ -266,13 +271,10 @@ class AdminSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 22, bottom: 8),
-        child: Text(text.toUpperCase(),
+        padding: const EdgeInsets.only(top: 20, bottom: 8),
+        child: Text(text,
             style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.8,
-                color: inkMuted)),
+                fontSize: 14, fontWeight: FontWeight.w700, color: strong)),
       );
 }
 
@@ -344,20 +346,22 @@ class ActionList extends StatelessWidget {
   Widget build(BuildContext context) {
     final red = Theme.of(context).colorScheme.error;
     return Material(
-      color: tint.withValues(alpha: 0.5),
-      shape: softShape(18),
+      color: surface,
+      shape: _box(),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0) Divider(height: 1, color: inkLine),
           ListTile(
-            leading: Icon(items[i].icon, color: items[i].danger ? red : strong),
+            dense: true,
+            leading: Icon(items[i].icon,
+                size: 20, color: items[i].danger ? red : inkMuted),
             title: Text(items[i].label,
                 style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: items[i].danger ? red : strong)),
             subtitle: items[i].hint == null ? null : Text(items[i].hint!),
-            trailing: Icon(Icons.chevron_right_rounded, color: inkMuted),
+            trailing: Icon(Icons.chevron_right, size: 20, color: inkMuted),
             onTap: items[i].onTap,
           ),
         ],
@@ -370,15 +374,19 @@ class ActionList extends StatelessWidget {
 Widget bigAction(String label, IconData icon, VoidCallback? onPressed,
     {bool primary = false, bool danger = false}) {
   const red = Color(0xFFC62828);
+  final shape =
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
   if (primary) {
     return FilledButton.icon(
-        style: danger ? FilledButton.styleFrom(backgroundColor: red) : null,
+        style: FilledButton.styleFrom(
+            shape: shape, backgroundColor: danger ? red : null),
         onPressed: onPressed,
         icon: Icon(icon, size: 18),
         label: Text(label));
   }
   return OutlinedButton.icon(
-      style: danger ? OutlinedButton.styleFrom(foregroundColor: red) : null,
+      style: OutlinedButton.styleFrom(
+          shape: shape, foregroundColor: danger ? red : null),
       onPressed: onPressed,
       icon: Icon(icon, size: 18),
       label: Text(label));
@@ -422,3 +430,251 @@ String? centsFormat(String key, Object? v) =>
     const {'target', 'raised', 'amount'}.contains(key) && v is num
         ? money(v)
         : null;
+
+
+/// Filters and strips that run past the window: a row you can scroll sideways with arrows at the ends, a dragging mouse or the wheel.
+class HStrip extends StatefulWidget {
+  const HStrip({super.key, required this.children, this.gap = 10});
+  final List<Widget> children;
+  final double gap;
+
+  @override
+  State<HStrip> createState() => _HStripState();
+}
+
+class _HStripState extends State<HStrip> {
+  final scroll = ScrollController();
+  bool before = false;
+  bool after = false;
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void measure(ScrollMetrics m) {
+    final b = m.pixels > 1;
+    final a = m.pixels < m.maxScrollExtent - 1;
+    if (b != before || a != after) setState(() {
+      before = b;
+      after = a;
+    });
+  }
+
+  void move(int dir) {
+    if (!scroll.hasClients) return;
+    final p = scroll.position;
+    final to = (p.pixels + dir * p.viewportDimension * 0.7)
+        .clamp(0.0, p.maxScrollExtent)
+        .toDouble();
+    scroll.animateTo(to,
+        duration: const Duration(milliseconds: 240), curve: Curves.easeOut);
+  }
+
+  Widget arrow(IconData icon, int dir, bool on) => SizedBox(
+        width: 34,
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          tooltip: dir < 0 ? 'Scroll left' : 'Scroll right',
+          icon: Icon(icon, size: 22),
+          onPressed: on ? () => move(dir) : null,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final strip = ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) {
+          measure(n.metrics);
+          return false;
+        },
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            measure(n.metrics);
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: scroll,
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (var i = 0; i < widget.children.length; i++) ...[
+                if (i > 0) SizedBox(width: widget.gap),
+                widget.children[i],
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+    return Row(children: [
+      if (before || after) arrow(Icons.chevron_left, -1, before),
+      Expanded(child: strip),
+      if (before || after) arrow(Icons.chevron_right, 1, after),
+    ]);
+  }
+}
+
+/// The tabs of the admin section. Each tab is a plain label with a line under the open one, and the row scrolls sideways when there are more tabs than room.
+class ScrollTabs extends StatefulWidget {
+  const ScrollTabs(this.labels, {super.key});
+  final List<String> labels;
+
+  @override
+  State<ScrollTabs> createState() => _ScrollTabsState();
+}
+
+class _ScrollTabsState extends State<ScrollTabs> {
+  late final List<GlobalKey> keys = [for (final _ in widget.labels) GlobalKey()];
+  TabController? ctl;
+  int shown = -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = DefaultTabController.of(context);
+    if (!identical(next, ctl)) {
+      ctl?.removeListener(follow);
+      ctl = next;
+      next.addListener(follow);
+    }
+  }
+
+  @override
+  void dispose() {
+    ctl?.removeListener(follow);
+    super.dispose();
+  }
+
+  void follow() {
+    final c = ctl;
+    if (c == null || c.index == shown) return;
+    shown = c.index;
+    final at = keys[c.index].currentContext;
+    if (at != null) {
+      Scrollable.ensureVisible(at,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ctl!;
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: inkLine))),
+      child: AnimatedBuilder(
+        animation: c,
+        builder: (context, _) => HStrip(gap: 0, children: [
+          for (var i = 0; i < widget.labels.length; i++)
+            InkWell(
+              key: keys[i],
+              onTap: () => c.animateTo(i),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                decoration: BoxDecoration(
+                    border: Border(
+                        bottom: BorderSide(
+                            width: 2,
+                            color: c.index == i
+                                ? accent
+                                : const Color(0x00000000)))),
+                child: Text(widget.labels[i],
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.index == i ? strong : inkMuted)),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Two or three choices side by side in one bordered box.
+class AdminSegments<T> extends StatelessWidget {
+  const AdminSegments(
+      {super.key,
+      required this.value,
+      required this.options,
+      required this.onChanged});
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          decoration: BoxDecoration(
+              color: surface,
+              border: Border.all(color: inkLine),
+              borderRadius: BorderRadius.circular(8)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final e in options.entries)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => onChanged(e.key),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(
+                      color: e.key == value ? tint : null,
+                      borderRadius: BorderRadius.circular(8)),
+                  child: Text(e.value,
+                      style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight:
+                              e.key == value ? FontWeight.w700 : FontWeight.w500,
+                          color: e.key == value ? strong : inkMuted)),
+                ),
+              ),
+          ]),
+        ),
+      );
+}
+
+/// A choice from a short list, shown as a bordered box with the current choice in it.
+class AdminFilter<T> extends StatelessWidget {
+  const AdminFilter(
+      {super.key,
+      required this.label,
+      required this.value,
+      required this.options,
+      required this.onChanged});
+  final String label;
+  final T value;
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<T>(
+        tooltip: label,
+        initialValue: value,
+        onSelected: onChanged,
+        itemBuilder: (_) => [
+          for (final e in options.entries)
+            PopupMenuItem<T>(value: e.key, child: Text(e.value)),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+              color: surface,
+              border: Border.all(color: inkLine),
+              borderRadius: BorderRadius.circular(8)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('$label: ', style: TextStyle(fontSize: 13.5, color: inkMuted)),
+            Text(options[value] ?? '',
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: strong)),
+            Icon(Icons.expand_more, size: 18, color: inkMuted),
+          ]),
+        ),
+      );
+}
