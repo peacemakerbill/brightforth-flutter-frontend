@@ -122,7 +122,7 @@ class _Mark extends StatelessWidget {
   }
 }
 
-/// "Continue with" buttons for all four providers. They always look the same. One the server has no keys for explains itself when pressed.
+/// "Continue with" buttons for every provider, two to a row. An odd one out takes the whole last row. They always look the same. One the server has no keys for explains itself when pressed.
 class SocialButtons extends StatelessWidget {
   const SocialButtons(
       {super.key,
@@ -138,10 +138,11 @@ class SocialButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (c, box) {
         final width = (box.maxWidth - 10) / 2;
+        final last = socialProviders.length - 1;
         return Wrap(spacing: 10, runSpacing: 10, children: [
-          for (final p in socialProviders)
+          for (final (i, p) in socialProviders.indexed)
             SizedBox(
-              width: width,
+              width: i == last && socialProviders.length.isOdd ? box.maxWidth : width,
               child: OutlinedButton.icon(
                 onPressed: busy ? null : () => onPick(p.id),
                 icon: _Mark(p.id),
