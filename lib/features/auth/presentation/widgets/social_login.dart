@@ -18,12 +18,11 @@ class SocialProvider {
   final String name;
 }
 
-/// The four sign-in providers. The buttons always show; the server says which ones are set up.
+/// The three sign-in providers. The buttons always show; the server says which ones are set up.
 const socialProviders = <SocialProvider>[
   SocialProvider('google', 'Google'),
   SocialProvider('github', 'GitHub'),
   SocialProvider('facebook', 'Facebook'),
-  SocialProvider('x', 'X'),
 ];
 
 /// The providers the server has keys for and the admin has switched on. Null when the server cannot be reached.
@@ -110,13 +109,12 @@ class _Mark extends StatelessWidget {
   const _Mark(this.id);
   final String id;
 
-  /// The pictures are the providers' own marks. GitHub and X are drawn in white on a dark screen.
+  /// The pictures are the providers' own marks. GitHub is drawn in white on a dark screen.
   @override
   Widget build(BuildContext context) {
     final dark = Look.dark;
     final file = switch (id) {
       'github' => dark ? 'social_github_white' : 'social_github',
-      'x' => dark ? 'social_x_white' : 'social_x',
       _ => 'social_$id',
     };
     return Image.asset('assets/brand/$file.png',

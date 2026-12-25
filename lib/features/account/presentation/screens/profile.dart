@@ -399,7 +399,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     secondary: const Icon(Icons.sms_outlined),
                     title: const Text('OTP when I sign in'),
                     subtitle: const Text(
-                        'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook, GitHub or X.'),
+                        'Ask for a one-time code when I sign in with my password. Not used for Google, Facebook or GitHub.'),
                     value: Api.user['loginCode'] == true,
                     onChanged: (v) => attempt(context, () async {
                       await confirmed(context, () async {
