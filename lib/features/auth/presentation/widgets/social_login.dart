@@ -82,6 +82,7 @@ Future<void> startSocial(BuildContext context, String provider,
 Future<void> finishSocial(BuildContext context, Map<String, dynamic> proof,
     {required NeedDetails details, required VoidCallback signedIn}) async {
   var extra = <String, dynamic>{};
+  String? method;
   while (true) {
     try {
       final r = await AuthRepository.postSocialFinish({...proof, ...extra});
@@ -96,10 +97,36 @@ Future<void> finishSocial(BuildContext context, Map<String, dynamic> proof,
       return;
     } on DioException catch (e) {
       if (e.response?.statusCode != 428 || !context.mounted) rethrow;
+      final data = e.response?.data;
+      final asked = data is Map ? data['method'] : null;
+      // Someone who uses an authenticator app may not have it with them. They can ask for a code by email instead.
+      if (asked == 'totp' && method == null) {
+        final how = await pickOne<String>(
+            context,
+            'Confirm it is you',
+            [
+              PickOption('totp', 'Use my authenticator app',
+                  subtitle: 'The 6-digit code in the app',
+                  icon: Icons.phonelink_lock),
+              PickOption('otp', 'Email me a code instead',
+                  subtitle: 'For when your phone is not with you',
+                  icon: Icons.mail_outline),
+            ],
+            subtitle: Api.message(e));
+        if (how == null) return;
+        if (how == 'otp') {
+          method = 'otp';
+          extra = {
+            'details': {'method': 'otp'}
+          };
+          continue;
+        }
+      }
+      if (!context.mounted) return;
       final v = await ask(context, Api.message(e), ['Code']);
       if (v == null) return;
       extra = {
-        'details': {'code': v[0]}
+        'details': {'code': v[0], if (method != null) 'method': method}
       };
     }
   }
