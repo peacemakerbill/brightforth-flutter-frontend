@@ -3,7 +3,6 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import 'finance_tools.dart';
 import 'staff.dart';
-import '../../../account/presentation/screens/security.dart';
 import '../../data/repositories/admin_repository.dart';
 import '../../../funding/data/repositories/campaign_repository.dart';
 import '../../../funding/presentation/widgets/documents.dart';
@@ -326,20 +325,6 @@ class AdminScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Api.user['mfaSetupRequired'] == true) {
-      return Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.shield_outlined, size: 56),
-          const SizedBox(height: 12),
-          const Text('Staff tools need two-factor authentication.'),
-          const SizedBox(height: 16),
-          FilledButton(
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const SecurityScreen())),
-              child: const Text('Set it up')),
-        ]),
-      );
-    }
     final role = Api.user['role'];
     bool can(List<String> roles) => role == 'ADMIN' || roles.contains(role);
     final tabs = <(String, Widget)>[

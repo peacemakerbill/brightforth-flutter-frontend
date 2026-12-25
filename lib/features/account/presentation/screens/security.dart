@@ -168,6 +168,8 @@ class _SecurityScreenState extends State<SecurityScreen> {
   Widget build(BuildContext context) {
     final u = Api.user;
     final totp = u['totpEnabled'] == true;
+    // The server decides who is offered an authenticator app. Everyone else gets their codes by email.
+    final authApp = u['authenticatorAvailable'] == true;
     final emailOk = u['emailVerified'] == true;
     final phoneOk = u['phoneVerified'] == true;
     final codeOn = u['loginCode'] == true;
@@ -175,7 +177,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
       ('Verify your email', emailOk),
       ('Verify your phone', phoneOk),
       ('Ask for a code when you sign in', codeOn),
-      ('Turn on an authenticator app', totp),
+      if (authApp) ('Turn on an authenticator app', totp),
     ];
     final channel = _channels[(u['otpChannel'] ?? '').toString()] ?? 'Default';
     return Scaffold(
@@ -187,13 +189,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
           child:
               ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
             _Summary(steps: steps),
-            if (u['mfaSetupRequired'] == true) ...[
-              SizedBox(height: 14),
-              PanelNote(
-                  'Your role needs two-factor. Staff tools unlock as soon as you turn it on.',
-                  icon: Icons.shield_outlined,
-                  color: coral),
-            ],
             _Section('Verification', [
               _SecRow(
                 icon: Icons.mail_outline,
@@ -224,16 +219,17 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 subtitle: 'Ask for a code every time you sign in',
                 trailing: Switch(value: codeOn, onChanged: toggleLoginCode),
               ),
-              _SecRow(
-                icon: Icons.phonelink_lock,
-                title: 'Authenticator app',
-                subtitle: totp
-                    ? 'On. Codes come from your app.'
-                    : 'Off. Adds a second step that a thief cannot guess.',
-                status: totp,
-                action: totp ? ('Turn off', disable) : ('Turn on', enable),
-                quiet: totp,
-              ),
+              if (authApp)
+                _SecRow(
+                  icon: Icons.phonelink_lock,
+                  title: 'Authenticator app',
+                  subtitle: totp
+                      ? 'On. Codes come from your app.'
+                      : 'Off. Adds a second step that a thief cannot guess.',
+                  status: totp,
+                  action: totp ? ('Turn off', disable) : ('Turn on', enable),
+                  quiet: totp,
+                ),
             ]),
             _Section('Devices', extra(context)),
           ]),

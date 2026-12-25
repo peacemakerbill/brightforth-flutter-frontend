@@ -40,10 +40,11 @@ Future<Map<String, String>?> _askProof(BuildContext context) {
             controller: password,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'Your password')),
-        TextField(
-            controller: code,
-            decoration: const InputDecoration(
-                labelText: 'Code (authenticator, or emailed to you)')),
+        if (Api.user['totpEnabled'] == true)
+          TextField(
+              controller: code,
+              decoration: const InputDecoration(
+                  labelText: 'Code from your authenticator app')),
       ]),
       actions: [
         TextButton(
