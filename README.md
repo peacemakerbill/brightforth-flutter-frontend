@@ -241,6 +241,22 @@ Signing in, creating an account, forgot password, setting a new password and res
 
 Google, GitHub, Facebook and Apple are always shown. A provider works once its client id and secret are in the auth service environment and the admin has switched it on; until then its button explains that it is not set up yet instead of vanishing. On the web the page goes to the provider and comes back with a one-time ticket; on a phone or desktop the browser shows an 8 digit code that is typed in. If a provider does not give enough to make an account, the page asks for the rest in place.
 
+## People, reviews and profiles
+
+People are shown as square cards with a cover photo, a profile picture, a name and a headline (`features/social/presentation/widgets/person_card.dart`). Opening a person from a card shows a floating profile (`person_panel.dart`) that fits inside the screen at any window size.
+
+A review is one to five stars (`stars.dart`) with an optional note. A person can review someone once. Opening the review box again shows the earlier review, and saving it edits it. The social service enforces this as well, so the app and the API agree.
+
+Writing `@` in a chat message suggests the people in that chat to tag (`features/messenger/presentation/widgets/mentions.dart`). The people search finds someone by name, username or the start of an email address that they have not hidden.
+
+## Emoji
+
+The post composer, comments, reviews, statuses and the chat box each have an emoji button. It opens one picker (`core/emoji/emoji_picker.dart`) with every emoji, grouped, searchable and with skin tones. Reacting to a chat message uses the same picker, so any emoji can be a reaction. Reactions play Google's animated emoji, loaded from Google's font servers by code point (`core/emoji/animated_emoji.dart`). An emoji with no animation, a slow connection or being offline shows the plain emoji instead, and the app remembers which emoji have no animation. The animated emoji are licensed under CC BY 4.0.
+
+## Chats
+
+A message offers reply, edit (for 48 hours by default, set by the messenger service), forward, copy, pin, star and delete for me or for everyone. Forwarding opens a list of chats to choose from, up to 10 at a time, and forwarded messages carry a Forwarded note. Edited messages carry an Edited note.
+
 ## Search and filters
 
 `core/ui/filters.dart` holds the pieces every list shares. `LiveSearch` is a rounded search box that reports what was typed a moment after each key is released, so results follow the person with no enter key. `FilterPill` is one filter that shows its name until something is chosen and then shows the choice, `FilterBar` lays them out with a way to clear them all, and `PillTabs` switches between views of one screen.
@@ -279,6 +295,14 @@ On Linux the title bar and taskbar take the icon from the window. To add Brightf
 
 Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loading indicator for whole screens and lists. Both stand still when the system asks for reduced motion.
 
+## Followers, notifications and more
+
+- Tap Followers or Following on your own profile to see the people, search them and follow or unfollow from the list.
+- Notifications show the unread count in the chat menu, and each one can be deleted, or all at once.
+- A finished call can be removed from the call history one at a time.
+- Wallet has a Freeze my wallet button. Only staff can unfreeze it.
+- Finance sees a Refunds tab that cancels a live or funded campaign and returns every contribution. The Users tab shows the platform totals.
+
 ## Troubleshooting
 
 | Problem | What to check |
@@ -304,11 +328,3 @@ Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loa
 ---
 
 Built in Nairobi by [Bill Graham Peacemaker](https://github.com/peacemakerbill).
-
-## Followers, notifications and the rest of the backend
-
-- Tap Followers or Following on your own profile to see the people, search them and follow or unfollow from the list.
-- Notifications show the unread count in the chat menu, and each one can be deleted, or all at once.
-- A finished call can be removed from the call history one at a time.
-- Wallet has a Freeze my wallet button. Only staff can unfreeze it.
-- Finance sees a Refunds tab that cancels a live or funded campaign and returns every contribution. The Users tab shows the platform totals.
