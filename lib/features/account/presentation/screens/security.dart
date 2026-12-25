@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'protect.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../../auth/presentation/widgets/second_step.dart';
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
@@ -413,29 +416,66 @@ class _SecRow extends StatelessWidget {
   }
 }
 
-/// The setup key for an authenticator app, with buttons to copy it.
+/// The setup code for an authenticator app: a QR code to scan, and the key to type in when scanning is not possible.
 class _SetupKey extends StatelessWidget {
   const _SetupKey(
       {required this.secret, required this.uri, required this.onDone});
   final String secret, uri;
   final VoidCallback onDone;
 
+  bool get _onPhone =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  Future<void> _open(BuildContext context) async {
+    var opened = false;
+    try {
+      opened =
+          await launchUrl(Uri.parse(uri), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && context.mounted) {
+      toast(context, 'No authenticator app was found. Type the key instead.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
-            'In the app, choose to add an account with a setup key, then paste this key.',
+            _onPhone
+                ? 'Tap the button to add Brightforth to your authenticator app. On another device, scan the code instead.'
+                : 'Open your authenticator app, choose to add an account, and scan this code with its camera.',
             style: TextStyle(fontSize: 15, height: 1.45, color: strong)),
-        SizedBox(height: 14),
+        SizedBox(height: 16),
+        Center(
+          child: Container(
+            decoration: BoxDecoration(
+                color: Colors.white, borderRadius: BorderRadius.circular(18)),
+            child: QrImageView(
+                data: uri,
+                size: 216,
+                padding: EdgeInsets.all(14),
+                backgroundColor: Colors.white,
+                errorCorrectionLevel: QrErrorCorrectLevel.M),
+          ),
+        ),
+        SizedBox(height: 16),
+        Text('Cannot scan? Type this key into the app instead.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13.5, height: 1.4, color: strong)),
+        SizedBox(height: 8),
         Container(
-          padding: EdgeInsets.all(16),
+          padding: EdgeInsets.all(14),
           decoration: BoxDecoration(
               color: tint, borderRadius: BorderRadius.circular(16)),
           child: SelectableText(secret,
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontFamily: 'monospace',
-                  fontSize: 18,
+                  fontSize: 16,
                   letterSpacing: 1.5,
                   fontWeight: FontWeight.w700,
                   color: strong)),
@@ -446,15 +486,13 @@ class _SetupKey extends StatelessWidget {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
+              if (_onPhone)
+                PillButton('Open authenticator app',
+                    icon: Icons.phonelink_lock, onTap: () => _open(context)),
               PillButton('Copy key', icon: Icons.copy, filled: false,
                   onTap: () async {
                 await Clipboard.setData(ClipboardData(text: secret));
                 if (context.mounted) toast(context, 'Key copied');
-              }),
-              PillButton('Copy setup link', icon: Icons.link, filled: false,
-                  onTap: () async {
-                await Clipboard.setData(ClipboardData(text: uri));
-                if (context.mounted) toast(context, 'Link copied');
               }),
             ]),
         SizedBox(height: 20),
