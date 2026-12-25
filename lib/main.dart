@@ -9,6 +9,7 @@ import 'features/account/presentation/screens/security.dart';
 import 'features/account/presentation/screens/appearance.dart';
 import 'features/auth/presentation/widgets/prompt_watcher.dart';
 import 'features/admin/presentation/screens/admin.dart';
+import 'features/admin/presentation/screens/finance_hub.dart';
 import 'features/ai/presentation/screens/assistant.dart';
 import 'features/funding/presentation/screens/campaigns.dart';
 import 'features/messenger/presentation/screens/calls.dart';
@@ -123,6 +124,7 @@ class _HomeState extends State<Home> {
     'Messages': 'Chats, groups, statuses and calls',
     'AI': 'Ask the Brightforth assistant',
     'Wallet': 'Balance, deposits, transfers and withdrawals',
+    'Finance': 'Money in and out, approvals, gateways, rates and finance settings',
     'Profile': 'Your profile, posts and details',
     'Sponsor': 'Your sponsor status and requests',
     'Admin': 'Staff tools for accounts, reviews, payments and reports',
@@ -151,8 +153,9 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final admin = const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
-        .contains(Api.user['role']);
+    final role = Api.user['role'];
+    final staff = const ['ADMIN', 'FINANCE'].contains(role);
+    final admin = const ['MODERATOR', 'COMPLIANCE', 'ADMIN'].contains(role);
     final items = <(IconData, IconData, String, Widget)>[
       (Icons.home_outlined, Icons.home, 'Home', const FeedScreen()),
       (
@@ -174,19 +177,27 @@ class _HomeState extends State<Home> {
         'AI',
         const AssistantScreen()
       ),
-      (
-        Icons.account_balance_wallet_outlined,
-        Icons.account_balance_wallet,
-        'Wallet',
-        const WalletScreen()
-      ),
+      if (staff)
+        (
+          Icons.account_balance_outlined,
+          Icons.account_balance,
+          'Finance',
+          const FinanceScreen()
+        )
+      else
+        (
+          Icons.account_balance_wallet_outlined,
+          Icons.account_balance_wallet,
+          'Wallet',
+          const WalletScreen()
+        ),
       (
         Icons.person_outline,
         Icons.person,
         'Profile',
         ProfileScreen(onSignedOut: widget.onChanged)
       ),
-      if (['USER', 'SPONSOR'].contains(Api.user['role']))
+      if (['USER', 'SPONSOR'].contains(role))
         (
           Icons.workspace_premium_outlined,
           Icons.workspace_premium,

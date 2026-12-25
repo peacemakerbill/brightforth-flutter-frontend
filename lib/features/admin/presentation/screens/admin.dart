@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart' show ago;
 import '../../../../core/ui/ui.dart';
-import 'finance_tools.dart';
 import 'staff.dart';
 import '../../data/repositories/admin_repository.dart';
 import '../../../funding/data/repositories/campaign_repository.dart';
@@ -13,7 +12,7 @@ import '../widgets/admin_cards.dart';
 
 String _action(Object? a) => nice('$a'.replaceAll(RegExp(r'[.:_]'), ' '));
 
-/// Each staff role sees only the tabs it can use. The services enforce the same rules.
+/// Each staff role sees only the tabs it can use. The services enforce the same rules. Money has its own menu, Finance.
 class AdminScreen extends StatelessWidget {
   const AdminScreen({super.key});
 
@@ -457,51 +456,6 @@ class AdminScreen extends StatelessWidget {
         },
       );
 
-  /// The wallet's totals, and a way to record a payment made to a debt campaign's creditor.
-  Widget finance() => Loader(
-        load: () async {
-          final s = await WalletRepository.getFinanceSummary();
-          return [
-            for (final e in s.entries) {'name': e.key, 'value': e.value}
-          ];
-        },
-        empty: 'No figures yet',
-        header: (reload) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Builder(
-              builder: (c) => bigAction(
-                    'Record a payment to a creditor',
-                    Icons.receipt_long_outlined,
-                    () async {
-                      final v = await ask(c, 'Paid to a creditor', [
-                        'Campaign id',
-                        'Your reference for this payment',
-                        'Amount in USD'
-                      ]);
-                      if (v == null || !c.mounted) return;
-                      await attempt(c, () async {
-                        final r = await WalletRepository.postCreditorPayout(
-                            Uri.encodeComponent(v[0]),
-                            {'reference': v[1], 'amount': cents(v[2])});
-                        if (c.mounted) {
-                          toast(c,
-                              '${money(r['remaining'] as num)} is still owed');
-                        }
-                        reload();
-                      });
-                    },
-                    primary: true,
-                  )),
-        ),
-        item: (c, r, reload) => listGap(AdminCard(
-          leading: const IconBadge(Icons.bar_chart_rounded),
-          title: nice(r['name']),
-          trailing: Text('${r['value']}',
-              style: TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w800, color: strong)),
-        )),
-      );
-
   Widget reports() => Loader(
         searchHint: 'Search reports',
         empty: 'No reports to look at',
@@ -592,18 +546,6 @@ class AdminScreen extends StatelessWidget {
         ('KYC', kycQueue()),
         ('Sponsors', sponsorQueue()),
         ('Campaigns', campaigns()),
-      ],
-      if (can(['FINANCE'])) ...[
-        ('Alerts', const AlertsTab()),
-        ('Milestones', milestones()),
-        ('Refunds', refunds()),
-        ('Stuck payments', stuckPayments()),
-        ('Payments', payments()),
-        ('Wallets', const WalletsTab()),
-        ('Adjustments', const AdjustmentsTab()),
-        ('Providers', const ProvidersTab()),
-        ('Platform', const PlatformTab()),
-        ('Finance', finance()),
       ],
       if (can(['MODERATOR'])) ('Reports', reports()),
       if (can([])) ...[
