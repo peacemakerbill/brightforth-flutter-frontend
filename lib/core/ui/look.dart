@@ -92,7 +92,7 @@ const uiStyles = <UiStyle>[
     sheetRadius: 24,
     cardBorder: true,
     centerTitle: true,
-    navLabels: false,
+    navLabels: true,
     navPill: false,
     softFields: true,
     light: Palette(

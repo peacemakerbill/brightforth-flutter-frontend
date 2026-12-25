@@ -551,12 +551,15 @@ class AdminScreen extends StatelessWidget {
         ('Audit', auditLog()),
       ],
     ];
-    return DefaultTabController(
-      length: tabs.length,
-      child: Column(children: [
-        ScrollTabs([for (final t in tabs) t.$1]),
-        Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
-      ]),
+    return PageFrame(
+      inner: 12,
+      child: DefaultTabController(
+        length: tabs.length,
+        child: Column(children: [
+          ScrollTabs([for (final t in tabs) t.$1]),
+          Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
+        ]),
+      ),
     );
   }
 }

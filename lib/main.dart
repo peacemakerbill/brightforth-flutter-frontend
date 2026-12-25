@@ -113,6 +113,27 @@ class _HomeState extends State<Home> {
     MyPicture.load();
   }
 
+  static const _hints = <String, String>{
+    'Home': 'Posts and updates from the people you follow',
+    'Fund': 'Browse campaigns, back them or start your own',
+    'Social': 'Find people and follow what they share',
+    'Messages': 'Chats, groups, statuses and calls',
+    'AI': 'Ask the Brightforth assistant',
+    'Wallet': 'Balance, deposits, transfers and withdrawals',
+    'Profile': 'Your profile, posts and details',
+    'Sponsor': 'Your sponsor status and requests',
+    'Admin': 'Staff tools for accounts, reviews, payments and reports',
+  };
+
+  String tip((IconData, IconData, String, Widget) x) =>
+      _hints[x.$3] == null ? x.$3 : '${x.$3}\n${_hints[x.$3]}';
+
+  Widget tipped((IconData, IconData, String, Widget) x, Widget child) =>
+      Tooltip(
+          message: tip(x),
+          waitDuration: const Duration(milliseconds: 350),
+          child: child);
+
   Widget navIcon((IconData, IconData, String, Widget) x, bool selected) {
     if (x.$3 != 'Profile') return Icon(selected ? x.$2 : x.$1);
     return Container(
@@ -206,19 +227,33 @@ class _HomeState extends State<Home> {
       ),
       body: wide
           ? Row(children: [
-              NavigationRail(
-                selectedIndex: index,
-                onDestinationSelected: select,
-                labelType: Look.style.navLabels
-                    ? NavigationRailLabelType.all
-                    : NavigationRailLabelType.none,
-                destinations: [
-                  for (final x in items)
-                    NavigationRailDestination(
-                        icon: navIcon(x, false),
-                        selectedIcon: navIcon(x, true),
-                        label: Text(x.$3)),
-                ],
+              LayoutBuilder(
+                builder: (context, box) {
+                  final roomy = MediaQuery.sizeOf(context).width >= 1200;
+                  return SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          selectedIndex: index,
+                          onDestinationSelected: select,
+                          extended: roomy,
+                          minExtendedWidth: 200,
+                          labelType: roomy
+                              ? NavigationRailLabelType.none
+                              : NavigationRailLabelType.all,
+                          destinations: [
+                            for (final x in items)
+                              NavigationRailDestination(
+                                  icon: tipped(x, navIcon(x, false)),
+                                  selectedIcon: tipped(x, navIcon(x, true)),
+                                  label: tipped(x, Text(x.$3))),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
               const VerticalDivider(width: 1),
               Expanded(child: items[index].$4),
@@ -226,21 +261,112 @@ class _HomeState extends State<Home> {
           : items[index].$4,
       bottomNavigationBar: wide
           ? null
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: inkLine))),
-              child: NavigationBar(
-                selectedIndex: index,
-                onDestinationSelected: select,
-                destinations: [
-                  for (final x in items)
-                    NavigationDestination(
-                        icon: navIcon(x, false),
-                        selectedIcon: navIcon(x, true),
-                        label: x.$3),
-                ],
-              ),
+          : _BottomNav(
+              selected: index,
+              onSelect: select,
+              items: [
+                for (final x in items)
+                  (navIcon(x, false), navIcon(x, true), x.$3, tip(x)),
+              ],
             ),
+    );
+  }
+}
+
+/// The bar at the bottom on a narrow window. Every item shows its name, and the bar scrolls sideways when the items do not all fit.
+class _BottomNav extends StatefulWidget {
+  const _BottomNav(
+      {required this.selected, required this.onSelect, required this.items});
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  /// Icon, icon when selected, name, and the longer text shown on hover or long press.
+  final List<(Widget, Widget, String, String)> items;
+
+  @override
+  State<_BottomNav> createState() => _BottomNavState();
+}
+
+class _BottomNavState extends State<_BottomNav> {
+  late final List<GlobalKey> keys = [for (final _ in widget.items) GlobalKey()];
+
+  @override
+  void didUpdateWidget(covariant _BottomNav old) {
+    super.didUpdateWidget(old);
+    if (old.selected != widget.selected && widget.selected < keys.length) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final at = keys[widget.selected].currentContext;
+        if (at != null && at.mounted) {
+          Scrollable.ensureVisible(at,
+              alignment: 0.5, duration: const Duration(milliseconds: 200));
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Theme.of(context).navigationBarTheme.backgroundColor;
+    final on = Look.style.navPill ? accent : strong;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+          color: fill ?? surface,
+          border: Border(top: BorderSide(color: inkLine))),
+      child: SafeArea(
+        top: false,
+        child: LayoutBuilder(builder: (context, box) {
+          final each = box.maxWidth / widget.items.length;
+          final w = each < 76 ? 76.0 : each;
+          return SizedBox(
+            height: 64,
+            child: HStrip(gap: 0, children: [
+              for (var i = 0; i < widget.items.length; i++)
+                SizedBox(
+                  key: keys[i],
+                  width: w,
+                  child: Tooltip(
+                    message: widget.items[i].$4,
+                    waitDuration: const Duration(milliseconds: 350),
+                    child: InkWell(
+                      onTap: () => widget.onSelect(i),
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                                height: 3,
+                                width: 28,
+                                margin: const EdgeInsets.only(bottom: 5),
+                                color: i == widget.selected
+                                    ? accent
+                                    : Colors.transparent),
+                            i == widget.selected
+                                ? IconTheme(
+                                    data: IconThemeData(color: on, size: 24),
+                                    child: widget.items[i].$2)
+                                : IconTheme(
+                                    data:
+                                        IconThemeData(color: inkMuted, size: 24),
+                                    child: widget.items[i].$1),
+                            const SizedBox(height: 3),
+                            Text(widget.items[i].$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: i == widget.selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: i == widget.selected
+                                        ? on
+                                        : inkMuted)),
+                          ]),
+                    ),
+                  ),
+                ),
+            ]),
+          );
+        }),
+      ),
     );
   }
 }

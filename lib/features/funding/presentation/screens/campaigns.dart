@@ -553,27 +553,22 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: load,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 40),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 1240),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tabs(),
-                      if (view == 'browse') ...[
-                        intro(),
-                        browseControls(),
-                      ],
-                      results(),
-                    ]),
-              ),
-            ),
-          ],
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => RefreshIndicator(
+          onRefresh: load,
+          child: ListView(
+            padding: pageInsets(box.maxWidth, top: 12, bottom: 40),
+            children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                tabs(),
+                if (view == 'browse') ...[
+                  intro(),
+                  browseControls(),
+                ],
+                results(),
+              ]),
+            ],
+          ),
         ),
       );
 }

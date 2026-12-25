@@ -10,6 +10,7 @@ export 'look.dart';
 export 'filters.dart';
 export 'panels.dart';
 export 'currencies.dart';
+export 'frame.dart';
 
 // The three colours of the Brightforth brand. They never change with the style, so the logo and the dark panels stay as designed.
 const paper = Color(0xFFF7F7F8);
