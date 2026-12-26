@@ -163,10 +163,10 @@ class _SocialScreenState extends State<SocialScreen> {
     ticket++;
     setState(() {
       query = t;
-      searching = t.length >= 2;
-      if (t.length < 2) found = [];
+      searching = t.isNotEmpty;
+      if (t.isEmpty) found = [];
     });
-    if (t.length < 2) return;
+    if (t.isEmpty) return;
     debounce = Timer(const Duration(milliseconds: 350), () => search(t));
   }
 
@@ -356,7 +356,7 @@ class _SocialScreenState extends State<SocialScreen> {
   }
 
   Widget body() {
-    if (query.length >= 2) {
+    if (query.isNotEmpty) {
       if (searching && found.isEmpty) {
         return const Padding(
             padding: EdgeInsets.all(48), child: Center(child: BrandSpinner()));
@@ -439,7 +439,7 @@ class _SocialScreenState extends State<SocialScreen> {
                             ),
                           ),
                         ),
-                        if (query.length < 2)
+                        if (query.isEmpty)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                             child: PillTabs<int>(

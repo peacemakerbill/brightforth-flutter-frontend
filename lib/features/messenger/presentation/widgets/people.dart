@@ -102,20 +102,60 @@ class _PeoplePickerState extends State<_PeoplePicker> {
   List<Map<String, dynamic>> results = [];
   final Map<String, Map<String, dynamic>> chosen = {};
   String? problem;
+  List<Map<String, dynamic>> directory = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadDirectory();
+  }
+
+  /// The people the list starts with, before anything is typed.
+  Future<void> loadDirectory() async {
+    setState(() => searching = true);
+    try {
+      final rows = await ChatRepository.getUsers() as List;
+      if (!mounted) return;
+      directory = [
+        for (final r in rows)
+          if (r is Map &&
+              !widget.exclude.contains(r['id'].toString()) &&
+              r['id'] != Api.user['id'])
+            Map<String, dynamic>.from(r)
+      ];
+      setState(() {
+        searching = false;
+        if (query.isEmpty) results = directory;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        searching = false;
+        problem = Api.message(e);
+      });
+    }
+  }
 
   void search(String text) {
     debounce?.cancel();
     final q = text.trim();
-    setState(() => query = q);
-    if (q.length < 2) {
-      request++;
+    request++;
+    if (q.isEmpty) {
       setState(() {
-        results = [];
+        query = q;
+        results = directory;
         searching = false;
         problem = null;
       });
       return;
     }
+    setState(() {
+      query = q;
+      results = [
+        for (final r in directory)
+          if (matchesSearch(r, q)) r
+      ];
+    });
     debounce = Timer(const Duration(milliseconds: 300), () async {
       final mine = ++request;
       if (mounted) setState(() => searching = true);
@@ -174,14 +214,11 @@ class _PeoplePickerState extends State<_PeoplePicker> {
 
   Widget list() {
     if (problem != null) return message(Icons.error_outline, problem!);
-    if (query.length < 2) {
-      return message(Icons.search,
-          'Type at least two letters of a name, username or email.');
-    }
     if (searching && results.isEmpty)
       return const Center(child: CircularProgressIndicator());
     if (results.isEmpty)
-      return message(Icons.person_off_outlined, 'No one found for "$query".');
+      return message(Icons.person_off_outlined,
+          query.isEmpty ? 'There is no one to show yet.' : 'No one found for "$query".');
     return ListView(children: [
       for (final p in results)
         ListTile(

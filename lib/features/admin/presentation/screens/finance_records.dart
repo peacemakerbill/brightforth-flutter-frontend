@@ -261,7 +261,7 @@ String _byProvider(Map<String, dynamic> r) {
   final p = r['provider'];
   final c = r['channel'];
   final out = [
-    if (p != null) nice(p),
+    if (p != null) providerName(p),
     if (c != null && '$c'.isNotEmpty) nice(c),
   ];
   return out.join(', ');

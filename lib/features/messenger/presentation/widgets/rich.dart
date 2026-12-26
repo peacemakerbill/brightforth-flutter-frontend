@@ -286,7 +286,7 @@ class _SearchState extends State<_Search> {
 
   Future<void> search(String text) async {
     final mine = ++request;
-    if (text.trim().length < 2) {
+    if (text.trim().isEmpty) {
       setState(() => results = []);
       return;
     }

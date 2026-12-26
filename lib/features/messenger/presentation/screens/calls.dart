@@ -642,10 +642,10 @@ class _CallPickerState extends State<_CallPicker> {
     final t = v.trim();
     setState(() {
       q = t;
-      if (t.length < 2) people = [];
+      if (t.isEmpty) people = [];
     });
     ticket++;
-    if (t.length < 2 || kind == 'groups') return;
+    if (t.isEmpty || kind == 'groups') return;
     debounce = Timer(const Duration(milliseconds: 350), () => search(t));
   }
 

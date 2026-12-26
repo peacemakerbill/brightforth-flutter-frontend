@@ -54,6 +54,9 @@ class ChatRepository {
   static Future<dynamic> getUsersSearch(Object? query) =>
       Api.get('$messenger/users/search?query=$query');
 
+  /// The first people of the directory, so a list is there before anything is typed.
+  static Future<dynamic> getUsers() => Api.get('$messenger/users?size=50');
+
   static Future<dynamic> postAttachments(Object? body, {String? key}) =>
       Api.post('$messenger/attachments', body, key: key);
 

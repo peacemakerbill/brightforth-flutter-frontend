@@ -75,6 +75,7 @@ class _PeopleBodyState extends State<_PeopleBody> {
   void initState() {
     super.initState();
     suggest();
+    search('');
   }
 
   Future<T?> soft<T>(Future<T> f) async {
@@ -115,24 +116,15 @@ class _PeopleBodyState extends State<_PeopleBody> {
   Future<void> search(String text) async {
     final q = text.trim();
     final mine = ++ticket;
-    if (q.length < 2) {
-      setState(() {
-        query = q;
-        found = [];
-        loading = false;
-        problem = null;
-      });
-      return;
-    }
     setState(() {
       query = q;
       loading = true;
       problem = null;
     });
     try {
-      final raw =
-          await ChatRepository.getUsersSearch(Uri.encodeQueryComponent(q))
-              as List;
+      final raw = await (q.isEmpty
+          ? ChatRepository.getUsers()
+          : ChatRepository.getUsersSearch(Uri.encodeQueryComponent(q))) as List;
       final people = [
         for (final r in raw)
           if (r is Map && '${r['id']}' != '${Api.user['id']}')
@@ -247,7 +239,6 @@ class _PeopleBodyState extends State<_PeopleBody> {
 
   @override
   Widget build(BuildContext context) {
-    final searching = query.length >= 2;
     final typedEmail = _email.hasMatch(query);
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: 320),
@@ -267,33 +258,31 @@ class _PeopleBodyState extends State<_PeopleBody> {
               child: PanelNote(problem!,
                   icon: Icons.error_outline,
                   color: Theme.of(context).colorScheme.error)),
-        if (!searching) ...[
-          if (suggestions.isNotEmpty) heading('SAVED AND RECENT'),
+        if (query.isEmpty && suggestions.isNotEmpty) ...[
+          heading('SAVED AND RECENT'),
           for (final r in suggestions) row(r),
-          if (suggestions.isEmpty)
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: 40, horizontal: 12),
-              child: Text(
-                  'Type at least two letters of a name or username. You can also type a full email address.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: inkMuted, height: 1.45)),
-            ),
-        ] else ...[
-          if (typedEmail) ...[
-            heading('THIS EMAIL'),
-            row(_Row(WalletPerson(name: query, email: query, typed: true),
-                tag: 'Use it')),
-          ],
-          if (found.isNotEmpty) heading('PEOPLE'),
-          for (final r in found) row(r),
-          if (!loading && found.isEmpty && !typedEmail && problem == null)
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: 40, horizontal: 12),
-              child: Text('No one found for "$query".',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: inkMuted)),
-            ),
         ],
+        if (typedEmail) ...[
+          heading('THIS EMAIL'),
+          row(_Row(WalletPerson(name: query, email: query, typed: true),
+              tag: 'Use it')),
+        ],
+        if (found.isNotEmpty) heading('PEOPLE'),
+        for (final r in found) row(r),
+        if (!loading &&
+            found.isEmpty &&
+            !typedEmail &&
+            problem == null &&
+            (query.isNotEmpty || suggestions.isEmpty))
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 40, horizontal: 12),
+            child: Text(
+                query.isEmpty
+                    ? 'There is no one to show yet.'
+                    : 'No one found for "$query".',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: inkMuted)),
+          ),
       ]),
     );
   }

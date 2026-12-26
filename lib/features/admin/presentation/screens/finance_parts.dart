@@ -21,6 +21,28 @@ String stamp(Object? at) {
 
 String isoDay(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
 
+/// Providers as people write them: M-Pesa, PayPal, NOWPayments.
+String providerName(Object? p) {
+  const names = {
+    'MPESA': 'M-Pesa',
+    'PAYPAL': 'PayPal',
+    'STRIPE': 'Stripe',
+    'FLUTTERWAVE': 'Flutterwave',
+    'NOWPAYMENTS': 'NOWPayments',
+    'WALLET': 'Wallet',
+  };
+  final raw = '$p';
+  return names[raw.toUpperCase()] ?? nice(raw);
+}
+
+/// A name from a report. Codes in capitals such as SUCCESS or MPESA are made readable. Anything already written for people is kept.
+String label(String key) {
+  if (key == key.toUpperCase() && RegExp(r'[A-Z]').hasMatch(key)) {
+    return providerName(key);
+  }
+  return key;
+}
+
 Map<String, num> numbers(Object? m) => {
       for (final e in ((m as Map?) ?? const {}).entries) '${e.key}': fnum(e.value)
     };
@@ -98,6 +120,31 @@ class FigureBox extends StatelessWidget {
       );
 }
 
+/// Labels with their values, one under another, in plain text.
+class Lines extends StatelessWidget {
+  const Lines(this.rows, {super.key});
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (final r in rows)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            decoration:
+                BoxDecoration(border: Border(bottom: BorderSide(color: inkLine))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                  width: 112,
+                  child: Text(r.$1,
+                      style: TextStyle(fontSize: 13.5, color: inkMuted))),
+              Expanded(
+                  child: Text(r.$2,
+                      style: TextStyle(fontSize: 14.5, color: strong))),
+            ]),
+          ),
+      ]);
+}
+
 /// Each name with its share of the biggest as a bar, and its figure at the end.
 class ShareBars extends StatelessWidget {
   const ShareBars(this.data, {super.key, this.format});
@@ -117,8 +164,8 @@ class ShareBars extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(children: [
             SizedBox(
-                width: 96,
-                child: Text(nice(e.key),
+                width: 112,
+                child: Text(label(e.key),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, color: strong))),

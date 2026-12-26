@@ -228,6 +228,19 @@ class WalletRepository {
           dynamic>> searchWallets(String query) async => _list(await Api.get(
       '$wallet/admin/wallet/wallets/search?query=${Uri.encodeQueryComponent(query)}'));
 
+  /// Every wallet, a page of 200 at a time, so a screen can list them all and narrow the list as someone types.
+  static Future<List<dynamic>> getAllWallets() async {
+    final out = <dynamic>[];
+    for (var page = 0; page < 25; page++) {
+      final r =
+          _map(await Api.get('$wallet/admin/wallet/wallets?page=$page&size=200'));
+      out.addAll((r['content'] as List?) ?? const []);
+      final pages = ((r['page'] as Map?)?['totalPages'] as num?)?.toInt() ?? 1;
+      if (page + 1 >= pages) break;
+    }
+    return out;
+  }
+
   static Future<dynamic> putWalletFrozen(Object? userId, bool frozen) => Api.put(
       '$wallet/admin/wallet/wallets/$userId/${frozen ? 'freeze' : 'unfreeze'}',
       {});

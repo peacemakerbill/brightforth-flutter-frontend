@@ -208,7 +208,7 @@ class AdminCard extends StatelessWidget {
   }
 }
 
-/// Cards side by side when the window is wide, one under another when it is narrow.
+/// Cards side by side when the window is wide, one under another when it is narrow. The cards of a row are all as tall as the tallest.
 class AdminGrid extends StatelessWidget {
   const AdminGrid({super.key, required this.children, this.minWidth = 340});
   final List<Widget> children;
@@ -218,10 +218,26 @@ class AdminGrid extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final cols = (box.maxWidth / minWidth).floor().clamp(1, 4).toInt();
         const gap = 12.0;
-        final w = (box.maxWidth - gap * (cols - 1)) / cols;
-        return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (final k in children) SizedBox(width: w, child: k),
-        ]);
+        final rows = <Widget>[];
+        for (var i = 0; i < children.length; i += cols) {
+          final end = i + cols > children.length ? children.length : i + cols;
+          final slice = children.sublist(i, end);
+          rows.add(Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var j = 0; j < cols; j++) ...[
+                  if (j > 0) const SizedBox(width: gap),
+                  Expanded(
+                      child: j < slice.length
+                          ? slice[j]
+                          : const SizedBox.shrink()),
+                ],
+              ]),
+            ),
+          ));
+        }
+        return Column(children: rows);
       });
 }
 

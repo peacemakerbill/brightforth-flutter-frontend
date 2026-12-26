@@ -4,6 +4,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
 import '../widgets/admin_cards.dart';
+import 'finance_parts.dart';
 
 String _when(dynamic at) {
   final t = DateTime.tryParse('$at')?.toLocal();
@@ -56,15 +57,6 @@ class WalletsTab extends StatefulWidget {
 }
 
 class _WalletsTabState extends State<WalletsTab> {
-  final search = TextEditingController();
-  String query = '';
-
-  @override
-  void dispose() {
-    search.dispose();
-    super.dispose();
-  }
-
   Future<void> _adjust(Map<String, dynamic> w, String kind) async {
     final add = kind == 'CREDIT';
     final v = await ask(
@@ -90,23 +82,10 @@ class _WalletsTabState extends State<WalletsTab> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: LiveSearch(
-              controller: search,
-              hint: 'Find a wallet by email or user id',
-              onQuery: (v) => setState(() => query = v)),
-        ),
-        Expanded(
-          child: query.length < 3
-              ? const EmptyState(
-                  'Type at least 3 letters of an email or a user id',
-                  icon: Icons.search)
-              : Loader(
-                  key: ValueKey(query),
-                  load: () => WalletRepository.searchWallets(query),
-                  empty: 'No wallet matches',
+  Widget build(BuildContext context) => Loader(
+                  load: () => WalletRepository.getAllWallets(),
+                  searchHint: 'Find a wallet by email or user id',
+                  empty: 'There are no wallets yet',
                   item: (c, w, reload) {
                     final frozen = w['frozen'] == true || w['isFrozen'] == true;
                     return listGap(AdminCard(
@@ -167,9 +146,7 @@ class _WalletsTabState extends State<WalletsTab> {
                               ]),
                     ));
                   },
-                ),
-        ),
-      ]);
+                );
 }
 
 /// Balance changes that a second person has to approve.
@@ -315,7 +292,7 @@ class ProvidersTab extends StatelessWidget {
           return listGap(AdminCard(
             leading: IconBadge(Icons.account_balance_outlined,
                 tone: toneOf(s['status'])),
-            title: nice(s['provider']),
+            title: providerName(s['provider']),
             subtitle: checked
                 ? (balances.isEmpty ? '${s['message'] ?? 'Checked'}' : balances)
                 : 'Never checked',
@@ -325,7 +302,7 @@ class ProvidersTab extends StatelessWidget {
             ],
             tags: [AdminTag('${s['status']}')],
             onTap: () => openRecord(c,
-                title: nice(s['provider']),
+                title: providerName(s['provider']),
                 subtitle: 'Payment provider',
                 icon: Icons.account_balance_outlined,
                 body: (p) => [
@@ -392,7 +369,7 @@ class _PlatformTabState extends State<PlatformTab> {
             header: (reload) => const LedgerCheckCard(),
             item: (c, r, reload) {
               final title =
-                  '${nice(r['provider'])} ${r['kind'] == 'DEPOSIT' ? 'deposits' : 'withdrawals'}';
+                  '${providerName(r['provider'])} ${r['kind'] == 'DEPOSIT' ? 'deposits' : 'withdrawals'}';
               final rate = r['successRate'];
               return listGap(AdminCard(
                 leading: IconBadge(

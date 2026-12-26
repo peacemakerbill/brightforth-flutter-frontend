@@ -286,7 +286,7 @@ class _FinanceOverviewState extends State<FinanceOverview> {
         AdminGrid(minWidth: 380, children: [
           FigureBox(
               'Today',
-              Facts([
+              Lines([
                 (
                   'Money in',
                   '${cur(today['totalDepositAmount'])}, ${today['depositCount'] ?? 0} deposits'
