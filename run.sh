@@ -26,6 +26,7 @@ Usage: ./run.sh [options] [-- extra flutter run arguments]
       --devices         list the devices Flutter can see, then stop
       --doctor          run flutter doctor, then stop
       --quick           skip the animation
+      --intro           play the opening animation, then stop
   -h, --help            this text
 TXT
 }
@@ -40,6 +41,7 @@ while [ $# -gt 0 ]; do
     --host)        need "$@"; API_HOST="$2"; shift 2 ;;
     -y|--yes)      YES=1; shift ;;
     --quick)       QUICK=1; shift ;;
+    --intro)       ACTION=intro; shift ;;
     --devices)     ACTION=devices; shift ;;
     --doctor)      ACTION=doctor; shift ;;
     -h|--help)     usage; exit 0 ;;
@@ -129,9 +131,20 @@ draw_logo() {
   fi
 }
 
+# The opening sequence in tool/intro.py. It fails on a terminal too small or plain for it, and the still banner is drawn.
+intro() {
+  [ "$COLORS" = 1 ] && [ "$UTF" = 1 ] && [ "$TRUE" = 1 ] && [ -f tool/intro.py ] && command -v python3 >/dev/null 2>&1 || return 1
+  local sub="Flutter app"; [ -n "$1" ] && sub="Flutter app  $1"
+  python3 tool/intro.py --tagline "$TAGLINE" --subtitle "$sub"
+  local rc=$?
+  [ "$rc" = 130 ] && exit 130
+  return "$rc"
+}
+
 banner() {
   local ver; ver="$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml 2>/dev/null | head -n1)"
   say ""
+  if [ "$ANIMATE" = 1 ] && intro "$ver"; then say ""; return; fi
   if [ "$COLORS" = 1 ] && [ "$UTF" = 1 ] && [ -f tool/logo-art.sh ]; then
     . tool/logo-art.sh
     local size=W mode=X
@@ -206,6 +219,12 @@ spin() {
   wait "$pid"; rc=$?
   return $rc
 }
+
+if [ "$ACTION" = intro ]; then
+  ANIMATE=1
+  banner
+  exit 0
+fi
 
 command -v flutter >/dev/null 2>&1 || { fail "Flutter is not on your PATH. Install it from https://docs.flutter.dev/install and try again."; exit 1; }
 case "$ACTION" in
