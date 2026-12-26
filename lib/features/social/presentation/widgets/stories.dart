@@ -2,7 +2,10 @@
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/editor/photo_editor.dart';
+import '../../../../core/editor/status_form.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../messenger/data/repositories/status_repository.dart';
@@ -86,6 +89,12 @@ class _StoriesState extends State<Stories> {
                   title: Text('Photo, video or audio',
                       style: TextStyle(color: strong)),
                   onTap: () => Navigator.pop(c, 'file')),
+              ListTile(
+                  leading: Icon(Icons.brush_outlined, color: strong),
+                  title: Text('Design one', style: TextStyle(color: strong)),
+                  subtitle: Text('Colours, drawing, words and stickers',
+                      style: TextStyle(color: inkMuted)),
+                  onTap: () => Navigator.pop(c, 'design')),
             ]));
     if (choice == null || !mounted) return;
     Object body;
@@ -93,9 +102,21 @@ class _StoriesState extends State<Stories> {
       final v = await composeTextStatus(context);
       if (v == null) return;
       body = {'text': v.text, 'backgroundColor': v.backdropId};
+    } else if (choice == 'design') {
+      final made = await openPhotoEditor(context, caption: true, done: 'Post');
+      if (made == null) return;
+      body = pictureStatus(made);
     } else {
       final file = await openFile();
       if (file == null || !mounted) return;
+      if (isEditablePicture(file.name)) {
+        final bytes = await file.readAsBytes();
+        if (!mounted) return;
+        final made = await openPhotoEditor(context,
+            source: bytes, name: file.name, caption: true, done: 'Post');
+        if (made == null) return;
+        return send(pictureStatus(made));
+      }
       final caption = await askForm(
           context, 'New story', [PanelField('Caption (optional)')],
           confirm: 'Post');
@@ -106,6 +127,10 @@ class _StoriesState extends State<Stories> {
         if (caption[0].isNotEmpty) 'caption': caption[0],
       });
     }
+    await send(body);
+  }
+
+  Future<void> send(Object body) async {
     if (!mounted) return;
     setState(() => posting = true);
     try {
@@ -127,15 +152,15 @@ class _StoriesState extends State<Stories> {
       required VoidCallback onTap,
       Widget? badge}) {
     return SizedBox(
-      width: 82,
+      width: 88,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Stack(children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 74,
+              height: 74,
               padding: EdgeInsets.all(2.5),
               decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -163,13 +188,10 @@ class _StoriesState extends State<Stories> {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 108,
+        height: 118,
         margin: EdgeInsets.only(bottom: 12),
         padding: EdgeInsets.symmetric(horizontal: 6),
-        decoration: BoxDecoration(
-            color: surface,
-            border: Border.all(color: inkLine),
-            borderRadius: BorderRadius.circular(18)),
+        decoration: softCard(),
         child: HStrip(gap: 2, children: [
           bubble(
             label: 'Your story',
@@ -178,7 +200,7 @@ class _StoriesState extends State<Stories> {
             face: ValueListenableBuilder<Object?>(
                 valueListenable: MyPicture.url,
                 builder: (_, url, __) =>
-                    avatar(myDisplayName(), radius: 29, url: url)),
+                    avatar(myDisplayName(), radius: 32, url: url)),
             onTap: mine.isEmpty ? add : () => view('My status', mine),
             badge: InkWell(
               onTap: posting ? null : add,
@@ -205,7 +227,7 @@ class _StoriesState extends State<Stories> {
               ring: true,
               fresh: ((g['unseenCount'] as num?) ?? 0) > 0,
               face: avatar(personName(g['user']),
-                  radius: 29,
+                  radius: 32,
                   url: g['user'] is Map
                       ? (g['user'] as Map)['profilePictureUrl']
                       : null),

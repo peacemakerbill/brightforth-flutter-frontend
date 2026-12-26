@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:material_ui/material_ui.dart';
+import '../editor/photo_editor.dart';
 import 'api.dart';
 
 class _Refused implements Exception {
@@ -31,34 +33,62 @@ class Media {
     return s.startsWith('https://') || s.startsWith('http://') ? s : null;
   }
 
-  static Future<Map<String, dynamic>> _send(XFile file, List<int> bytes) async {
+  static Future<Map<String, dynamic>> _send(XFile file, List<int> bytes,
+      [String? name]) async {
     final res = await Api.post(
         '$social/media',
         FormData.fromMap({
-          'file': MultipartFile.fromBytes(bytes, filename: file.name),
+          'file': MultipartFile.fromBytes(bytes, filename: name ?? file.name),
         }));
     return Map<String, dynamic>.from(res as Map);
   }
 
-  /// Lets the person choose a picture and uploads it. Returns its id, or null when nothing was chosen.
-  static Future<String?> pickAndUpload() async {
-    final got = await pickPicture();
+  /// The largest photo that may be opened. The editor saves it small enough to upload.
+  static const mostSourceBytes = 30 * 1024 * 1024;
+
+  /// Lets the person choose a picture, edit it and upload it. Returns its id, or null when nothing was chosen.
+  /// [shape] holds the crop to one width to height ratio.
+  static Future<String?> pickAndUpload(
+      {BuildContext? context, double? shape}) async {
+    final got = await pickPicture(context: context, shape: shape);
     return got?.id;
   }
 
-  /// Lets the person choose a picture or a GIF and uploads it.
-  static Future<Uploaded?> pickPicture() async {
+  /// A picture made from nothing in the editor: colours, words, drawing and stickers.
+  static Future<Uploaded?> design(BuildContext context) async {
+    final made = await openPhotoEditor(context, done: 'Add');
+    if (made == null) return null;
+    final res = await _send(XFile(made.name), made.bytes, made.name);
+    return Uploaded(res['id'] as String, 'image');
+  }
+
+  /// Lets the person choose a picture or a GIF and uploads it. With a [context] the picture opens in the editor
+  /// first. A GIF goes as it is, so that it keeps moving.
+  static Future<Uploaded?> pickPicture(
+      {BuildContext? context, double? shape}) async {
     final file = await openFile(acceptedTypeGroups: const [
       XTypeGroup(
           label: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'])
     ]);
     if (file == null) return null;
     final bytes = await file.readAsBytes();
+    final isGif = file.name.toLowerCase().endsWith('.gif');
+    if (context != null && !isGif) {
+      if (bytes.length > mostSourceBytes) {
+        throw const _Refused('That picture is bigger than 30 MB');
+      }
+      if (!context.mounted) return null;
+      final made = await openPhotoEditor(context,
+          source: bytes, name: file.name, shape: shape, done: 'Add');
+      if (made == null) return null;
+      final res =
+          await _send(XFile(made.name), made.bytes, made.name);
+      return Uploaded(res['id'] as String, 'image');
+    }
     if (bytes.length > mostBytes) {
       throw const _Refused('That picture is bigger than 5 MB');
     }
     final res = await _send(file, bytes);
-    final isGif = file.name.toLowerCase().endsWith('.gif');
     return Uploaded(res['id'] as String, isGif ? 'gif' : 'image');
   }
 

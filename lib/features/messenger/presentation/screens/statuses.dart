@@ -20,6 +20,8 @@ import '../widgets/pills.dart';
 import 'safety.dart';
 import 'status_composer.dart';
 import '../../data/repositories/status_repository.dart';
+import '../../../../core/editor/photo_editor.dart';
+import '../../../../core/editor/status_form.dart';
 
 String get _status => '$messenger/status';
 
@@ -100,6 +102,15 @@ class _StatusesTabState extends State<StatusesTab> {
     if (file == null || !mounted) return;
     final dot = file.name.lastIndexOf('.');
     final kind = dot < 0 ? '' : file.name.substring(dot + 1).toLowerCase();
+    if (isEditablePicture(file.name)) {
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final made = await openPhotoEditor(context,
+          source: bytes, name: file.name, caption: true, done: 'Post');
+      if (made == null || !mounted) return;
+      await post(() => StatusRepository.postStatus(pictureStatus(made)));
+      return;
+    }
     int? most;
     if (_videoKinds.contains(kind)) {
       try {

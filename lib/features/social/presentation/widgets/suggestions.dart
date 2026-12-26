@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/intents.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../funding/data/repositories/campaign_repository.dart';
@@ -24,10 +25,7 @@ class SideCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: EdgeInsets.only(bottom: 12),
         padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-            color: surface,
-            border: Border.all(color: inkLine),
-            borderRadius: BorderRadius.circular(18)),
+        decoration: softCard(),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (title != null)
@@ -62,29 +60,41 @@ class MeCard extends StatelessWidget {
   const MeCard({super.key});
 
   @override
-  Widget build(BuildContext context) => SideCard(children: [
-        InkWell(
+  Widget build(BuildContext context) => Container(
+        margin: EdgeInsets.only(bottom: 12),
+        clipBehavior: Clip.antiAlias,
+        decoration: softCard(),
+        child: InkWell(
           onTap: () => openTab.value = 'Profile',
-          child: Row(children: [
-            const MyAvatar(radius: 24),
-            SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(myDisplayName(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700, color: strong)),
-                    Text('View your profile',
-                        style: TextStyle(fontSize: 12.5, color: inkMuted)),
-                  ]),
+          child: Stack(children: [
+            Container(
+                height: 66,
+                decoration: const BoxDecoration(gradient: warmGradient)),
+            Padding(
+              padding: EdgeInsets.fromLTRB(14, 36, 14, 14),
+              child:
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  padding: EdgeInsets.all(3),
+                  decoration:
+                      BoxDecoration(shape: BoxShape.circle, color: surface),
+                  child: const MyAvatar(radius: 28),
+                ),
+                SizedBox(height: 8),
+                Text(myDisplayName(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: strong)),
+                Text('View your profile',
+                    style: TextStyle(fontSize: 12.5, color: inkMuted)),
+              ]),
             ),
-            Icon(Icons.chevron_right, color: inkMuted),
           ]),
         ),
-      ]);
+      );
 }
 
 /// The things people come here to do, one tap each.

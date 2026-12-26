@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/widgets/my_picture.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
@@ -86,25 +87,36 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Widget prompt() => Container(
-        margin: EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-            color: surface,
-            border: Border.all(color: inkLine),
-            borderRadius: BorderRadius.circular(18)),
+        margin: EdgeInsets.only(bottom: 14),
+        decoration: softCard(),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(20),
           onTap: create,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: EdgeInsets.all(12),
             child: Row(children: [
-              const MyAvatar(radius: 18),
+              const MyAvatar(radius: 20),
               SizedBox(width: 12),
               Expanded(
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                      color: tint, borderRadius: BorderRadius.circular(30)),
                   child: Text('Share what you are working on',
-                      style: TextStyle(color: inkMuted))),
-              Icon(Icons.add_photo_alternate_outlined, color: strong),
-              SizedBox(width: 14),
-              Icon(Icons.videocam_outlined, color: strong),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: inkMuted)),
+                ),
+              ),
+              SizedBox(width: 10),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                    shape: BoxShape.circle, gradient: warmGradient),
+                child: Icon(Icons.add_a_photo_outlined,
+                    color: Colors.white, size: 21),
+              ),
             ]),
           ),
         ),

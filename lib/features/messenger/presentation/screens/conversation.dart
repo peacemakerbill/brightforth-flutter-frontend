@@ -1,4 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/editor/photo_editor.dart';
+import '../../../../core/editor/status_form.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -305,12 +307,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> attach() async {
     final file = await openFile();
     if (file == null || !mounted || sending) return;
+    var name = file.name;
+    List<int> bytes = await file.readAsBytes();
+    if (isEditablePicture(name)) {
+      if (!mounted) return;
+      final made = await openPhotoEditor(context,
+          source: Uint8List.fromList(bytes), name: name, done: 'Send');
+      if (made == null || !mounted) return;
+      name = made.name;
+      bytes = made.bytes;
+    }
     setState(() => sending = true);
     try {
       final form = FormData.fromMap({
         'chatId': widget.chatId,
-        'file': MultipartFile.fromBytes(await file.readAsBytes(),
-            filename: file.name),
+        'file': MultipartFile.fromBytes(bytes, filename: name),
       });
       final up = await ChatRepository.postAttachments(form);
       final body = {

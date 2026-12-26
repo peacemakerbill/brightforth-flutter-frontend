@@ -307,7 +307,14 @@ class _ComposerScreenState extends State<ComposerScreen> {
                         label: Text('Photo or GIF'),
                         onPressed: uploading || hasVideo || pictures >= 4
                             ? null
-                            : () => add(Media.pickPicture)),
+                            : () => add(
+                                () => Media.pickPicture(context: context))),
+                    OutlinedButton.icon(
+                        icon: Icon(Icons.brush_outlined),
+                        label: Text('Design'),
+                        onPressed: uploading || files.length >= 4
+                            ? null
+                            : () => add(() => Media.design(context))),
                     OutlinedButton.icon(
                         icon: Icon(Icons.videocam_outlined),
                         label: Text('Video'),

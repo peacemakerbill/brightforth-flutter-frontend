@@ -77,7 +77,7 @@ Future<List<String>?> choosePictures(BuildContext context,
                       : () async {
                           setState(() => busy = true);
                           try {
-                            final id = await Media.pickAndUpload();
+                            final id = await Media.pickAndUpload(context: context);
                             if (id != null) ids.add(id);
                           } catch (e) {
                             if (c.mounted) toast(c, Api.message(e));

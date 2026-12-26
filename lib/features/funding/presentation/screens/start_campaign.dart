@@ -285,7 +285,7 @@ class _StartCampaignScreenState extends State<StartCampaignScreen> {
   Future<void> addPicture() async {
     setState(() => uploading = true);
     try {
-      final id = await Media.pickAndUpload();
+      final id = await Media.pickAndUpload(context: context);
       if (id != null && mounted) setState(() => pictures.add(id));
     } catch (e) {
       if (mounted) toast(context, Api.message(e));

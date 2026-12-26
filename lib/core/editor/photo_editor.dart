@@ -1,0 +1,681 @@
+// ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'canvas.dart';
+import 'controls.dart';
+
+/// What the editor hands back.
+class Edited {
+  const Edited(this.bytes, this.name, this.caption);
+  final Uint8List bytes;
+  final String name;
+  final String caption;
+}
+
+/// Opens the editor over [source], or over a blank design when [source] is null. Null when the person backs out.
+/// [shape] fixes the width to height ratio, for places such as a profile picture.
+Future<Edited?> openPhotoEditor(BuildContext context,
+    {Uint8List? source,
+    String name = 'design.png',
+    bool caption = false,
+    double? shape,
+    String done = 'Done',
+    int mostBytes = 5 * 1024 * 1024}) async {
+  ui.Image? image;
+  if (source != null) {
+    // A very large photo is read at a smaller size, which keeps drawing smooth.
+    final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(source),
+        getTargetSize: (w, h) => math.max(w, h) <= 2400
+            ? ui.TargetImageSize(width: w, height: h)
+            : w >= h
+                ? const ui.TargetImageSize(width: 2400)
+                : const ui.TargetImageSize(height: 2400));
+    image = (await codec.getNextFrame()).image;
+    codec.dispose();
+  }
+  if (!context.mounted) return null;
+  return Navigator.of(context, rootNavigator: true).push<Edited>(
+      MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => PhotoEditor(
+              image: image,
+              name: name,
+              caption: caption,
+              shape: shape,
+              done: done,
+              mostBytes: mostBytes)));
+}
+
+class PhotoEditor extends StatefulWidget {
+  const PhotoEditor(
+      {super.key,
+      required this.image,
+      required this.name,
+      required this.caption,
+      required this.shape,
+      required this.done,
+      required this.mostBytes});
+  final ui.Image? image;
+  final String name;
+  final bool caption;
+  final double? shape;
+  final String done;
+  final int mostBytes;
+  @override
+  State<PhotoEditor> createState() => _PhotoEditorState();
+}
+
+enum Mode { crop, filters, adjust, colours, draw, text, stickers }
+
+class _PhotoEditorState extends State<PhotoEditor> {
+  Edit edit = Edit();
+  final List<Edit> past = [];
+  final List<Edit> future = [];
+  Mode mode = Mode.filters;
+  Item? selected;
+  bool saving = false;
+  final caption = TextEditingController();
+
+  // Drawing settings.
+  Tool tool = Tool.pen;
+  Color ink = const Color(0xFFFF5A36);
+  double width = 0.012;
+
+  // The gesture in progress.
+  Stroke? stroke;
+  double startScale = 1, startAngle = 0;
+  Offset lastFocal = Offset.zero;
+  int? corner;
+
+  Size get source => widget.image == null
+      ? const Size(1080, 1920)
+      : Size(widget.image!.width.toDouble(), widget.image!.height.toDouble());
+  Size get oriented => turned(source, edit.quarters);
+  double get aspect =>
+      (oriented.width * edit.crop.width) /
+      (oriented.height * edit.crop.height);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.image == null) {
+      mode = Mode.colours;
+      edit.wash = Wash(washes.first, opacity: 1, turn: 2);
+    }
+    if (widget.shape != null) {
+      edit.crop = centred(widget.shape!);
+      mode = Mode.crop;
+    }
+  }
+
+  @override
+  void dispose() {
+    caption.dispose();
+    widget.image?.dispose();
+    super.dispose();
+  }
+
+  /// The largest part of the turned picture with this shape, in its middle.
+  Rect centred(double ratio) {
+    final a = oriented.width / oriented.height;
+    final w = ratio > a ? 1.0 : ratio / a;
+    final h = ratio > a ? a / ratio : 1.0;
+    return Rect.fromLTWH((1 - w) / 2, (1 - h) / 2, w, h);
+  }
+
+  /// Keeps the state from before a change, for undo.
+  void remember() {
+    past.add(edit.copy());
+    if (past.length > 60) past.removeAt(0);
+    future.clear();
+  }
+
+  void change(VoidCallback f) => setState(() {
+        remember();
+        f();
+      });
+
+  void step(List<Edit> from, List<Edit> to) {
+    if (from.isEmpty) return;
+    setState(() {
+      to.add(edit.copy());
+      edit = from.removeLast();
+      selected = null;
+    });
+  }
+
+  Future<void> addText([Item? item]) async {
+    final made = await editText(context, item);
+    if (made == null || !mounted) return;
+    change(() {
+      if (item != null) {
+        final at = edit.items.indexWhere((x) => identical(x, item));
+        if (at >= 0) edit.items[at] = made;
+      } else {
+        edit.items.add(made);
+      }
+      selected = made;
+    });
+  }
+
+  void addSticker(String s) => change(() {
+        final item = Item(text: s, sticker: true);
+        edit.items.add(item);
+        selected = item;
+      });
+
+  Item? itemAt(Offset p, Size size) {
+    for (final i in edit.items.reversed) {
+      if (i.hit(p, size)) return i;
+    }
+    return null;
+  }
+
+  Offset part(Offset p, Size size) =>
+      Offset(p.dx / size.width, p.dy / size.height);
+
+  void start(ScaleStartDetails d, Size size) {
+    lastFocal = d.localFocalPoint;
+    if (mode == Mode.draw) {
+      if (d.pointerCount > 1) return;
+      setState(() {
+        remember();
+        stroke = Stroke(tool, ink, width, [part(d.localFocalPoint, size)]);
+        edit.strokes.add(stroke!);
+      });
+      return;
+    }
+    final hit = itemAt(d.localFocalPoint, size) ??
+        (d.pointerCount > 1 ? selected : null);
+    setState(() {
+      if (hit != null) {
+        remember();
+        // The copy kept for undo must not move with the finger.
+        startScale = hit.scale;
+        startAngle = hit.angle;
+      }
+      selected = hit;
+    });
+  }
+
+  void move(ScaleUpdateDetails d, Size size) {
+    final delta = d.localFocalPoint - lastFocal;
+    lastFocal = d.localFocalPoint;
+    final s = stroke;
+    if (s != null) {
+      setState(() => s.points.add(part(d.localFocalPoint, size)));
+      return;
+    }
+    final item = selected;
+    if (item == null || mode == Mode.draw) return;
+    setState(() {
+      final at = item.at + part(delta, size);
+      item.at = Offset(at.dx.clamp(0.0, 1.0), at.dy.clamp(0.0, 1.0));
+      if (d.pointerCount > 1) {
+        item.scale = (startScale * d.scale).clamp(0.3, 6.0);
+        item.angle = startAngle + d.rotation;
+      }
+    });
+  }
+
+  void tap(Offset p, Size size) {
+    if (mode == Mode.draw) return;
+    final hit = itemAt(p, size);
+    if (hit != null && identical(hit, selected) && !hit.sticker) {
+      addText(hit);
+    } else if (hit == null && selected == null && mode == Mode.text) {
+      addText();
+    } else {
+      setState(() => selected = hit);
+    }
+  }
+
+  Widget canvas() => LayoutBuilder(builder: (context, box) {
+        var w = box.maxWidth - 24, h = w / aspect;
+        if (h > box.maxHeight - 16) {
+          h = box.maxHeight - 16;
+          w = h * aspect;
+        }
+        final size = Size(math.max(1, w), math.max(1, h));
+        return Center(
+          child: Listener(
+            onPointerSignal: (e) {
+              // The mouse wheel resizes what is selected.
+              if (e is PointerScrollEvent && selected != null) {
+                setState(() => selected!.scale =
+                    (selected!.scale * (e.scrollDelta.dy > 0 ? 0.93 : 1.07))
+                        .clamp(0.3, 6.0));
+              }
+            },
+            child: GestureDetector(
+              onScaleStart: (d) => start(d, size),
+              onScaleUpdate: (d) => move(d, size),
+              onScaleEnd: (_) => stroke = null,
+              onTapUp: (d) {
+                if (mode == Mode.draw) {
+                  change(() => edit.strokes.add(Stroke(
+                      tool, ink, width, [part(d.localPosition, size)])));
+                } else {
+                  tap(d.localPosition, size);
+                }
+              },
+              child: CustomPaint(
+                  size: size,
+                  painter: _Live(widget.image, edit, selected)),
+            ),
+          ),
+        );
+      });
+
+  /// The whole turned picture with a frame to drag over the part to keep.
+  Widget cropper() => LayoutBuilder(builder: (context, box) {
+        final a = oriented.width / oriented.height;
+        var w = box.maxWidth - 48, h = w / a;
+        if (h > box.maxHeight - 40) {
+          h = box.maxHeight - 40;
+          w = h * a;
+        }
+        final size = Size(math.max(1, w), math.max(1, h));
+        final whole = edit.copy()
+          ..crop = const Rect.fromLTWH(0, 0, 1, 1)
+          ..items = []
+          ..strokes = [];
+        return Center(
+          child: GestureDetector(
+            onPanStart: (d) {
+              remember();
+              final c = edit.crop;
+              final p = part(d.localPosition, size);
+              final corners = [
+                c.topLeft,
+                c.topRight,
+                c.bottomLeft,
+                c.bottomRight
+              ];
+              corner = null;
+              for (var i = 0; i < 4; i++) {
+                final gap = corners[i] - p;
+                if (Offset(gap.dx * size.width, gap.dy * size.height).distance <
+                    34) {
+                  corner = i;
+                }
+              }
+            },
+            onPanUpdate: (d) {
+              final delta = part(d.delta, size);
+              setState(() => drag(delta));
+            },
+            child: CustomPaint(
+                size: size,
+                painter: _Live(widget.image, whole, null, frame: edit.crop)),
+          ),
+        );
+      });
+
+  void drag(Offset delta) {
+    var c = edit.crop;
+    final i = corner;
+    if (i == null) {
+      final x = (c.left + delta.dx).clamp(0.0, 1 - c.width);
+      final y = (c.top + delta.dy).clamp(0.0, 1 - c.height);
+      edit.crop = Rect.fromLTWH(x, y, c.width, c.height);
+      return;
+    }
+    var l = c.left, t = c.top, r = c.right, b = c.bottom;
+    if (i == 0 || i == 2) {
+      l = (l + delta.dx).clamp(0.0, r - 0.1);
+    } else {
+      r = (r + delta.dx).clamp(l + 0.1, 1.0);
+    }
+    if (i < 2) {
+      t = (t + delta.dy).clamp(0.0, b - 0.1);
+    } else {
+      b = (b + delta.dy).clamp(t + 0.1, 1.0);
+    }
+    if (widget.shape != null) {
+      // Height follows width so the shape stays.
+      final per = (oriented.width / oriented.height) / widget.shape!;
+      var w = r - l;
+      final room = i < 2 ? b : 1 - t;
+      if (w * per > room) w = room / per;
+      if (i == 0 || i == 2) {
+        l = r - w;
+      } else {
+        r = l + w;
+      }
+      if (i < 2) {
+        t = b - w * per;
+      } else {
+        b = t + w * per;
+      }
+    }
+    edit.crop = Rect.fromLTRB(l, t, r, b);
+  }
+
+  Future<void> finish() async {
+    setState(() {
+      saving = true;
+      selected = null;
+    });
+    try {
+      final w = oriented.width * edit.crop.width;
+      final h = oriented.height * edit.crop.height;
+      var longest = math.max(w, h).clamp(720.0, 1600.0);
+      Uint8List bytes;
+      while (true) {
+        final k = longest / math.max(w, h);
+        bytes = Uint8List.fromList(await renderPng(
+            Size(w * k, h * k), widget.image, edit));
+        if (bytes.length <= widget.mostBytes || longest < 500) break;
+        longest *= 0.8;
+      }
+      if (!mounted) return;
+      final dot = widget.name.lastIndexOf('.');
+      final base = dot > 0 ? widget.name.substring(0, dot) : widget.name;
+      Navigator.pop(context, Edited(bytes, '$base.png', caption.text.trim()));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('The picture could not be saved')));
+    }
+  }
+
+  Future<void> leave() async {
+    if (past.isNotEmpty || caption.text.isNotEmpty) {
+      final yes = await askDiscard(context);
+      if (!yes) return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  Widget topBar() => Padding(
+        padding: EdgeInsets.fromLTRB(6, 6, 12, 6),
+        child: Row(children: [
+          IconButton(
+              tooltip: 'Close', onPressed: leave, icon: Icon(Icons.close)),
+          IconButton(
+              tooltip: 'Undo',
+              onPressed: past.isEmpty ? null : () => step(past, future),
+              icon: Icon(Icons.undo)),
+          IconButton(
+              tooltip: 'Redo',
+              onPressed: future.isEmpty ? null : () => step(future, past),
+              icon: Icon(Icons.redo)),
+          IconButton(
+              tooltip: 'Start again',
+              onPressed: past.isEmpty
+                  ? null
+                  : () => change(() {
+                        edit = Edit();
+                        if (widget.shape != null) {
+                          edit.crop = centred(widget.shape!);
+                        }
+                        if (widget.image == null) {
+                          edit.wash = Wash(washes.first, opacity: 1, turn: 2);
+                        }
+                        selected = null;
+                      }),
+              icon: Icon(Icons.restart_alt)),
+          Spacer(),
+          FilledButton(
+              onPressed: saving ? null : finish,
+              child: saving
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(widget.done)),
+        ]),
+      );
+
+  Widget selectedBar() {
+    final item = selected!;
+    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (!item.sticker)
+        IconButton(
+            tooltip: 'Edit words',
+            onPressed: () => addText(item),
+            icon: Icon(Icons.edit_outlined)),
+      IconButton(
+          tooltip: 'Smaller',
+          onPressed: () =>
+              change(() => item.scale = math.max(0.3, item.scale / 1.15)),
+          icon: Icon(Icons.remove_circle_outline)),
+      IconButton(
+          tooltip: 'Bigger',
+          onPressed: () =>
+              change(() => item.scale = math.min(6, item.scale * 1.15)),
+          icon: Icon(Icons.add_circle_outline)),
+      IconButton(
+          tooltip: 'Turn left',
+          onPressed: () => change(() => item.angle -= math.pi / 24),
+          icon: Icon(Icons.rotate_left)),
+      IconButton(
+          tooltip: 'Turn right',
+          onPressed: () => change(() => item.angle += math.pi / 24),
+          icon: Icon(Icons.rotate_right)),
+      IconButton(
+          tooltip: 'Copy',
+          onPressed: () => change(() {
+                final twin = item.copy()
+                  ..at = item.at + const Offset(0.05, 0.05);
+                edit.items.add(twin);
+                selected = twin;
+              }),
+          icon: Icon(Icons.copy)),
+      IconButton(
+          tooltip: 'Bring to front',
+          onPressed: () => change(() {
+                edit.items
+                  ..remove(item)
+                  ..add(item);
+              }),
+          icon: Icon(Icons.flip_to_front)),
+      IconButton(
+          tooltip: 'Delete',
+          onPressed: () => change(() {
+                edit.items.remove(item);
+                selected = null;
+              }),
+          icon: Icon(Icons.delete_outline)),
+    ]);
+  }
+
+  Widget options() => switch (mode) {
+        Mode.crop => CropPanel(
+            locked: widget.shape != null,
+            straighten: edit.straighten,
+            onShape: (r) => change(() => edit.crop =
+                r == null ? const Rect.fromLTWH(0, 0, 1, 1) : centred(r)),
+            onTurn: () => change(() {
+                  edit.quarters = (edit.quarters + 1) % 4;
+                  edit.crop = widget.shape == null
+                      ? const Rect.fromLTWH(0, 0, 1, 1)
+                      : centred(widget.shape!);
+                }),
+            onMirror: () => change(() => edit.mirrored = !edit.mirrored),
+            onStraightenStart: remember,
+            onStraighten: (v) => setState(() => edit.straighten = v),
+          ),
+        Mode.filters => FilterPanel(
+            image: widget.image,
+            chosen: edit.filter,
+            strength: edit.strength,
+            onChoose: (f) => change(() => edit.filter = f),
+            onStrengthStart: remember,
+            onStrength: (v) => setState(() => edit.strength = v),
+          ),
+        Mode.adjust => AdjustPanel(
+            adjust: edit.adjust,
+            onStart: remember,
+            onChange: (f) => setState(f),
+          ),
+        Mode.colours => WashPanel(
+            wash: edit.wash,
+            onStart: remember,
+            onChange: (w) => setState(() => edit.wash = w),
+          ),
+        Mode.draw => DrawPanel(
+            tool: tool,
+            color: ink,
+            width: width,
+            onTool: (t) => setState(() => tool = t),
+            onColor: (c) => setState(() => ink = c),
+            onWidth: (w) => setState(() => width = w),
+            onClear: edit.strokes.isEmpty
+                ? null
+                : () => change(() => edit.strokes = []),
+          ),
+        Mode.text => TextPanel(onAdd: () => addText()),
+        Mode.stickers => StickerPanel(onPick: addSticker),
+      };
+
+  static const _modes = <Mode, (IconData, String)>{
+    Mode.crop: (Icons.crop, 'Crop'),
+    Mode.filters: (Icons.auto_awesome_outlined, 'Filters'),
+    Mode.adjust: (Icons.tune, 'Adjust'),
+    Mode.colours: (Icons.gradient, 'Colours'),
+    Mode.draw: (Icons.brush_outlined, 'Draw'),
+    Mode.text: (Icons.title, 'Text'),
+    Mode.stickers: (Icons.emoji_emotions_outlined, 'Stickers'),
+  };
+
+  Widget tabs() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final m in _modes.entries)
+            InkWell(
+              onTap: () => setState(() {
+                mode = m.key;
+                selected = null;
+              }),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Column(children: [
+                  Icon(m.value.$1,
+                      color: mode == m.key ? editorAccent : Colors.white70),
+                  SizedBox(height: 4),
+                  Text(m.value.$2,
+                      style: TextStyle(
+                          fontSize: 12,
+                          color:
+                              mode == m.key ? editorAccent : Colors.white70)),
+                ]),
+              ),
+            ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => Theme(
+        data: editorTheme,
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) leave();
+          },
+          child: Scaffold(
+            backgroundColor: const Color(0xFF0B0D10),
+            body: SafeArea(
+              child: Column(children: [
+                topBar(),
+                Expanded(child: mode == Mode.crop ? cropper() : canvas()),
+                if (selected != null && mode != Mode.crop) selectedBar(),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: 760),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      SizedBox(height: 136, child: options()),
+                      if (widget.caption)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(14, 0, 14, 6),
+                          child: TextField(
+                            controller: caption,
+                            maxLength: 500,
+                            decoration: InputDecoration(
+                                hintText: 'Add a caption',
+                                isDense: true,
+                                counterText: '',
+                                filled: true,
+                                fillColor: Colors.white10,
+                                border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(30),
+                                    borderSide: BorderSide.none)),
+                          ),
+                        ),
+                      tabs(),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Live extends CustomPainter {
+  _Live(this.image, this.edit, this.selected, {this.frame});
+  final ui.Image? image;
+  final Edit edit;
+  final Item? selected;
+
+  /// The crop frame, while cropping.
+  final Rect? frame;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paintEdit(canvas, size, image, edit);
+    final f = frame;
+    if (f != null) {
+      final r = Rect.fromLTWH(f.left * size.width, f.top * size.height,
+          f.width * size.width, f.height * size.height);
+      canvas.drawPath(
+          Path.combine(PathOperation.difference,
+              Path()..addRect(Offset.zero & size), Path()..addRect(r)),
+          Paint()..color = Colors.black54);
+      final line = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = Colors.white
+        ..strokeWidth = 1.5;
+      canvas.drawRect(r, line);
+      for (var i = 1; i < 3; i++) {
+        final thin = Paint()
+          ..color = Colors.white38
+          ..strokeWidth = 1;
+        final x = r.left + r.width * i / 3, y = r.top + r.height * i / 3;
+        canvas.drawLine(Offset(x, r.top), Offset(x, r.bottom), thin);
+        canvas.drawLine(Offset(r.left, y), Offset(r.right, y), thin);
+      }
+      for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
+        canvas.drawCircle(c, 9, Paint()..color = Colors.white);
+      }
+    }
+    final s = selected;
+    if (s != null) {
+      final p = s.painter(size.width);
+      canvas.save();
+      canvas.translate(s.at.dx * size.width, s.at.dy * size.height);
+      canvas.rotate(s.angle);
+      canvas.drawRect(
+          Rect.fromCenter(
+              center: Offset.zero,
+              width: p.width + size.width * 0.06,
+              height: p.height + size.width * 0.04),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = Colors.white70);
+      canvas.restore();
+    }
+  }
+
+  // The edit is changed in place, so there is nothing to compare.
+  @override
+  bool shouldRepaint(_Live old) => true;
+}

@@ -149,7 +149,7 @@ class _PostScreenState extends State<PostScreen> {
   Future<void> attach() async {
     setState(() => uploading = true);
     try {
-      final got = await Media.pickPicture();
+      final got = await Media.pickPicture(context: context);
       if (got != null && mounted) setState(() => picture = got);
     } catch (e) {
       if (mounted) toast(context, Api.message(e));

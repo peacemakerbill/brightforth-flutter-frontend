@@ -476,7 +476,7 @@ Future<bool> changeProfilePicture(
     BuildContext context, Map<String, dynamic> profile) async {
   var saved = false;
   await attempt(context, () async {
-    final id = await Media.pickAndUpload();
+    final id = await Media.pickAndUpload(context: context, shape: 1);
     if (id == null) return;
     await SocialRepository.putProfilesMe({
       'headline': profile['headline'],
@@ -495,7 +495,7 @@ Future<bool> changeProfilePicture(
 Future<bool> changeCoverPhoto(BuildContext context) async {
   var saved = false;
   await attempt(context, () async {
-    final id = await Media.pickAndUpload();
+    final id = await Media.pickAndUpload(context: context, shape: 3);
     if (id == null) return;
     await SocialRepository.putProfilesCover({'coverUrl': '/api/v1/media/$id'});
     saved = true;

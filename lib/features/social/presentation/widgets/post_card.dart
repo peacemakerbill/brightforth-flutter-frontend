@@ -4,6 +4,7 @@ import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/backgrounds.dart';
 import '../../../../core/ui/format.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/post_video.dart';
 import '../../../messenger/presentation/screens/chats.dart';
@@ -759,12 +760,9 @@ class _PostCardState extends State<PostCard> {
     }
 
     return Container(
-      margin: EdgeInsets.only(bottom: 14),
+      margin: EdgeInsets.only(bottom: 16),
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-          color: surface,
-          border: Border.all(color: inkLine),
-          borderRadius: BorderRadius.circular(18)),
+      decoration: softCard(),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (isRepost)
           Padding(
