@@ -57,6 +57,19 @@ class FinanceRepository {
       _map(await Api.get(
           '$wallet/admin/reconciliation/runs?page=$page&size=$size'));
 
+  /// M-Pesa payments that reached the paybill or till but belong to no wallet.
+  static Future<List<dynamic>> getAllUnmatchedPayments() async {
+    final out = <dynamic>[];
+    for (var page = 0; page < 10; page++) {
+      final r = _map(await Api.get(
+          '$wallet/admin/reconciliation/unmatched?page=$page&size=200'));
+      out.addAll((r['content'] as List?) ?? const []);
+      final pages = ((r['page'] as Map?)?['totalPages'] as num?)?.toInt() ?? 1;
+      if (page + 1 >= pages) break;
+    }
+    return out;
+  }
+
   /// Every name M-Pesa gave for a phone, till or paybill that was checked, most recently checked first.
   static Future<List<dynamic>> getAllNameChecks() async {
     final out = <dynamic>[];

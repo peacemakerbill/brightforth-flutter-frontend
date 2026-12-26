@@ -119,6 +119,42 @@ class ReconcileTab extends StatelessWidget {
       );
 }
 
+/// Money M-Pesa received that no wallet could be found for, so nobody has been credited with it.
+class UnmatchedTab extends StatelessWidget {
+  const UnmatchedTab({super.key});
+
+  @override
+  Widget build(BuildContext context) => Loader(
+        load: () => FinanceRepository.getAllUnmatchedPayments(),
+        searchHint: 'Find a receipt, number or account',
+        empty: 'Every M-Pesa payment has found its wallet',
+        item: (c, r, reload) => listGap(AdminCard(
+          leading: const IconBadge(Icons.help_outline, tone: Tone.warn),
+          title: 'KES ${r['amount']}',
+          subtitle: '${r['transactionId']}',
+          lines: ['Account given: ${r['billReference'] ?? 'none'}'],
+          onTap: () => openRecord(c,
+              title: 'KES ${r['amount']}',
+              subtitle: 'Not credited to anyone',
+              icon: Icons.help_outline,
+              body: (p) => [
+                    Facts([
+                      ('M-Pesa receipt', '${r['transactionId']}'),
+                      ('Amount', 'KES ${r['amount']}'),
+                      ('Account given', '${r['billReference'] ?? 'none'}'),
+                      ('Paid from', '${r['msisdn'] ?? 'not given'}'),
+                      ('Paid at', '${r['paidAt'] ?? 'not given'}'),
+                      ('First seen', stamp(r['firstSeenAt'])),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(
+                        'It is credited on its own if a wallet with this phone number or email appears while M-Pesa still lists the payment, which is 48 hours.',
+                        style: TextStyle(fontSize: 13, color: inkMuted)),
+                  ]),
+        )),
+      );
+}
+
 /// The names M-Pesa gave for phone numbers, tills and paybills that were checked before money was sent or a number was saved.
 class NameChecksTab extends StatelessWidget {
   const NameChecksTab({super.key});

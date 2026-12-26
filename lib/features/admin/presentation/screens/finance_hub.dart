@@ -47,6 +47,7 @@ class FinanceScreen extends StatelessWidget {
       case 'Reconciliation':
         return const FinanceParts(parts: {
           'Runs': ReconcileTab(),
+          'Unmatched': UnmatchedTab(),
           'Name checks': NameChecksTab(),
         });
       case 'Alerts':
