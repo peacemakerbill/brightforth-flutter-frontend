@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../widgets/phone_input.dart';
 import 'look.dart';
 
 /// Wide windows get a centred card, narrow ones a sheet that rises from the bottom.
@@ -191,7 +192,8 @@ class PanelField {
       this.obscure = false,
       this.lines = 1,
       this.capitalize = TextCapitalization.none,
-      this.maxLength});
+      this.maxLength,
+      this.dialCode});
   final String label;
   final String? hint;
   final TextInputType? keyboard;
@@ -203,6 +205,9 @@ class PanelField {
 
   /// The most characters the box takes. A counter shows when this is set.
   final int? maxLength;
+
+  /// For a phone box: a dialling code that cannot be changed.
+  final String? dialCode;
 }
 
 /// Asks for some text in a panel. Returns what was typed, in order, or null if it was closed.
@@ -252,7 +257,18 @@ class _FormBodyState extends State<_FormBody> {
               style: TextStyle(
                   fontSize: 13.5, fontWeight: FontWeight.w700, color: p.text)),
         ),
-        TextField(
+        if (widget.fields[i].keyboard == TextInputType.phone)
+          PhoneInput(
+            controller: boxes[i],
+            fixedCode: widget.fields[i].dialCode,
+            autofocus: i == 0,
+            action: i == last ? TextInputAction.done : TextInputAction.next,
+            onSubmitted: () {
+              if (i == last) submit();
+            },
+          )
+        else
+          TextField(
           controller: boxes[i],
           autofocus: i == 0,
           obscureText: widget.fields[i].obscure,

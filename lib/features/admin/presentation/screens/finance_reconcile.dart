@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/constants/dial_codes.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
@@ -182,8 +183,9 @@ class NameChecksTab extends StatelessWidget {
         item: (c, r, reload) {
           final phone = r['kind'] == 'PHONE';
           return listGap(AdminCard(
-            leading: IconBadge(
-                phone ? Icons.phone_outlined : Icons.storefront_outlined),
+            leading: phone
+                ? flagFor(countryOfNumber('${r['number']}'), code: 'TEL')
+                : const IconBadge(Icons.storefront_outlined),
             title: '${r['displayName']}',
             subtitle: '${_kind(r['kind'])} ${_number(r['kind'], r['number'])}',
             lines: [

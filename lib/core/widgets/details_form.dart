@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../constants/countries.dart';
 import '../network/places_repository.dart';
 import '../ui/ui.dart';
+import 'phone_input.dart';
 import 'place_search.dart';
 
 /// Personal and address fields, shared by sign up and edit profile.
@@ -159,7 +160,7 @@ class _DetailsFieldsState extends State<DetailsFields> {
     d.postalCode.text = hit.postalCode ?? '';
     final code = hit.country;
     if (code != null && countries.containsKey(code)) {
-      d.country = code;
+      setState(() => d.country = code);
       countryBox.text = countries[code]!;
     }
     toast(context,
@@ -194,31 +195,35 @@ class _DetailsFieldsState extends State<DetailsFields> {
             validator: notEmpty),
         Field(d.dateOfBirth, 'Date of birth', Icons.cake_outlined,
             validator: adultBirthDate, onTap: pickDate),
-        Field(d.phone, 'Phone, e.g. 0712345678', Icons.phone_outlined,
-            keyboard: TextInputType.phone,
+        PhoneInput(
+            controller: d.phone,
+            country: d.country,
+            plus: true,
+            label: 'Phone number',
             validator: (v) => RegExp(r'^\+?\d{9,15}$')
                     .hasMatch((v ?? '').replaceAll(RegExp(r'[\s-]'), ''))
                 ? null
                 : 'Enter a valid phone number'),
       ]),
       const SectionTitle('Where you live'),
-      LayoutBuilder(
-        builder: (c, box) => DropdownMenu<String>(
-          width: box.maxWidth,
-          menuHeight: 320,
-          enableFilter: true,
-          requestFocusOnTap: true,
-          controller: countryBox,
-          label: const Text('Country'),
-          leadingIcon: const Icon(Icons.public),
-          initialSelection: d.country,
-          onSelected: (v) {
-            if (v != null) d.country = v;
-          },
-          dropdownMenuEntries: [
-            for (final e in countries.entries)
-              DropdownMenuEntry(value: e.key, label: e.value),
-          ],
+      TextFormField(
+        controller: countryBox,
+        readOnly: true,
+        onTap: () async {
+          final code = await pickCountry(context, current: d.country);
+          if (code == null || !mounted) return;
+          setState(() {
+            d.country = code;
+            countryBox.text = countries[code]!;
+          });
+        },
+        decoration: InputDecoration(
+          labelText: 'Country',
+          prefixIcon: Padding(
+            padding: const EdgeInsets.all(12),
+            child: flagFor(d.country, code: d.country, size: 24),
+          ),
+          suffixIcon: const Icon(Icons.arrow_drop_down),
         ),
       ),
       const SizedBox(height: 12),

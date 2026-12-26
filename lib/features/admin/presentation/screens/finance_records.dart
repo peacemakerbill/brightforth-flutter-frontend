@@ -551,10 +551,13 @@ class _RatesTabState extends State<RatesTab> {
           ),
         ),
         item: (c, r, reload) => listGap(AdminCard(
-          leading: const IconBadge(Icons.currency_exchange),
+          leading: currencyFlag('${r['quoteCurrency']}'),
           title: '${r['baseCurrency']} to ${r['quoteCurrency']}',
           subtitle: '1 ${r['baseCurrency']} is ${r['rate']} ${r['quoteCurrency']}',
-          lines: [if (r['updatedAt'] != null) 'Updated ${stamp(r['updatedAt'])}'],
+          lines: [
+            currencyName('${r['quoteCurrency']}'),
+            if (r['updatedAt'] != null) 'Updated ${stamp(r['updatedAt'])}'
+          ],
         )),
       );
 }

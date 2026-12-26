@@ -386,6 +386,9 @@ PanelField _fieldFor(String raw) {
     label = raw.substring(0, open);
     hint = raw.substring(open + 2, raw.length - 1);
   }
+  // "Phone number, without 233" is a number on a network of one country, so its code is fixed.
+  final code = RegExp(r', without (\d+)$').firstMatch(label);
+  if (code != null) label = label.substring(0, code.start);
   final low = label.toLowerCase();
   TextInputType? keyboard;
   IconData? icon;
@@ -402,6 +405,7 @@ PanelField _fieldFor(String raw) {
       hint: hint,
       keyboard: keyboard,
       icon: icon,
+      dialCode: code?.group(1),
       capitalize:
           low == 'name' || low.startsWith('your name') || low.endsWith(' name')
               ? TextCapitalization.words

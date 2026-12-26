@@ -132,7 +132,7 @@ class _UsersTabState extends State<UsersTab> {
       'First name',
       'Last name',
       'Email',
-      'Phone, with country code',
+      'Phone number',
       'Country code, like KE',
       'Password (leave empty to email a code)',
     ]);
@@ -144,7 +144,7 @@ class _UsersTabState extends State<UsersTab> {
         'firstName': v[0],
         'lastName': v[1],
         'email': v[2],
-        'phone': v[3],
+        'phone': v[3].isEmpty || v[3].startsWith('+') ? v[3] : '+${v[3]}',
         'country': v[4].toUpperCase(),
         'password': v[5],
         'role': r,
@@ -347,7 +347,7 @@ class _UserSheetState extends State<UserSheet> {
       ('middleName', 'Middle name', null),
       ('lastName', 'Last name', null),
       ('email', 'Email', null),
-      ('phone', 'Phone', 'With country code'),
+      ('phone', 'Phone', null),
       ('country', 'Country code', 'Two letters, like KE'),
       ('city', 'City', null),
       ('region', 'Region', null),
@@ -379,7 +379,9 @@ class _UserSheetState extends State<UserSheet> {
       final before = '${u[key] ?? ''}';
       if (now == before) continue;
       if (now.isEmpty && key != 'middleName' && key != 'address2') continue;
-      body[key] = key == 'country' ? now.toUpperCase() : now;
+      body[key] = key == 'country'
+          ? now.toUpperCase()
+          : (key == 'phone' && !now.startsWith('+') ? '+$now' : now);
     }
     if (body.isEmpty) {
       toast(context, 'Nothing was changed');

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/widgets/phone_input.dart';
 import '../../data/repositories/wallet_repository.dart';
 import 'business_form.dart';
 import 'wallet_missing.dart';
@@ -373,7 +374,7 @@ class _GatewaysTabState extends State<GatewaysTab> {
               capitalize: TextCapitalization.characters),
           PanelField(
               bankAccount ? 'Account number' : 'Phone number with country code',
-              keyboard: TextInputType.number),
+              keyboard: bankAccount ? TextInputType.number : TextInputType.phone),
           PanelField(bankAccount ? 'Bank code' : 'Network',
               hint: bankAccount ? null : 'e.g. MTN',
               capitalize: TextCapitalization.characters),
@@ -941,17 +942,14 @@ class _PhoneFormState extends State<_PhoneForm> {
               style: TextStyle(
                   fontSize: 13.5, fontWeight: FontWeight.w700, color: strong)),
         ),
-        TextField(
+        PhoneInput(
           controller: box,
+          fixedCode: '254',
           autofocus: true,
-          keyboardType: TextInputType.phone,
           onChanged: typed,
-          onSubmitted: (_) {
+          onSubmitted: () {
             if (valid && !saving) save();
           },
-          decoration: InputDecoration(
-              hintText: 'e.g. 0712 345 678 or 254712345678',
-              prefixIcon: Icon(Icons.phone_android)),
         ),
         SizedBox(height: 14),
         AnimatedSize(duration: Duration(milliseconds: 160), child: result()),

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../account/presentation/screens/protect.dart';
+import '../../../../core/constants/dial_codes.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
@@ -417,12 +418,14 @@ class _BalanceState extends State<_Balance> {
     });
   }
 
-  Future<_Network?> _pickNetwork() async {
-    final key = await _pick(context, 'Mobile money network', {
-      for (var i = 0; i < _networks.length; i++) '$i': _networks[i].label,
-    });
-    return key == null ? null : _networks[int.parse(key)];
-  }
+  Future<_Network?> _pickNetwork() =>
+      pickOne<_Network>(context, 'Mobile money network', [
+        for (final n in _networks)
+          PickOption<_Network>(n, n.label,
+              subtitle: '+${n.dialCode}, ${n.currency}',
+              leading: flagFor(countryOfNumber('${n.dialCode}0000000'),
+                  code: n.currency, size: 38)),
+      ]);
 
   Future<void> _afterDeposit(String method, Map<String, dynamic> r) async {
     final id = (r['transactionId'] ?? '').toString();
