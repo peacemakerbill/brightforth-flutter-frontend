@@ -918,10 +918,13 @@ class _PhoneFormState extends State<_PhoneForm> {
     if (o['found'] == true) {
       final name = (o['displayName'] ?? '').toString();
       final mismatch = o['nameMatch'] == 'NO_MATCH' && !widget.pochi;
+      final percent = o['matchPercent'];
+      final score =
+          percent == null || widget.pochi ? '' : 'Name match $percent%. ';
       return PanelNote(
           mismatch
-              ? 'Registered to $name. That does not look like your name. Make sure this is your own number before saving it.'
-              : 'Registered to $name with Safaricom.',
+              ? '${score}Registered to $name. That does not look like your name. Make sure this is your own number before saving it.'
+              : '${score}Registered to $name with Safaricom.',
           icon:
               mismatch ? Icons.warning_amber_rounded : Icons.verified_outlined,
           color: mismatch ? Colors.orange.shade800 : _green);
