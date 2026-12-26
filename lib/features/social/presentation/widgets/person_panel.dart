@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../messenger/presentation/screens/chats.dart'
@@ -121,15 +122,7 @@ class _PersonPanelState extends State<_PersonPanel> {
     final cover = Media.avatar(p['coverUrl']);
     const face = 76.0;
     const ring = face + 10;
-    final plain = DecoratedBox(
-        decoration: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-          accent.withValues(alpha: 0.75),
-          accent.withValues(alpha: 0.30),
-        ])));
+    final plain = ColoredBox(color: brandWash);
     final chips = contactChipsFor(contact);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(

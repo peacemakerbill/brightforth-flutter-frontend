@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import '../editor/video_controls.dart' show serverMessage;
 import '../network/api.dart';
+import '../ui/soft_card.dart';
 
 const _fallbackLimit = 60 * 1024 * 1024;
 int? _limit;
@@ -216,21 +217,16 @@ class _CompressorState extends State<_Compressor> {
             SizedBox(height: 8),
             Text('Compressing'),
           ] else if (result == null || !fits)
-            DecoratedBox(
-              decoration: const ShapeDecoration(
-                  shape: StadiumBorder(),
-                  gradient: LinearGradient(
-                      colors: [Color(0xFF6D4AFF), Color(0xFFE0488B)])),
-              child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 34, vertical: 16)),
-                  onPressed: compress,
-                  icon: Icon(Icons.compress),
-                  label: Text('Compress')),
-            ),
+            FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: brandColor,
+                    foregroundColor: Colors.white,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 34, vertical: 16)),
+                onPressed: compress,
+                icon: Icon(Icons.compress),
+                label: Text('Compress')),
         ]),
       ),
       actions: [

@@ -68,9 +68,7 @@ class MeCard extends StatelessWidget {
         child: InkWell(
           onTap: () => openTab.value = 'Profile',
           child: Stack(children: [
-            Container(
-                height: 66,
-                decoration: const BoxDecoration(gradient: warmGradient)),
+            Container(height: 66, color: brandWash),
             Padding(
               padding: EdgeInsets.fromLTRB(14, 36, 14, 14),
               child:

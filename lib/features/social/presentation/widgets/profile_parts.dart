@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/backgrounds.dart';
+import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/constants/countries.dart';
 import '../../data/repositories/social_repository.dart';
@@ -136,15 +137,7 @@ class ProfileHeader extends StatelessWidget {
 
   Widget cover(double height) {
     final url = Media.avatar(coverUrl);
-    final plain = DecoratedBox(
-        decoration: BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-          accent.withValues(alpha: 0.8),
-          accent.withValues(alpha: 0.3),
-        ])));
+    final plain = ColoredBox(color: brandWash);
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: SizedBox(

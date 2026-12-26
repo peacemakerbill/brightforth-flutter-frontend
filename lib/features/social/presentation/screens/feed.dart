@@ -112,10 +112,10 @@ class _FeedScreenState extends State<FeedScreen> {
               Container(
                 width: 44,
                 height: 44,
-                decoration: const BoxDecoration(
-                    shape: BoxShape.circle, gradient: warmGradient),
+                decoration:
+                    BoxDecoration(shape: BoxShape.circle, color: brandWash),
                 child: Icon(Icons.add_a_photo_outlined,
-                    color: Colors.white, size: 21),
+                    color: brandColor, size: 21),
               ),
             ]),
           ),

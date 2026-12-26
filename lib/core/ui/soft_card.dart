@@ -12,8 +12,8 @@ BoxDecoration softCard([double radius = 20]) => BoxDecoration(
       ],
     );
 
-/// The warm gradient used for highlights.
-const warmGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF5A36), Color(0xFFEC4899), Color(0xFF7C3AED)]);
+/// The orange of the logo, used flat wherever something should stand out.
+const brandColor = Color(0xFFFF5A36);
+
+/// The quiet band behind a face when there is no cover picture.
+final brandWash = brandColor.withValues(alpha: 0.12);

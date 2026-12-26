@@ -956,10 +956,7 @@ class _BalanceState extends State<_Balance> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF14141C), Color(0xFF2B2B3A)]),
+        color: const Color(0xFF1C1C26),
       ),
       child: Stack(children: [
         Positioned(

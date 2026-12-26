@@ -15,14 +15,6 @@ import '../../../messenger/presentation/screens/status_composer.dart';
 import '../../../messenger/presentation/screens/statuses.dart';
 import '../../../messenger/presentation/widgets/people.dart';
 
-/// The colours of the ring around someone who has something new.
-const freshRing = SweepGradient(colors: [
-  Color(0xFFFF5A36),
-  Color(0xFFF59E0B),
-  Color(0xFFEC4899),
-  Color(0xFF7C3AED),
-  Color(0xFFFF5A36),
-]);
 
 /// The row of round pictures above the feed: your own status first, then the people you follow.
 class Stories extends StatefulWidget {
@@ -178,8 +170,11 @@ class _StoriesState extends State<Stories> {
               padding: EdgeInsets.all(2.5),
               decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: ring && fresh ? freshRing : null,
-                  color: ring && !fresh ? inkLine : null),
+                  color: !ring
+                      ? null
+                      : fresh
+                          ? brandColor
+                          : inkLine),
               child: Container(
                 padding: EdgeInsets.all(2.5),
                 decoration:
