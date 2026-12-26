@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -6,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'canvas.dart';
 import 'controls.dart';
+import 'video_controls.dart';
 
 /// What the editor hands back.
 class Edited {
@@ -58,7 +60,11 @@ class PhotoEditor extends StatefulWidget {
       required this.caption,
       required this.shape,
       required this.done,
-      required this.mostBytes});
+      required this.mostBytes,
+      this.clip});
+
+  /// Set when a video is being edited rather than a picture.
+  final Clip? clip;
   final ui.Image? image;
   final String name;
   final bool caption;
@@ -69,7 +75,7 @@ class PhotoEditor extends StatefulWidget {
   State<PhotoEditor> createState() => _PhotoEditorState();
 }
 
-enum Mode { crop, filters, adjust, colours, draw, text, stickers }
+enum Mode { trim, sound, crop, filters, adjust, colours, draw, text, stickers }
 
 class _PhotoEditorState extends State<PhotoEditor> {
   Edit edit = Edit();
@@ -91,9 +97,29 @@ class _PhotoEditorState extends State<PhotoEditor> {
   Offset lastFocal = Offset.zero;
   int? corner;
 
-  Size get source => widget.image == null
-      ? const Size(1080, 1920)
-      : Size(widget.image!.width.toDouble(), widget.image!.height.toDouble());
+  // Video preview: where playback is, in seconds of the original.
+  double position = 0;
+  Timer? player;
+
+  Clip? get clip => widget.clip;
+
+  /// The picture being drawn: the photo, or the video frame at the current position.
+  ui.Image? get picture {
+    final c = clip;
+    if (c == null) return widget.image;
+    final at = (position / c.seconds * c.frames.length).floor();
+    return c.frames[at.clamp(0, c.frames.length - 1)];
+  }
+
+  Size get source {
+    final c = clip;
+    if (c != null) return Size(c.width, c.height);
+    final i = widget.image;
+    return i == null
+        ? const Size(1080, 1920)
+        : Size(i.width.toDouble(), i.height.toDouble());
+  }
+
   Size get oriented => turned(source, edit.quarters);
   double get aspect =>
       (oriented.width * edit.crop.width) /
@@ -102,7 +128,11 @@ class _PhotoEditorState extends State<PhotoEditor> {
   @override
   void initState() {
     super.initState();
-    if (widget.image == null) {
+    final c = clip;
+    if (c != null) {
+      mode = Mode.trim;
+      edit.end = c.most;
+    } else if (widget.image == null) {
       mode = Mode.colours;
       edit.wash = Wash(washes.first, opacity: 1, turn: 2);
     }
@@ -114,10 +144,48 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   @override
   void dispose() {
+    player?.cancel();
+    for (final f in clip?.frames ?? const <ui.Image>[]) {
+      f.dispose();
+    }
     caption.dispose();
     widget.image?.dispose();
     super.dispose();
   }
+
+  void play() {
+    if (player != null) {
+      setState(() {
+        player!.cancel();
+        player = null;
+      });
+      return;
+    }
+    setState(() {
+      player = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        setState(() {
+          final step = 0.1 * edit.speed;
+          position += edit.reverse ? -step : step;
+          if (position >= edit.end) position = edit.start;
+          if (position < edit.start) position = edit.end - 0.01;
+        });
+      });
+    });
+  }
+
+  Widget playBar() => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton.filledTonal(
+              tooltip: player == null ? 'Play the preview' : 'Pause',
+              onPressed: play,
+              icon: Icon(player == null ? Icons.play_arrow : Icons.pause)),
+          SizedBox(width: 10),
+          Text(
+              '${clock((edit.end - edit.start) / edit.speed)} long. The preview has no sound.',
+              style: TextStyle(fontSize: 12, color: Colors.white60)),
+        ]),
+      );
 
   /// The largest part of the turned picture with this shape, in its middle.
   Rect centred(double ratio) {
@@ -265,7 +333,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
               },
               child: CustomPaint(
                   size: size,
-                  painter: _Live(widget.image, edit, selected)),
+                  painter: _Live(picture, edit, selected)),
             ),
           ),
         );
@@ -311,7 +379,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             },
             child: CustomPaint(
                 size: size,
-                painter: _Live(widget.image, whole, null, frame: edit.crop)),
+                painter: _Live(picture, whole, null, frame: edit.crop)),
           ),
         );
       });
@@ -360,7 +428,10 @@ class _PhotoEditorState extends State<PhotoEditor> {
     setState(() {
       saving = true;
       selected = null;
+      player?.cancel();
+      player = null;
     });
+    if (clip != null) return finishVideo(clip!);
     try {
       final w = oriented.width * edit.crop.width;
       final h = oriented.height * edit.crop.height;
@@ -382,6 +453,46 @@ class _PhotoEditorState extends State<PhotoEditor> {
       setState(() => saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('The picture could not be saved')));
+    }
+  }
+
+  Future<void> finishVideo(Clip c) async {
+    final words = caption.text.trim();
+    if ((edit.end - edit.start) / edit.speed > c.limit + 0.5) {
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'This can be up to ${clock(c.limit)} long. Trim it or change the speed.')));
+      return;
+    }
+    // Nothing changed and nothing to cut: the video goes as it is.
+    if (past.isEmpty && c.seconds <= c.most + 0.5) {
+      Navigator.pop(context, Edited(c.original, c.name, words));
+      return;
+    }
+    try {
+      Uint8List? overlay;
+      if (edit.wash != null ||
+          edit.adjust.vignette > 0 ||
+          edit.strokes.isNotEmpty ||
+          edit.items.isNotEmpty) {
+        final w = oriented.width * edit.crop.width;
+        final h = oriented.height * edit.crop.height;
+        final k = math.min(1.0, 1280 / math.max(w, h));
+        overlay = Uint8List.fromList(await renderPng(
+            Size(w * k, h * k), null, edit,
+            ground: false));
+      }
+      final bytes = await c.render(edit, overlay);
+      if (!mounted) return;
+      final dot = c.name.lastIndexOf('.');
+      final base = dot > 0 ? c.name.substring(0, dot) : c.name;
+      Navigator.pop(context, Edited(bytes, '$base.mp4', words));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(serverMessage(e))));
     }
   }
 
@@ -415,7 +526,10 @@ class _PhotoEditorState extends State<PhotoEditor> {
                         if (widget.shape != null) {
                           edit.crop = centred(widget.shape!);
                         }
-                        if (widget.image == null) {
+                        final c = clip;
+                        if (c != null) {
+                          edit.end = c.most;
+                        } else if (widget.image == null) {
                           edit.wash = Wash(washes.first, opacity: 1, turn: 2);
                         }
                         selected = null;
@@ -487,6 +601,21 @@ class _PhotoEditorState extends State<PhotoEditor> {
   }
 
   Widget options() => switch (mode) {
+        Mode.trim => TrimPanel(
+            clip: clip!,
+            edit: edit,
+            onStart: remember,
+            onChange: (f, seek) => setState(() {
+              f();
+              position = seek ?? position.clamp(edit.start, edit.end);
+            }),
+          ),
+        Mode.sound => SoundPanel(
+            sound: clip!.sound,
+            edit: edit,
+            onStart: remember,
+            onChange: (f) => setState(f),
+          ),
         Mode.crop => CropPanel(
             locked: widget.shape != null,
             straighten: edit.straighten,
@@ -503,7 +632,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
             onStraighten: (v) => setState(() => edit.straighten = v),
           ),
         Mode.filters => FilterPanel(
-            image: widget.image,
+            image: picture,
             chosen: edit.filter,
             strength: edit.strength,
             onChoose: (f) => change(() => edit.filter = f),
@@ -536,6 +665,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
       };
 
   static const _modes = <Mode, (IconData, String)>{
+    Mode.trim: (Icons.content_cut, 'Trim'),
+    Mode.sound: (Icons.music_note_outlined, 'Sound'),
     Mode.crop: (Icons.crop, 'Crop'),
     Mode.filters: (Icons.auto_awesome_outlined, 'Filters'),
     Mode.adjust: (Icons.tune, 'Adjust'),
@@ -549,6 +680,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
         scrollDirection: Axis.horizontal,
         child: Row(children: [
           for (final m in _modes.entries)
+            if (clip != null || (m.key != Mode.trim && m.key != Mode.sound))
             InkWell(
               onTap: () => setState(() {
                 mode = m.key;
@@ -586,6 +718,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
                 topBar(),
                 Expanded(child: mode == Mode.crop ? cropper() : canvas()),
                 if (selected != null && mode != Mode.crop) selectedBar(),
+                if (clip != null && selected == null) playBar(),
                 Center(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: 760),

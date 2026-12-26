@@ -1,6 +1,7 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
+import '../../../../core/editor/video_edit.dart';
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -316,6 +317,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (made == null || !mounted) return;
       name = made.name;
       bytes = made.bytes;
+    } else if (isEditableVideo(name) &&
+        bytes.length <= 60 * 1024 * 1024) {
+      if (!mounted) return;
+      try {
+        final made = await openVideoEditor(context, file, done: 'Send');
+        if (made == null || !mounted) return;
+        name = made.name;
+        bytes = made.bytes;
+      } catch (e) {
+        if (mounted) toast(context, Api.message(e));
+        return;
+      }
     }
     setState(() => sending = true);
     try {

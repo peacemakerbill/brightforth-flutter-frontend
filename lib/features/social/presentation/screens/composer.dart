@@ -320,7 +320,8 @@ class _ComposerScreenState extends State<ComposerScreen> {
                         label: Text('Video'),
                         onPressed: uploading || files.isNotEmpty
                             ? null
-                            : () => add(Media.pickVideo)),
+                            : () => add(
+                                () => Media.pickVideo(context: context))),
                     if (uploading)
                       Padding(
                           padding:

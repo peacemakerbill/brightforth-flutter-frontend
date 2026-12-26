@@ -194,7 +194,7 @@ class Api {
               data: body,
               options: (await _opts()).copyWith(
                   responseType: ResponseType.bytes,
-                  receiveTimeout: const Duration(minutes: 2))))
+                  receiveTimeout: const Duration(minutes: 16))))
           .data!;
 
   static Future<void> unregisterPush(String device) async {

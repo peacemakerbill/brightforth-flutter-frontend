@@ -22,6 +22,7 @@ import 'status_composer.dart';
 import '../../data/repositories/status_repository.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
+import '../../../../core/editor/video_edit.dart';
 
 String get _status => '$messenger/status';
 
@@ -109,6 +110,17 @@ class _StatusesTabState extends State<StatusesTab> {
           source: bytes, name: file.name, caption: true, done: 'Post');
       if (made == null || !mounted) return;
       await post(() => StatusRepository.postStatus(pictureStatus(made)));
+      return;
+    }
+    if (isEditableVideo(file.name)) {
+      final most = await storySeconds();
+      if (!mounted) return;
+      await attempt(context, () async {
+        final made = await openVideoEditor(context, file,
+            caption: true, done: 'Post', mostSeconds: most);
+        if (made == null || !mounted) return;
+        await post(() => StatusRepository.postStatus(pictureStatus(made)));
+      });
       return;
     }
     int? most;

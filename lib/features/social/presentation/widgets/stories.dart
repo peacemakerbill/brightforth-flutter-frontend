@@ -4,6 +4,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
+import '../../../../core/editor/video_edit.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
@@ -116,6 +117,15 @@ class _StoriesState extends State<Stories> {
             source: bytes, name: file.name, caption: true, done: 'Post');
         if (made == null) return;
         return send(pictureStatus(made));
+      }
+      if (isEditableVideo(file.name)) {
+        final most = await storySeconds();
+        if (!mounted) return;
+        return attempt(context, () async {
+          final made = await openVideoEditor(context, file,
+              caption: true, done: 'Post', mostSeconds: most);
+          if (made != null) await send(pictureStatus(made));
+        });
       }
       final caption = await askForm(
           context, 'New story', [PanelField('Caption (optional)')],

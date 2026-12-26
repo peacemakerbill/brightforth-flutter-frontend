@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import '../editor/photo_editor.dart';
+import '../editor/video_edit.dart';
 import 'api.dart';
 
 class _Refused implements Exception {
@@ -92,14 +93,23 @@ class Media {
     return Uploaded(res['id'] as String, isGif ? 'gif' : 'image');
   }
 
-  /// Lets the person choose a video (MP4, MOV or WebM, up to 60 MB) and uploads it.
-  static Future<Uploaded?> pickVideo() async {
+  /// Lets the person choose a video (MP4, MOV or WebM, up to 60 MB) and uploads it. With a [context] it opens
+  /// in the editor first.
+  static Future<Uploaded?> pickVideo({BuildContext? context}) async {
     final file = await openFile(acceptedTypeGroups: const [
       XTypeGroup(label: 'Videos', extensions: ['mp4', 'mov', 'webm'])
     ]);
     if (file == null) return null;
     if (await file.length() > mostVideoBytes) {
       throw const _Refused('That video is bigger than 60 MB');
+    }
+    if (context != null) {
+      if (!context.mounted) return null;
+      final made = await openVideoEditor(context, file, done: 'Add');
+      if (made == null) return null;
+      final res =
+          await _send(XFile(made.name), made.bytes, made.name);
+      return Uploaded(res['id'] as String, 'video');
     }
     final res = await _send(file, await file.readAsBytes());
     return Uploaded(res['id'] as String, 'video');

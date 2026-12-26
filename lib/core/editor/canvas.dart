@@ -237,6 +237,13 @@ class Wash {
   }
 }
 
+/// Music added to a video.
+class Song {
+  const Song(this.name, this.bytes);
+  final String name;
+  final List<int> bytes;
+}
+
 /// Everything that has been done to the picture. A copy of this is one step of undo.
 class Edit {
   int quarters = 0;
@@ -252,7 +259,21 @@ class Edit {
   List<Stroke> strokes = [];
   List<Item> items = [];
 
+  // Only used for video. Times are seconds into the original.
+  double start = 0, end = 0, speed = 1, volume = 1, musicVolume = 0.8;
+  bool mute = false, reverse = false, fade = false;
+  Song? song;
+
   Edit copy() => Edit()
+    ..start = start
+    ..end = end
+    ..speed = speed
+    ..volume = volume
+    ..musicVolume = musicVolume
+    ..mute = mute
+    ..reverse = reverse
+    ..fade = fade
+    ..song = song
     ..quarters = quarters
     ..mirrored = mirrored
     ..straighten = straighten
