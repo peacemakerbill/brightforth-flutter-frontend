@@ -13,6 +13,7 @@ import '../../../../core/ui/format.dart';
 import '../../../../core/ui/status_backdrops.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
+import '../../../../core/widgets/play_outside.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
@@ -20,6 +21,7 @@ import '../widgets/pills.dart';
 import 'safety.dart';
 import 'status_composer.dart';
 import '../../data/repositories/status_repository.dart';
+import '../../../../core/compress/compressor.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
 import '../../../../core/editor/video_edit.dart';
@@ -138,9 +140,12 @@ class _StatusesTabState extends State<StatusesTab> {
         subtitle: most == null ? null : 'Videos can be up to $most seconds.',
         confirm: 'Post');
     if (v == null || !mounted) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    final out = await fitForSending(context, bytes, file.name);
+    if (out == null || !mounted) return;
     await post(() async => StatusRepository.postStatus(FormData.fromMap({
-          'file': MultipartFile.fromBytes(await file.readAsBytes(),
-              filename: file.name),
+          'file': MultipartFile.fromBytes(out.bytes, filename: out.name),
           if (v[0].isNotEmpty) 'caption': v[0],
         })));
   }
@@ -467,6 +472,11 @@ class _StatusViewerState extends State<StatusViewer>
   }
 
   Future<void> playVideo(String link, int mine) async {
+    if (!playsInside) {
+      await playOutside(link);
+      if (mine == turn && mounted) runClock(const Duration(seconds: 15));
+      return;
+    }
     final made = VideoPlayerController.networkUrl(Uri.parse(link));
     try {
       await made.initialize();

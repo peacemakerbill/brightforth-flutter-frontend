@@ -2,6 +2,7 @@
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/compress/compressor.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
 import '../../../../core/editor/video_edit.dart';
@@ -127,13 +128,16 @@ class _StoriesState extends State<Stories> {
           if (made != null) await send(pictureStatus(made));
         });
       }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final out = await fitForSending(context, bytes, file.name);
+      if (out == null || !mounted) return;
       final caption = await askForm(
           context, 'New story', [PanelField('Caption (optional)')],
           confirm: 'Post');
       if (caption == null) return;
       body = FormData.fromMap({
-        'file': MultipartFile.fromBytes(await file.readAsBytes(),
-            filename: file.name),
+        'file': MultipartFile.fromBytes(out.bytes, filename: out.name),
         if (caption[0].isNotEmpty) 'caption': caption[0],
       });
     }

@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 import '../ui/ui.dart';
+import 'play_outside.dart';
 
 /// A video in a post. It loads when it is first played, with a play button, a progress bar and sound control.
 class PostVideo extends StatefulWidget {
@@ -18,6 +19,7 @@ class _PostVideoState extends State<PostVideo> {
   bool failed = false;
 
   Future<void> toggle() async {
+    if (!playsInside) return playOutside(widget.url);
     if (controller == null) {
       setState(() => loading = true);
       final made = VideoPlayerController.networkUrl(Uri.parse(widget.url));

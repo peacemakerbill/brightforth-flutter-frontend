@@ -122,7 +122,10 @@ enum Tool { pen, marker, neon, eraser, line, arrow, box, oval }
 
 /// A line or shape drawn by hand. Points are fractions of the canvas, the width is a fraction of its width.
 class Stroke {
-  Stroke(this.tool, this.color, this.width, this.points);
+  Stroke(this.tool, this.color, this.width, this.points, {this.from, this.to});
+
+  /// The part of a video this shows for, in seconds. Null for all of it.
+  final double? from, to;
   final Tool tool;
   final Color color;
   final double width;
@@ -142,7 +145,12 @@ class Item {
       this.align = TextAlign.center,
       this.at = const Offset(0.5, 0.5),
       this.scale = 1,
-      this.angle = 0});
+      this.angle = 0,
+      this.from,
+      this.to});
+
+  /// The part of a video this shows for, in seconds. Null for all of it.
+  double? from, to;
   String text;
   final bool sticker;
   Color color;
@@ -166,7 +174,9 @@ class Item {
       align: align,
       at: at,
       scale: scale,
-      angle: angle);
+      angle: angle,
+      from: from,
+      to: to);
 
   TextPainter painter(double unit) {
     final size = unit * (sticker ? 0.18 : 0.07) * scale;
@@ -299,9 +309,12 @@ class Edit {
 Size turned(Size s, int quarters) => quarters.isOdd ? s.flipped : s;
 
 /// Draws the whole edit into a canvas of [size]. [image] is null for a design that starts from colours only.
-/// [ground] is false for a video, where only what sits on top of the frame is wanted.
+/// [ground] is false for a video, where only what sits on top of the frame is wanted. [shows] picks the words and
+/// drawings by the time they are for, and [base] leaves out the colour wash and vignette when false.
 void paintEdit(Canvas canvas, Size size, ui.Image? image, Edit edit,
-    {bool ground = true}) {
+    {bool ground = true,
+    bool base = true,
+    bool Function(double? from, double? to)? shows}) {
   final r = Offset.zero & size;
   canvas.save();
   canvas.clipRect(r);
@@ -313,10 +326,10 @@ void paintEdit(Canvas canvas, Size size, ui.Image? image, Edit edit,
     }
   }
   final wash = edit.wash;
-  if (wash != null) {
+  if (base && wash != null) {
     canvas.drawRect(r, Paint()..shader = wash.shader(r, wash.opacity));
   }
-  if (edit.adjust.vignette > 0) {
+  if (base && edit.adjust.vignette > 0) {
     canvas.drawRect(
         r,
         Paint()
@@ -331,10 +344,15 @@ void paintEdit(Canvas canvas, Size size, ui.Image? image, Edit edit,
   // The eraser removes drawing only, so drawing gets its own layer.
   canvas.saveLayer(r, Paint());
   for (final s in edit.strokes) {
+    // The eraser works on whatever it was drawn over.
+    if (s.tool != Tool.eraser && shows != null && !shows(s.from, s.to)) {
+      continue;
+    }
     paintStroke(canvas, size, s);
   }
   canvas.restore();
   for (final item in edit.items) {
+    if (shows != null && !shows(item.from, item.to)) continue;
     paintItem(canvas, size, item);
   }
   canvas.restore();
@@ -484,9 +502,12 @@ void paintItem(Canvas canvas, Size size, Item item) {
 
 /// Draws the edit into an image of [size] and returns it as PNG bytes.
 Future<List<int>> renderPng(Size size, ui.Image? image, Edit edit,
-    {bool ground = true}) async {
+    {bool ground = true,
+    bool base = true,
+    bool Function(double? from, double? to)? shows}) async {
   final recorder = ui.PictureRecorder();
-  paintEdit(Canvas(recorder), size, image, edit, ground: ground);
+  paintEdit(Canvas(recorder), size, image, edit,
+      ground: ground, base: base, shows: shows);
   final made = await recorder
       .endRecording()
       .toImage(size.width.round(), size.height.round());

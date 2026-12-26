@@ -528,7 +528,13 @@ class DrawPanel extends StatelessWidget {
       required this.onTool,
       required this.onColor,
       required this.onWidth,
-      required this.onClear});
+      required this.onClear,
+      this.when,
+      this.onWhen});
+
+  /// For a video, the time new drawing is given.
+  final String? when;
+  final VoidCallback? onWhen;
   final Tool tool;
   final Color color;
   final double width;
@@ -560,6 +566,11 @@ class DrawPanel extends StatelessWidget {
                   onPressed: () => onTool(t.key),
                   icon: Icon(t.value.$1)),
             TextButton(onPressed: onClear, child: Text('Clear')),
+            if (when != null)
+              TextButton.icon(
+                  onPressed: onWhen,
+                  icon: Icon(Icons.schedule, size: 18),
+                  label: Text(when!)),
           ]),
         ),
         Swatches(chosen: color, onPick: onColor),

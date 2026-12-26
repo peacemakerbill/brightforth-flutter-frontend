@@ -3,11 +3,13 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'canvas.dart';
 import 'controls.dart';
 import 'video_controls.dart';
+import 'video_edit.dart';
 
 /// What the editor hands back.
 class Edited {
@@ -75,7 +77,7 @@ class PhotoEditor extends StatefulWidget {
   State<PhotoEditor> createState() => _PhotoEditorState();
 }
 
-enum Mode { trim, sound, crop, filters, adjust, colours, draw, text, stickers }
+enum Mode { trim, clips, sound, crop, filters, adjust, colours, draw, text, stickers }
 
 class _PhotoEditorState extends State<PhotoEditor> {
   Edit edit = Edit();
@@ -101,7 +103,21 @@ class _PhotoEditorState extends State<PhotoEditor> {
   double position = 0;
   Timer? player;
 
-  Clip? get clip => widget.clip;
+  Clip? clip;
+
+  /// Set once pieces have been joined or cut, after which the original file is no longer the answer.
+  bool rebuilt = false;
+  bool joining = false;
+  final sound = PreviewSound();
+  final watch = Stopwatch();
+  double playedFrom = 0;
+
+  // The time window new drawing is given.
+  double? drawFrom, drawTo;
+
+  /// Whether something timed is on screen at the preview's position.
+  bool shown(double? from, double? to) =>
+      from == null || to == null || position >= from && position <= to;
 
   /// The picture being drawn: the photo, or the video frame at the current position.
   ui.Image? get picture {
@@ -128,6 +144,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
   @override
   void initState() {
     super.initState();
+    clip = widget.clip;
     final c = clip;
     if (c != null) {
       mode = Mode.trim;
@@ -145,6 +162,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
   @override
   void dispose() {
     player?.cancel();
+    sound.dispose();
     for (final f in clip?.frames ?? const <ui.Image>[]) {
       f.dispose();
     }
@@ -153,24 +171,54 @@ class _PhotoEditorState extends State<PhotoEditor> {
     super.dispose();
   }
 
+  void stop() {
+    if (player == null) return;
+    player!.cancel();
+    player = null;
+    watch.stop();
+    sound.stop();
+  }
+
+  /// Starts playing from [at], sound and all.
+  void playFrom(double at) {
+    playedFrom = at;
+    position = at;
+    watch
+      ..reset()
+      ..start();
+    sound.start(clip!, edit, at);
+  }
+
   void play() {
     if (player != null) {
-      setState(() {
-        player!.cancel();
-        player = null;
-      });
+      setState(stop);
       return;
     }
     setState(() {
-      player = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final inside = position > edit.start && position < edit.end - 0.2;
+      playFrom(inside
+          ? position
+          : edit.reverse
+              ? edit.end - 0.01
+              : edit.start);
+      player = Timer.periodic(const Duration(milliseconds: 80), (_) {
         setState(() {
-          final step = 0.1 * edit.speed;
-          position += edit.reverse ? -step : step;
-          if (position >= edit.end) position = edit.start;
-          if (position < edit.start) position = edit.end - 0.01;
+          final gone = watch.elapsedMilliseconds / 1000 * edit.speed;
+          final at = edit.reverse ? playedFrom - gone : playedFrom + gone;
+          if (at >= edit.end || at < edit.start) {
+            playFrom(edit.reverse ? edit.end - 0.01 : edit.start);
+          } else {
+            position = at;
+          }
         });
       });
     });
+  }
+
+  String get timeLabel {
+    final into =
+        (position.clamp(edit.start, edit.end) - edit.start) / edit.speed;
+    return '${clock(into)} of ${clock((edit.end - edit.start) / edit.speed)}';
   }
 
   Widget playBar() => Padding(
@@ -181,9 +229,20 @@ class _PhotoEditorState extends State<PhotoEditor> {
               onPressed: play,
               icon: Icon(player == null ? Icons.play_arrow : Icons.pause)),
           SizedBox(width: 10),
-          Text(
-              '${clock((edit.end - edit.start) / edit.speed)} long. The preview has no sound.',
+          Text(timeLabel,
               style: TextStyle(fontSize: 12, color: Colors.white60)),
+          SizedBox(width: 8),
+          SizedBox(
+              width: 200,
+              child: Slider(
+                  min: edit.start,
+                  max: math.max(edit.start + 0.1, edit.end),
+                  value: position.clamp(
+                      edit.start, math.max(edit.start + 0.1, edit.end)),
+                  onChanged: (v) => setState(() {
+                        stop();
+                        position = v;
+                      }))),
         ]),
       );
 
@@ -197,6 +256,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   /// Keeps the state from before a change, for undo.
   void remember() {
+    stop();
     past.add(edit.copy());
     if (past.length > 60) past.removeAt(0);
     future.clear();
@@ -209,6 +269,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   void step(List<Edit> from, List<Edit> to) {
     if (from.isEmpty) return;
+    stop();
     setState(() {
       to.add(edit.copy());
       edit = from.removeLast();
@@ -238,6 +299,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   Item? itemAt(Offset p, Size size) {
     for (final i in edit.items.reversed) {
+      if (clip != null && !shown(i.from, i.to)) continue;
       if (i.hit(p, size)) return i;
     }
     return null;
@@ -252,7 +314,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
       if (d.pointerCount > 1) return;
       setState(() {
         remember();
-        stroke = Stroke(tool, ink, width, [part(d.localFocalPoint, size)]);
+        stroke = Stroke(tool, ink, width, [part(d.localFocalPoint, size)],
+            from: drawFrom, to: drawTo);
         edit.strokes.add(stroke!);
       });
       return;
@@ -326,14 +389,16 @@ class _PhotoEditorState extends State<PhotoEditor> {
               onTapUp: (d) {
                 if (mode == Mode.draw) {
                   change(() => edit.strokes.add(Stroke(
-                      tool, ink, width, [part(d.localPosition, size)])));
+                      tool, ink, width, [part(d.localPosition, size)],
+                      from: drawFrom, to: drawTo)));
                 } else {
                   tap(d.localPosition, size);
                 }
               },
               child: CustomPaint(
                   size: size,
-                  painter: _Live(picture, edit, selected)),
+                  painter: _Live(picture, edit, selected,
+                      shows: clip == null ? null : shown)),
             ),
           ),
         );
@@ -428,8 +493,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
     setState(() {
       saving = true;
       selected = null;
-      player?.cancel();
-      player = null;
+      stop();
     });
     if (clip != null) return finishVideo(clip!);
     try {
@@ -466,33 +530,65 @@ class _PhotoEditorState extends State<PhotoEditor> {
       return;
     }
     // Nothing changed and nothing to cut: the video goes as it is.
-    if (past.isEmpty && c.seconds <= c.most + 0.5) {
+    if (!rebuilt &&
+        past.isEmpty &&
+        c.seconds <= c.most + 0.5 &&
+        c.original.length <= c.mostBytes) {
       Navigator.pop(context, Edited(c.original, c.name, words));
       return;
     }
     try {
+      final w = oriented.width * edit.crop.width;
+      final h = oriented.height * edit.crop.height;
+      final k = math.min(1.0, 1280 / math.max(w, h));
+      final size = Size(w * k, h * k);
+
       Uint8List? overlay;
       if (edit.wash != null ||
           edit.adjust.vignette > 0 ||
-          edit.strokes.isNotEmpty ||
-          edit.items.isNotEmpty) {
-        final w = oriented.width * edit.crop.width;
-        final h = oriented.height * edit.crop.height;
-        final k = math.min(1.0, 1280 / math.max(w, h));
-        overlay = Uint8List.fromList(await renderPng(
-            Size(w * k, h * k), null, edit,
-            ground: false));
+          edit.strokes.any((s) => s.from == null) ||
+          edit.items.any((i) => i.from == null)) {
+        overlay = Uint8List.fromList(await renderPng(size, null, edit,
+            ground: false, shows: (from, to) => from == null));
       }
-      final bytes = await c.render(edit, overlay);
+
+      // One picture for each different time window, timed against the finished video.
+      final windows = <(double, double)>{
+        for (final i in edit.items)
+          if (i.from != null) (i.from!, i.to!),
+        for (final s in edit.strokes)
+          if (s.from != null && s.tool != Tool.eraser) (s.from!, s.to!),
+      };
+      final length = (edit.end - edit.start) / edit.speed;
+      final layers = <Uint8List>[];
+      final times = <String>[];
+      for (final (from, to) in windows) {
+        var a = ((from - edit.start) / edit.speed).clamp(0.0, length);
+        var b = ((to - edit.start) / edit.speed).clamp(0.0, length);
+        if (b - a < 0.05) continue;
+        if (edit.reverse) (a, b) = (length - b, length - a);
+        layers.add(Uint8List.fromList(await renderPng(size, null, edit,
+            ground: false,
+            base: false,
+            shows: (f, t) => f == from && t == to)));
+        times.add('${a.toStringAsFixed(3)}-${b.toStringAsFixed(3)}');
+      }
+      if (layers.length > 20) {
+        if (!mounted) return;
+        setState(() => saving = false);
+        return say('Use up to 20 different times for words and drawings.');
+      }
+
+      final bytes = await c.render(edit, overlay, layers, times.join(';'));
       if (!mounted) return;
       final dot = c.name.lastIndexOf('.');
       final base = dot > 0 ? c.name.substring(0, dot) : c.name;
-      Navigator.pop(context, Edited(bytes, '$base.mp4', words));
+      Navigator.pop(context,
+          Edited(bytes, '$base.${c.gif ? 'gif' : 'mp4'}', words));
     } catch (e) {
       if (!mounted) return;
       setState(() => saving = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(serverMessage(e))));
+      say(serverMessage(e));
     }
   }
 
@@ -537,7 +633,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
               icon: Icon(Icons.restart_alt)),
           Spacer(),
           FilledButton(
-              onPressed: saving ? null : finish,
+              onPressed: saving || joining ? null : finish,
               child: saving
                   ? SizedBox(
                       width: 18,
@@ -547,9 +643,143 @@ class _PhotoEditorState extends State<PhotoEditor> {
         ]),
       );
 
+  Future<void> timeItem(Item item) async {
+    setState(stop);
+    final w = await pickWindow(context,
+        title: 'When it shows',
+        start: edit.start,
+        end: edit.end,
+        from: item.from,
+        to: item.to);
+    if (w == null || !mounted) return;
+    change(() {
+      item
+        ..from = w.$1
+        ..to = w.$2;
+      if (w.$1 != null) position = w.$1! + 0.01;
+    });
+  }
+
+  Future<void> timeDrawing() async {
+    setState(stop);
+    final w = await pickWindow(context,
+        title: 'When new drawing shows',
+        start: edit.start,
+        end: edit.end,
+        from: drawFrom,
+        to: drawTo);
+    if (w == null || !mounted) return;
+    setState(() {
+      drawFrom = w.$1;
+      drawTo = w.$2;
+      if (drawFrom != null) position = drawFrom! + 0.01;
+    });
+  }
+
+  /// Swaps in a joined or shortened video. [moved] says where a time in the old one now falls.
+  void replace(Clip next, double Function(double) moved) {
+    for (final f in clip!.frames) {
+      f.dispose();
+    }
+    clip = next;
+    rebuilt = true;
+    position = 0;
+    drawFrom = drawTo = null;
+    past.clear();
+    future.clear();
+    selected = null;
+    edit.start = 0;
+    edit.end = next.most;
+    for (final i in edit.items) {
+      if (i.from != null) {
+        i
+          ..from = moved(i.from!)
+          ..to = moved(i.to!);
+      }
+    }
+    edit.strokes = [
+      for (final s in edit.strokes)
+        s.from == null
+            ? s
+            : Stroke(s.tool, s.color, s.width, s.points,
+                from: moved(s.from!), to: moved(s.to!))
+    ];
+  }
+
+  Future<void> joinWith(bool before) async {
+    setState(stop);
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'Videos', extensions: ['mp4', 'mov', 'webm', 'm4v'])
+    ]);
+    if (file == null || !mounted) return;
+    setState(() => joining = true);
+    try {
+      if (await file.length() > 500 * 1024 * 1024) {
+        throw const TooBig('Each video can be up to 500 MB');
+      }
+      final now = clip!;
+      final added = await now.open(await file.readAsBytes(), file.name);
+      final extra = added.seconds;
+      for (final f in added.frames) {
+        f.dispose();
+      }
+      final mine = '${now.job}:0:0', theirs = '${added.job}:0:0';
+      final joined =
+          await now.assemble(before ? '$theirs;$mine' : '$mine;$theirs');
+      if (!mounted) return;
+      setState(() => replace(joined, (t) => before ? t + extra : t));
+    } catch (e) {
+      if (mounted) say(serverMessage(e));
+    }
+    if (mounted) setState(() => joining = false);
+  }
+
+  Future<void> cutOut() async {
+    setState(stop);
+    final now = clip!;
+    final w = await pickWindow(context,
+        title: 'Cut out this part',
+        start: 0,
+        end: now.seconds,
+        from: now.seconds / 3,
+        to: now.seconds * 2 / 3,
+        whole: false);
+    if (w == null || !mounted) return;
+    final a = w.$1!, b = w.$2!;
+    if (a < 0.1 && b > now.seconds - 0.1) return say('Something has to stay');
+    setState(() => joining = true);
+    try {
+      final parts = [
+        if (a >= 0.1) '${now.job}:0:$a',
+        if (b < now.seconds - 0.1) '${now.job}:$b:0',
+      ].join(';');
+      final made = await now.assemble(parts);
+      if (!mounted) return;
+      setState(() => replace(
+          made,
+          (t) => t <= a
+              ? t
+              : t >= b
+                  ? t - (b - a)
+                  : a));
+    } catch (e) {
+      if (mounted) say(serverMessage(e));
+    }
+    if (mounted) setState(() => joining = false);
+  }
+
+  void say(String words) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(words)));
+
   Widget selectedBar() {
     final item = selected!;
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (clip != null)
+        IconButton(
+            tooltip: 'When it shows',
+            color: item.from == null ? null : editorAccent,
+            onPressed: () => timeItem(item),
+            icon: Icon(Icons.schedule)),
       if (!item.sticker)
         IconButton(
             tooltip: 'Edit words',
@@ -610,6 +840,12 @@ class _PhotoEditorState extends State<PhotoEditor> {
               position = seek ?? position.clamp(edit.start, edit.end);
             }),
           ),
+        Mode.clips => ClipsPanel(
+            seconds: clip!.seconds,
+            busy: joining,
+            onAdd: joinWith,
+            onRemove: cutOut,
+          ),
         Mode.sound => SoundPanel(
             sound: clip!.sound,
             edit: edit,
@@ -659,6 +895,12 @@ class _PhotoEditorState extends State<PhotoEditor> {
             onClear: edit.strokes.isEmpty
                 ? null
                 : () => change(() => edit.strokes = []),
+            when: clip == null
+                ? null
+                : drawFrom == null
+                    ? 'Whole video'
+                    : '${clock(drawFrom!)} to ${clock(drawTo!)}',
+            onWhen: timeDrawing,
           ),
         Mode.text => TextPanel(onAdd: () => addText()),
         Mode.stickers => StickerPanel(onPick: addSticker),
@@ -666,6 +908,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   static const _modes = <Mode, (IconData, String)>{
     Mode.trim: (Icons.content_cut, 'Trim'),
+    Mode.clips: (Icons.video_library_outlined, 'Clips'),
     Mode.sound: (Icons.music_note_outlined, 'Sound'),
     Mode.crop: (Icons.crop, 'Crop'),
     Mode.filters: (Icons.auto_awesome_outlined, 'Filters'),
@@ -680,7 +923,10 @@ class _PhotoEditorState extends State<PhotoEditor> {
         scrollDirection: Axis.horizontal,
         child: Row(children: [
           for (final m in _modes.entries)
-            if (clip != null || (m.key != Mode.trim && m.key != Mode.sound))
+            if (m.key == Mode.trim
+                ? clip != null
+                : (m.key != Mode.clips && m.key != Mode.sound) ||
+                    clip != null && !clip!.gif)
             InkWell(
               onTap: () => setState(() {
                 mode = m.key;
@@ -753,7 +999,8 @@ class _PhotoEditorState extends State<PhotoEditor> {
 }
 
 class _Live extends CustomPainter {
-  _Live(this.image, this.edit, this.selected, {this.frame});
+  _Live(this.image, this.edit, this.selected, {this.frame, this.shows});
+  final bool Function(double?, double?)? shows;
   final ui.Image? image;
   final Edit edit;
   final Item? selected;
@@ -763,7 +1010,7 @@ class _Live extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    paintEdit(canvas, size, image, edit);
+    paintEdit(canvas, size, image, edit, shows: shows);
     final f = frame;
     if (f != null) {
       final r = Rect.fromLTWH(f.left * size.width, f.top * size.height,

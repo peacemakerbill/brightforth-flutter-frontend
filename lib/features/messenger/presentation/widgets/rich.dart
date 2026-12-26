@@ -8,6 +8,7 @@ import 'package:record/record.dart';
 import 'package:video_player/video_player.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/widgets/play_outside.dart';
 import '../../data/repositories/chat_repository.dart';
 
 /// Tap to start recording a voice note, tap again to send it.
@@ -134,6 +135,7 @@ class _VideoBubbleState extends State<VideoBubble> {
   VideoPlayerController? controller;
 
   Future<void> toggle() => attempt(context, () async {
+        if (!playsInside) return playOutside(widget.url);
         var c = controller;
         if (c == null) {
           c = VideoPlayerController.networkUrl(Uri.parse(widget.url));

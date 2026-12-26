@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/compress/compressor.dart';
 import '../../../../core/intents.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/soft_card.dart';
@@ -151,6 +152,9 @@ class QuickTiles extends StatelessWidget {
         tile(Icons.auto_awesome_outlined, 'Ask AI',
             () => openTab.value = 'AI'),
         tile(Icons.groups_outlined, 'People', () => openTab.value = 'Social'),
+      ]),
+      Row(children: [
+        tile(Icons.compress, 'Compress a file', () => pickAndCompress(context)),
       ]),
     ]);
   }

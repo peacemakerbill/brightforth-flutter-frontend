@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import '../compress/compressor.dart';
 import '../editor/photo_editor.dart';
 import '../editor/video_edit.dart';
 import 'api.dart';
@@ -21,7 +22,6 @@ class Uploaded {
 /// Pictures, GIFs and videos for posts and campaigns. They are stored by the social service and shown by their address.
 class Media {
   static const mostBytes = 5 * 1024 * 1024;
-  static const mostVideoBytes = 60 * 1024 * 1024;
 
   /// The address of a picture or video, from the id the upload gave back.
   static String url(Object? id) => '$social/media/$id';
@@ -74,22 +74,43 @@ class Media {
     if (file == null) return null;
     final bytes = await file.readAsBytes();
     final isGif = file.name.toLowerCase().endsWith('.gif');
+    if (context != null && isGif) {
+      if (!context.mounted) return null;
+      final made = await openVideoEditor(context, file, done: 'Add');
+      if (made == null) return null;
+      final res = await _send(XFile(made.name), made.bytes, made.name);
+      return Uploaded(res['id'] as String, 'gif');
+    }
     if (context != null && !isGif) {
       if (bytes.length > mostSourceBytes) {
         throw const _Refused('That picture is bigger than 30 MB');
       }
       if (!context.mounted) return null;
+      final most = await uploadLimit();
+      if (!context.mounted) return null;
       final made = await openPhotoEditor(context,
-          source: bytes, name: file.name, shape: shape, done: 'Add');
+          source: bytes,
+          name: file.name,
+          shape: shape,
+          done: 'Add',
+          mostBytes: most < mostBytes ? most : mostBytes);
       if (made == null) return null;
       final res =
           await _send(XFile(made.name), made.bytes, made.name);
       return Uploaded(res['id'] as String, 'image');
     }
-    if (bytes.length > mostBytes) {
-      throw const _Refused('That picture is bigger than 5 MB');
+    var out = Packed(bytes, file.name);
+    final limit = await uploadLimit();
+    final most = limit < mostBytes ? limit : mostBytes;
+    if (bytes.length > most) {
+      if (context == null || !context.mounted) {
+        throw _Refused('That picture is bigger than ${sizeText(most)}');
+      }
+      final made = await showCompressor(context, out, limit: most);
+      if (made == null) return null;
+      out = made;
     }
-    final res = await _send(file, bytes);
+    final res = await _send(XFile(out.name), out.bytes, out.name);
     return Uploaded(res['id'] as String, isGif ? 'gif' : 'image');
   }
 
@@ -100,15 +121,17 @@ class Media {
       XTypeGroup(label: 'Videos', extensions: ['mp4', 'mov', 'webm'])
     ]);
     if (file == null) return null;
-    if (await file.length() > mostVideoBytes) {
-      throw const _Refused('That video is bigger than 60 MB');
+    final limit = await uploadLimit();
+    if (context == null && await file.length() > limit) {
+      throw _Refused('That video is bigger than ${sizeText(limit)}');
     }
     if (context != null) {
       if (!context.mounted) return null;
       final made = await openVideoEditor(context, file, done: 'Add');
-      if (made == null) return null;
-      final res =
-          await _send(XFile(made.name), made.bytes, made.name);
+      if (made == null || !context.mounted) return null;
+      final out = await fitForSending(context, made.bytes, made.name);
+      if (out == null) return null;
+      final res = await _send(XFile(out.name), out.bytes, out.name);
       return Uploaded(res['id'] as String, 'video');
     }
     final res = await _send(file, await file.readAsBytes());

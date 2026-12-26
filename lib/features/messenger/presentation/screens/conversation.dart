@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/compress/compressor.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
 import '../../../../core/editor/video_edit.dart';
@@ -318,7 +319,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       name = made.name;
       bytes = made.bytes;
     } else if (isEditableVideo(name) &&
-        bytes.length <= 60 * 1024 * 1024) {
+        bytes.length <= 500 * 1024 * 1024) {
       if (!mounted) return;
       try {
         final made = await openVideoEditor(context, file, done: 'Send');
@@ -330,11 +331,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
         return;
       }
     }
+    if (!mounted) return;
+    final out =
+        await fitForSending(context, Uint8List.fromList(bytes), name);
+    if (out == null || !mounted) return;
     setState(() => sending = true);
     try {
       final form = FormData.fromMap({
         'chatId': widget.chatId,
-        'file': MultipartFile.fromBytes(bytes, filename: name),
+        'file': MultipartFile.fromBytes(out.bytes, filename: out.name),
       });
       final up = await ChatRepository.postAttachments(form);
       final body = {
