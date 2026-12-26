@@ -9,6 +9,7 @@ import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/wallet_repository.dart';
+import 'activity_detail.dart';
 import 'business_form.dart';
 import 'extras.dart';
 import 'gateways.dart';
@@ -1096,7 +1097,7 @@ class _BalanceState extends State<_Balance> {
             _heading('Recent activity',
                 trailing: TextButton(
                     onPressed: widget.onSeeAll, child: const Text('See all'))),
-            _Recent(key: ValueKey('$tick-$balance'), onTap: widget.onSeeAll),
+            _Recent(key: ValueKey('$tick-$balance'), onChanged: refresh),
             _heading('Payment gateways'),
             _Group([
               _Row(Icons.link, 'Connect your accounts', _gatewaySummary,
@@ -1168,6 +1169,8 @@ Future<List<Map<String, dynamic>>> _loadActivity() async {
     rows.add({
       'kind': 'deposit',
       'id': d['id'],
+      'raw': d,
+      'provider': _providerName(d['provider'], _depositMethods),
       'title': 'Deposit by ${_providerName(d['provider'], _depositMethods)}',
       'amount': d['amount'],
       'status': d['status'],
@@ -1179,9 +1182,11 @@ Future<List<Map<String, dynamic>>> _loadActivity() async {
     rows.add({
       'kind': 'withdrawal',
       'id': d['id'],
+      'raw': d,
+      'provider': _providerName(d['provider'], _withdrawMethods),
       'title':
           'Withdrawal to ${_providerName(d['provider'], _withdrawMethods)}',
-      'amount': d['totalDebited'] ?? d['amount'],
+      'amount': d['totalDebitedUsd'] ?? d['totalDebited'] ?? d['amount'],
       'status': d['status'],
       'at': d['createdAt'],
       'note': d['failureReason'],
@@ -1191,6 +1196,7 @@ Future<List<Map<String, dynamic>>> _loadActivity() async {
     final sent = t['direction'] == 'SENT';
     rows.add({
       'kind': 'transfer',
+      'raw': t,
       'title': sent
           ? 'Sent to ${t['recipientEmail']}'
           : 'Received from ${t['senderEmail']}',
@@ -1314,46 +1320,9 @@ class _ActivityState extends State<_Activity> {
             (status == 'all' || _statusClass(r['status']) == status) &&
             (cutoff == null ||
                 (DateTime.tryParse('${r['at']}')?.isAfter(cutoff) ?? false)) &&
-            matchesSearch(r, query))
+            matchesSearch({...r}..remove('raw'), query))
           r,
     ];
-  }
-
-  /// A payment that is still waiting can be checked with its provider, and a deposit nobody paid can be cancelled.
-  Future<void> _manage(Map<String, dynamic> r) async {
-    final deposit = r['kind'] == 'deposit';
-    final choice = await pickOne<String>(
-        context,
-        'This payment',
-        [
-          PickOption<String>('check', 'Check with the provider',
-              subtitle: 'Asks what happened to this payment',
-              icon: Icons.refresh),
-          if (deposit)
-            PickOption<String>('cancel', 'Cancel this deposit',
-                subtitle: 'Only if you did not pay it',
-                icon: Icons.close,
-                danger: true),
-        ],
-        icon: Icons.receipt_long_outlined);
-    if (choice == null || !mounted) return;
-    await attempt(context, () async {
-      final id = r['id'];
-      final Map<String, dynamic> o;
-      if (choice == 'cancel') {
-        o = await WalletRepository.postCancelDeposit(id);
-      } else if (deposit) {
-        o = await WalletRepository.postReconcileDeposit(id);
-      } else {
-        o = await WalletRepository.postReconcileWithdrawal(id);
-      }
-      final url = (o['actionUrl'] ?? '').toString();
-      if (url.startsWith('http')) {
-        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-      }
-      if (mounted) toast(context, (o['message'] ?? 'Checked').toString());
-      await load();
-    });
   }
 
   Widget list(List<Map<String, dynamic>> items) {
@@ -1378,7 +1347,8 @@ class _ActivityState extends State<_Activity> {
           r['id'] != null &&
           r['kind'] != 'transfer';
       children.add(_ActivityTile(r,
-          waiting: waiting, onTap: waiting ? () => _manage(r) : null));
+          waiting: waiting,
+          onTap: () => showActivityDetail(context, r, onChanged: load)));
       children
           .add(Divider(height: 1, thickness: 1, indent: 74, color: inkLine));
     }
@@ -1879,8 +1849,8 @@ class _ActivityTile extends StatelessWidget {
 
 /// The last few payments, shown on the wallet page itself.
 class _Recent extends StatefulWidget {
-  const _Recent({super.key, required this.onTap});
-  final VoidCallback onTap;
+  const _Recent({super.key, required this.onChanged});
+  final Future<void> Function() onChanged;
   @override
   State<_Recent> createState() => _RecentState();
 }
@@ -1915,7 +1885,9 @@ class _RecentState extends State<_Recent> {
           return _Group([
             for (final r in list.take(4))
               _ActivityTile(Map<String, dynamic>.from(r as Map),
-                  onTap: widget.onTap),
+                  onTap: () => showActivityDetail(
+                      context, Map<String, dynamic>.from(r),
+                      onChanged: widget.onChanged)),
           ]);
         },
       );
