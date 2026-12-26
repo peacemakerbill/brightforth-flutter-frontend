@@ -170,6 +170,13 @@ class Api {
       (await _dio.get(url, options: await _opts())).data;
   static Future<dynamic> post(String url, Object? body, {String? key}) async =>
       (await _dio.post(url, data: body, options: await _opts(key))).data;
+  /// For answers that take a while to prepare, such as the assistant's.
+  static Future<dynamic> postSlow(String url, Object? body) async =>
+      (await _dio.post(url,
+              data: body,
+              options: (await _opts())
+                  .copyWith(receiveTimeout: const Duration(minutes: 5))))
+          .data;
   static Future<dynamic> put(String url, [Object? body]) async =>
       (await _dio.put(url, data: body, options: await _opts())).data;
   static Future<dynamic> delete(String url) async =>

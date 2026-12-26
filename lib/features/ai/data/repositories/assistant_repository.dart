@@ -5,5 +5,15 @@ class AssistantRepository {
   static Future<dynamic> getStatus() => Api.get('$ai/ai/status');
 
   static Future<dynamic> postChat(Object? body) =>
-      Api.post('$ai/ai/chat', body);
+      Api.postSlow('$ai/ai/chat', body);
+
+  static Future<dynamic> getThemes() => Api.get('$ai/ai/themes');
+
+  static Future<List<int>> getFile(String id) => Api.bytes('$ai/ai/files/$id');
+
+  static Future<dynamic> postRestyle(String id, Object? body) =>
+      Api.post('$ai/ai/files/$id/restyle', body);
+
+  static Future<dynamic> postEmail(Object? body) =>
+      Api.postSlow('$ai/ai/emails', body);
 }

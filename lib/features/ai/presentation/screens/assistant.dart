@@ -5,12 +5,26 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/assistant_repository.dart';
+import '../widgets/artifacts.dart';
+import '../../../../core/ui/panels.dart';
 
 class _Turn {
-  _Turn(this.mine, this.text, {this.failed = false});
+  _Turn(this.mine, this.text,
+      {this.failed = false, List<Map>? files, List<Map>? emails})
+      : files = files ?? [],
+        emails = emails ?? [];
   final bool mine;
   final String text;
   final bool failed;
+  final List<Map> files, emails;
+
+  /// What the assistant is told it said, so a later message can refer to a file it made.
+  String get history {
+    final said = text.length > 11000 ? text.substring(0, 11000) : text;
+    if (files.isEmpty) return said;
+    final made = files.map((f) => '${f['name']} (id ${f['id']})').join(', ');
+    return '$said\n[Files made: $made]';
+  }
 }
 
 /// A starting point on an empty chat. It either sends at once or leaves the start of a sentence to finish.
@@ -21,12 +35,15 @@ class _Idea {
 }
 
 const _ideas = [
-  _Idea('How do I start a funding campaign?',
-      'How do I start a funding campaign on Brightforth?'),
+  _Idea('Check my wallet balance', 'What is my wallet balance?'),
+  _Idea('PDF report of my activity',
+      'Make me a PDF report of my wallet activity with a short summary.'),
+  _Idea('Excel of my deposits',
+      'Make me an Excel sheet of all my deposits.'),
+  _Idea('Email me a statement',
+      'Make a PDF statement of my activity for this month and draft an email to me with it attached.'),
   _Idea('Help me write my campaign story',
       'Help me write the story for my campaign. Ask me what you need to know first.'),
-  _Idea('How does my wallet work?',
-      'How does my Brightforth wallet work? How do I add money and send it?'),
   _Idea('Is this message a scam?', 'Is this message a scam? ', send: false),
   _Idea('Translate this', 'Translate this into Swahili: ', send: false),
 ];
@@ -34,6 +51,7 @@ const _ideas = [
 /// The chat is kept while the app is open, so switching to another tab and back does not lose it.
 final List<_Turn> _kept = [];
 String? _keptFor;
+String _theme = 'brightforth';
 
 /// Plain text with **bold**, headings and dash lists turned into something readable.
 List<InlineSpan> _spans(String text, TextStyle base) {
@@ -83,6 +101,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// Counts the chats started, so a late answer for a cleared chat is ignored.
   int chat = 0;
 
+  /// The looks a document can have, as the service lists them.
+  List<DocTheme> themes = [];
+
   bool get staff => const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
       .contains(Api.user['role']);
 
@@ -111,7 +132,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
       final s = await AssistantRepository.getStatus();
       if (!mounted) return;
       setState(() => state = s is Map && s['ready'] == true ? 'ready' : 'off');
-      if (state == 'ready') down();
+      if (state == 'ready') {
+        down();
+        loadThemes();
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -121,6 +145,30 @@ class _AssistantScreenState extends State<AssistantScreen> {
       }
     }
   }
+
+  Future<void> loadThemes() async {
+    try {
+      final list = await AssistantRepository.getThemes() as List;
+      if (mounted) {
+        setState(() => themes = [for (final t in list) DocTheme(t as Map)]);
+      }
+    } catch (_) {
+      // Without the list the chat still works; documents use the usual look.
+    }
+  }
+
+  Future<void> chooseTheme() => showPanel<void>(context,
+      title: 'Document style',
+      subtitle: 'Used for new files. You can also describe a look in the chat.',
+      icon: Icons.palette_outlined,
+      maxWidth: 560,
+      builder: (c) => ThemeChoices(
+          themes: themes,
+          chosen: _theme,
+          onPick: (v) {
+            setState(() => _theme = v);
+            Navigator.pop(c);
+          }));
 
   void down() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,16 +193,26 @@ class _AssistantScreenState extends State<AssistantScreen> {
       final history = [
         for (final t in turns)
           if (!t.failed)
-            {'role': t.mine ? 'user' : 'assistant', 'content': t.text}
+            {'role': t.mine ? 'user' : 'assistant', 'content': t.history}
       ];
-      final r = await AssistantRepository.postChat({'messages': history});
+      final r = await AssistantRepository.postChat(
+          {'messages': history, 'theme': _theme});
       if (!mounted || mine != chat) return;
       final answer = (r is Map ? r['answer'] : null)?.toString().trim() ?? '';
+      List<Map> maps(String key) => [
+            for (final x in ((r is Map ? r[key] : null) as List? ?? []))
+              Map.of(x as Map)
+          ];
+      final files = maps('files'), emails = maps('emails');
       setState(() => turns.add(_Turn(
           false,
           answer.isEmpty
-              ? 'I could not come up with an answer. Please try asking it another way.'
-              : answer)));
+              ? (files.isEmpty && emails.isEmpty
+                  ? 'I could not come up with an answer. Please try asking it another way.'
+                  : 'Here it is.')
+              : answer,
+          files: files,
+          emails: emails)));
     } catch (e) {
       if (mounted && mine == chat) {
         setState(() => turns.add(_Turn(false, Api.message(e), failed: true)));
@@ -197,10 +255,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       color: strong)),
-              Text('Ask about funding, your wallet, writing or scams',
+              Text('Your wallet, campaigns, reports and writing',
                   style: TextStyle(fontSize: 13, color: inkMuted)),
             ]),
           ),
+          if (themes.isNotEmpty)
+            IconButton(
+                tooltip: 'Document style',
+                onPressed: chooseTheme,
+                icon: const Icon(Icons.palette_outlined)),
           if (turns.isNotEmpty)
             TextButton.icon(
                 onPressed: newChat,
@@ -223,7 +286,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     fontSize: 22, fontWeight: FontWeight.w800, color: strong)),
             const SizedBox(height: 8),
             Text(
-                'I can explain how Brightforth works, help you write a campaign, check a message for scam signs and translate.',
+                'I can check your account, make PDF, Word, Excel and CSV reports, prepare emails, help with a campaign, spot scam signs and translate.',
                 textAlign: TextAlign.center,
                 style: TextStyle(height: 1.45, color: inkMuted)),
             const SizedBox(height: 22),
@@ -302,6 +365,29 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
+  Widget turn(_Turn t) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        bubble(t),
+        for (final f in t.files)
+          Align(
+              alignment: Alignment.centerLeft,
+              child: FileCard(
+                  file: f,
+                  themes: themes,
+                  onMade: (made) {
+                    if (mounted) setState(() => t.files.add(made));
+                    down();
+                  })),
+        for (final e in t.emails)
+          Align(
+              alignment: Alignment.centerLeft,
+              child: EmailCard(
+                  draft: e,
+                  onSent: () {
+                    if (mounted) setState(() {});
+                  })),
+      ]);
+
   Widget thinking() => Align(
         alignment: Alignment.centerLeft,
         child: Container(
@@ -318,7 +404,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 child:
                     CircularProgressIndicator(strokeWidth: 2, color: accent)),
             const SizedBox(width: 10),
-            Text('Thinking', style: TextStyle(color: inkMuted)),
+            Text('Working on it', style: TextStyle(color: inkMuted)),
           ]),
         ),
       );
@@ -331,7 +417,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       controller: scroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       itemCount: turns.length + (waiting ? 1 : 0),
-      itemBuilder: (c, i) => i == turns.length ? thinking() : bubble(turns[i]),
+      itemBuilder: (c, i) => i == turns.length ? thinking() : turn(turns[i]),
     );
   }
 
