@@ -13,6 +13,7 @@ import 'change_username.dart';
 import 'visibility.dart';
 import 'edit_details.dart';
 import 'sponsor.dart';
+import 'verify_identity.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../../core/widgets/sign_out.dart';
 import '../../../auth/presentation/screens/password.dart';
@@ -293,24 +294,8 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
   }
 
   Future<void> verify() async {
-    final type = await pickOne<String>(
-        context,
-        'Which document?',
-        [
-          for (final t in const {
-            'NATIONAL_ID': 'National ID',
-            'PASSPORT': 'Passport',
-            'DRIVING_LICENCE': 'Driving licence',
-          }.entries)
-            PickOption<String>(t.key, t.value, icon: Icons.badge_outlined)
-        ],
-        subtitle: 'Choose the one you will photograph.',
-        icon: Icons.verified_user_outlined);
-    if (type == null || !mounted) return;
-    await attempt(context, () async {
-      await submitKyc(context, type);
-      await refresh();
-    });
+    await verifyIdentity(context);
+    if (mounted) refresh();
   }
 
   Future<void> renameUser() async {

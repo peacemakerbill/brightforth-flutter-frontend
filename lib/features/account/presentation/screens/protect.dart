@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
@@ -7,7 +6,6 @@ import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../../admin/data/repositories/admin_repository.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
-import '../../data/repositories/kyc_repository.dart';
 
 /// Runs an action. If the server wants the password again first, asks for it and retries once.
 Future<void> confirmed(
@@ -56,42 +54,6 @@ Future<Map<String, String>?> _askProof(BuildContext context) {
       ],
     ),
   );
-}
-
-Future<String?> uploadKycFile(String label) async {
-  final file = await openFile(acceptedTypeGroups: [
-    XTypeGroup(
-      label: label,
-      extensions: const ['jpg', 'jpeg', 'png', 'pdf'],
-      mimeTypes: const ['image/jpeg', 'image/png', 'application/pdf'],
-      uniformTypeIdentifiers: const [
-        'public.jpeg',
-        'public.png',
-        'com.adobe.pdf'
-      ],
-    ),
-  ]);
-  if (file == null) return null;
-  return KycRepository.uploadKycDocuments(await file.readAsBytes());
-}
-
-Future<void> submitKyc(BuildContext context, String type) async {
-  final v = await ask(context, 'Verification', ['Document number']);
-  if (v == null || !context.mounted) return;
-  toast(context, 'Choose a photo or PDF of your document');
-  final document = await uploadKycFile('Document');
-  if (document == null || !context.mounted) return;
-  toast(context, 'Now choose a selfie');
-  final selfie = await uploadKycFile('Selfie');
-  if (selfie == null || !context.mounted) return;
-  await KycRepository.postKyc({
-    'idType': type,
-    'idNumber': v[0],
-    'country': Api.user['country'] ?? 'KE',
-    'documentUrl': document,
-    'selfieUrl': selfie,
-  });
-  if (context.mounted) toast(context, 'Submitted for review');
 }
 
 Future<void> viewKycFile(BuildContext context, dynamic userId, String kind) =>
