@@ -97,7 +97,6 @@ class _PhotoEditorState extends State<PhotoEditor> {
   Stroke? stroke;
   double startScale = 1, startAngle = 0;
   Offset lastFocal = Offset.zero;
-  int? corner;
 
   // Video preview: where playback is, in seconds of the original.
   double position = 0;
@@ -404,12 +403,49 @@ class _PhotoEditorState extends State<PhotoEditor> {
         );
       });
 
-  /// The whole turned picture with a frame to drag over the part to keep.
+  // What a crop drag has hold of, and where it began.
+  bool holdLeft = false,
+      holdTop = false,
+      holdRight = false,
+      holdBottom = false;
+  Offset grabbed = Offset.zero;
+  Rect began = Rect.zero;
+  MouseCursor cropCursor = SystemMouseCursors.basic;
+
+  static const _edge = 24.0;
+
+  /// The sides of the crop frame within reach of [at], a point on a picture drawn at [size].
+  (bool, bool, bool, bool) sidesAt(Offset at, Size size) {
+    final c = edit.crop;
+    final r = Rect.fromLTRB(c.left * size.width, c.top * size.height,
+        c.right * size.width, c.bottom * size.height);
+    if (!r.inflate(_edge).contains(at)) return (false, false, false, false);
+    // Never both of two opposite sides, however small the frame.
+    final dl = (at.dx - r.left).abs(), dr = (at.dx - r.right).abs();
+    final dt = (at.dy - r.top).abs(), db = (at.dy - r.bottom).abs();
+    return (
+      dl <= _edge && dl <= dr,
+      dt <= _edge && dt <= db,
+      dr <= _edge && dr < dl,
+      db <= _edge && db < dt,
+    );
+  }
+
+  MouseCursor cursorFor((bool, bool, bool, bool) s) {
+    final (l, t, r, b) = s;
+    if ((l && t) || (r && b)) return SystemMouseCursors.resizeUpLeftDownRight;
+    if ((r && t) || (l && b)) return SystemMouseCursors.resizeUpRightDownLeft;
+    if (l || r) return SystemMouseCursors.resizeLeftRight;
+    if (t || b) return SystemMouseCursors.resizeUpDown;
+    return SystemMouseCursors.move;
+  }
+
+  /// The whole turned picture with a frame whose sides and corners can each be dragged.
   Widget cropper() => LayoutBuilder(builder: (context, box) {
         final a = oriented.width / oriented.height;
-        var w = box.maxWidth - 48, h = w / a;
-        if (h > box.maxHeight - 40) {
-          h = box.maxHeight - 40;
+        var w = box.maxWidth - 64, h = w / a;
+        if (h > box.maxHeight - 76) {
+          h = box.maxHeight - 76;
           w = h * a;
         }
         final size = Size(math.max(1, w), math.max(1, h));
@@ -417,72 +453,93 @@ class _PhotoEditorState extends State<PhotoEditor> {
           ..crop = const Rect.fromLTWH(0, 0, 1, 1)
           ..items = []
           ..strokes = [];
-        return Center(
-          child: GestureDetector(
-            onPanStart: (d) {
-              remember();
-              final c = edit.crop;
-              final p = part(d.localPosition, size);
-              final corners = [
-                c.topLeft,
-                c.topRight,
-                c.bottomLeft,
-                c.bottomRight
-              ];
-              corner = null;
-              for (var i = 0; i < 4; i++) {
-                final gap = corners[i] - p;
-                if (Offset(gap.dx * size.width, gap.dy * size.height).distance <
-                    34) {
-                  corner = i;
-                }
-              }
+        const margin = Offset(_edge, _edge);
+        final kept =
+            '${(oriented.width * edit.crop.width).round()} x ${(oriented.height * edit.crop.height).round()}';
+        return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          MouseRegion(
+            cursor: cropCursor,
+            onHover: (e) {
+              final next =
+                  cursorFor(sidesAt(e.localPosition - margin, size));
+              if (next != cropCursor) setState(() => cropCursor = next);
             },
-            onPanUpdate: (d) {
-              final delta = part(d.delta, size);
-              setState(() => drag(delta));
-            },
-            child: CustomPaint(
-                size: size,
-                painter: _Live(picture, whole, null, frame: edit.crop)),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanDown: (d) {
+                grabbed = d.localPosition - margin;
+                final held = sidesAt(grabbed, size);
+                holdLeft = held.$1;
+                holdTop = held.$2;
+                holdRight = held.$3;
+                holdBottom = held.$4;
+              },
+              onPanStart: (_) {
+                remember();
+                began = edit.crop;
+              },
+              onPanUpdate: (d) {
+                final moved = d.localPosition - margin - grabbed;
+                setState(() => drag(
+                    Offset(moved.dx / size.width, moved.dy / size.height)));
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(_edge),
+                child: CustomPaint(
+                    size: size,
+                    painter: _Live(picture, whole, null, frame: edit.crop)),
+              ),
+            ),
           ),
-        );
+          Text(kept, style: TextStyle(fontSize: 12, color: Colors.white54)),
+        ]);
       });
 
-  void drag(Offset delta) {
-    var c = edit.crop;
-    final i = corner;
-    if (i == null) {
-      final x = (c.left + delta.dx).clamp(0.0, 1 - c.width);
-      final y = (c.top + delta.dy).clamp(0.0, 1 - c.height);
-      edit.crop = Rect.fromLTWH(x, y, c.width, c.height);
+  /// Moves what is held by [by], counted from where the drag began, in parts of the picture.
+  void drag(Offset by) {
+    final c = began;
+    if (!holdLeft && !holdTop && !holdRight && !holdBottom) {
+      edit.crop = Rect.fromLTWH((c.left + by.dx).clamp(0.0, 1 - c.width),
+          (c.top + by.dy).clamp(0.0, 1 - c.height), c.width, c.height);
       return;
     }
+    const least = 0.05;
     var l = c.left, t = c.top, r = c.right, b = c.bottom;
-    if (i == 0 || i == 2) {
-      l = (l + delta.dx).clamp(0.0, r - 0.1);
-    } else {
-      r = (r + delta.dx).clamp(l + 0.1, 1.0);
-    }
-    if (i < 2) {
-      t = (t + delta.dy).clamp(0.0, b - 0.1);
-    } else {
-      b = (b + delta.dy).clamp(t + 0.1, 1.0);
-    }
+    if (holdLeft) l = (l + by.dx).clamp(0.0, math.max(0.0, r - least));
+    if (holdRight) r = (r + by.dx).clamp(math.min(1.0, l + least), 1.0);
+    if (holdTop) t = (t + by.dy).clamp(0.0, math.max(0.0, b - least));
+    if (holdBottom) b = (b + by.dy).clamp(math.min(1.0, t + least), 1.0);
     if (widget.shape != null) {
-      // Height follows width so the shape stays.
+      // The shape is fixed: height follows width, or width follows height.
       final per = (oriented.width / oriented.height) / widget.shape!;
-      var w = r - l;
-      final room = i < 2 ? b : 1 - t;
-      if (w * per > room) w = room / per;
-      if (i == 0 || i == 2) {
+      final upright = !holdLeft && !holdRight;
+      var w = upright ? (b - t) / per : r - l;
+      // How much room there is from the side that stays put.
+      final double wide = holdLeft
+          ? r
+          : holdRight
+              ? 1 - l
+              : 2 * math.min(c.center.dx, 1 - c.center.dx);
+      final double high = holdTop
+          ? b
+          : holdBottom
+              ? 1 - t
+              : 2 * math.min(c.center.dy, 1 - c.center.dy);
+      w = math.min(w, math.min(wide, high / per));
+      if (holdLeft) {
         l = r - w;
+      } else if (holdRight) {
+        r = l + w;
       } else {
+        l = c.center.dx - w / 2;
         r = l + w;
       }
-      if (i < 2) {
+      if (holdTop) {
         t = b - w * per;
+      } else if (holdBottom) {
+        b = t + w * per;
       } else {
+        t = c.center.dy - w * per / 2;
         b = t + w * per;
       }
     }
@@ -1034,6 +1091,19 @@ class _Live extends CustomPainter {
       }
       for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
         canvas.drawCircle(c, 9, Paint()..color = Colors.white);
+      }
+      // A grip in the middle of each side.
+      final grip = Paint()
+        ..color = Colors.white
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round;
+      for (final x in [r.left, r.right]) {
+        canvas.drawLine(
+            Offset(x, r.center.dy - 14), Offset(x, r.center.dy + 14), grip);
+      }
+      for (final y in [r.top, r.bottom]) {
+        canvas.drawLine(
+            Offset(r.center.dx - 14, y), Offset(r.center.dx + 14, y), grip);
       }
     }
     final s = selected;

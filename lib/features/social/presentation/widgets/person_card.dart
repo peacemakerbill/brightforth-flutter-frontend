@@ -1,7 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/media.dart';
-import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import 'post_card.dart';
 import 'profile_parts.dart' show compact;
@@ -38,7 +37,7 @@ class PersonCard extends StatelessWidget {
     final face = _between(size * 0.30, 44, 62);
     final ring = face + 6;
     final roomy = size >= 185;
-    final plain = ColoredBox(color: brandWash);
+    final plain = ColoredBox(color: tint);
     final label =
         following ? 'Following' : (followsYou ? 'Follow back' : 'Follow');
     return SizedBox(

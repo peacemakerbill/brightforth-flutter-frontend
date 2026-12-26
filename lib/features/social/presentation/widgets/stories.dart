@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'person_panel.dart';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
@@ -173,7 +174,7 @@ class _StoriesState extends State<Stories> {
                   color: !ring
                       ? null
                       : fresh
-                          ? brandColor
+                          ? accent
                           : inkLine),
               child: Container(
                 padding: EdgeInsets.all(2.5),
@@ -240,10 +241,11 @@ class _StoriesState extends State<Stories> {
                   url: g['user'] is Map
                       ? (g['user'] as Map)['profilePictureUrl']
                       : null),
-              onTap: () => view(personName(g['user']), _maps(g['statuses']),
-                  photo: g['user'] is Map
-                      ? (g['user'] as Map)['profilePictureUrl']
-                      : null),
+              onTap: () => g['user'] is Map
+                  ? showPerson(context, '${(g['user'] as Map)['id']}',
+                          name: personName(g['user']))
+                      .then((_) => load())
+                  : view(personName(g['user']), _maps(g['statuses'])),
             ),
         ]),
       );

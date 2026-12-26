@@ -62,6 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       if (!mounted) return;
       MyPicture.set((d['profile'] as Map?)?['avatarUrl']);
+      MyPicture.cover.value = (d['profile'] as Map?)?['coverUrl'];
       setState(() {
         social = d;
         myPosts

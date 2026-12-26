@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../widgets/person_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
@@ -254,7 +255,8 @@ class _PostScreenState extends State<PostScreen> {
       padding: EdgeInsets.only(left: reply ? 42 : 0, top: 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         GestureDetector(
-            onTap: () => openProfile(context, c['authorId'].toString()),
+            onTap: () => showPerson(context, c['authorId'].toString(),
+                name: (c['authorName'] ?? '').toString()),
             child: Initial((c['authorName'] ?? '').toString(),
                 size: reply ? 28 : 34, url: c['authorAvatar'])),
         SizedBox(width: 8),

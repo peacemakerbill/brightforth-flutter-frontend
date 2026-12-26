@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../widgets/story_or_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
@@ -250,6 +251,9 @@ class _PersonScreenState extends State<PersonScreen> {
               if (await changeCoverPhoto(context)) await load();
             }
           : null,
+      onFaceTap: mine
+          ? null
+          : () => viewFace(context, widget.userId, p['avatarUrl']),
       onAvatarTap: mine
           ? () async {
               if (await changeProfilePicture(context, p)) await load();

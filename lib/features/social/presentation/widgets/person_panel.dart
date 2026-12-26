@@ -2,7 +2,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
-import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../auth/data/repositories/auth_repository.dart';
 import '../../../messenger/presentation/screens/chats.dart'
@@ -11,11 +10,23 @@ import '../../data/repositories/social_repository.dart';
 import '../screens/profile.dart' show openProfile;
 import 'post_card.dart';
 import 'profile_parts.dart';
+import 'story_or_profile.dart';
 
 /// A person's page in a small floating panel: cover and picture, name and username, the numbers, and the contact
 /// details they have chosen to show. Buttons follow them, message them or open the full profile. [name] is the title
 /// while the rest loads.
-Future<void> showPerson(BuildContext context, String userId, {String? name}) {
+///
+/// Someone with a story up is first asked about: their story or their profile.
+Future<void> showPerson(BuildContext context, String userId,
+    {String? name}) async {
+  final story = await storyOf(userId);
+  if (!context.mounted) return;
+  if (story != null) {
+    final choice = await askStoryOr(
+        context, story, Icons.person_outline, 'View profile');
+    if (choice == null || !context.mounted) return;
+    if (choice == 'story') return openStory(context, story);
+  }
   final shown = (name ?? '').trim();
   return showPanel<void>(context,
       title: shown.isEmpty ? 'Profile' : shown,
@@ -122,7 +133,7 @@ class _PersonPanelState extends State<_PersonPanel> {
     final cover = Media.avatar(p['coverUrl']);
     const face = 76.0;
     const ring = face + 10;
-    final plain = ColoredBox(color: brandWash);
+    final plain = ColoredBox(color: tint);
     final chips = contactChipsFor(contact);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(

@@ -113,9 +113,9 @@ class _FeedScreenState extends State<FeedScreen> {
                 width: 44,
                 height: 44,
                 decoration:
-                    BoxDecoration(shape: BoxShape.circle, color: brandWash),
+                    BoxDecoration(shape: BoxShape.circle, color: tint),
                 child: Icon(Icons.add_a_photo_outlined,
-                    color: brandColor, size: 21),
+                    color: strong, size: 21),
               ),
             ]),
           ),

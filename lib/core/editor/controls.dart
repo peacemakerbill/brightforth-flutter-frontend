@@ -331,7 +331,7 @@ class CropPanel extends StatelessWidget {
           child: Labelled('Straighten', straighten, -20, 20, onStraighten,
               onStart: onStraightenStart),
         ),
-        Text('Drag the frame or its corners',
+        Text('Drag any side or corner, or the middle to move',
             style: TextStyle(fontSize: 12, color: Colors.white54)),
       ]);
 }

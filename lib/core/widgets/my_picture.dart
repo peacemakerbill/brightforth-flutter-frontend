@@ -9,6 +9,9 @@ class MyPicture {
   static final ValueNotifier<Object?> url = ValueNotifier<Object?>(null);
   static String? _owner;
 
+  /// The cover picture on your profile.
+  static final ValueNotifier<Object?> cover = ValueNotifier<Object?>(null);
+
   /// Reads the picture from the public profile. Safe to call again after the person signs in as someone else.
   static Future<void> load() async {
     final id = Api.user['id']?.toString();
@@ -16,11 +19,15 @@ class MyPicture {
     if (_owner != id) {
       _owner = id;
       url.value = Api.user['profilePictureUrl'];
+      cover.value = null;
     }
     try {
       final d = await SocialRepository.getProfilesById(id);
       final profile = d is Map ? d['profile'] : null;
-      if (profile is Map && _owner == id) url.value = profile['avatarUrl'];
+      if (profile is Map && _owner == id) {
+        url.value = profile['avatarUrl'];
+        cover.value = profile['coverUrl'];
+      }
     } catch (_) {
       // The letter on a colour stands in until the picture can be read.
     }

@@ -1,4 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/network/media.dart';
+import 'person_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/compress/compressor.dart';
 import '../../../../core/intents.dart';
@@ -68,16 +70,30 @@ class MeCard extends StatelessWidget {
         child: InkWell(
           onTap: () => openTab.value = 'Profile',
           child: Stack(children: [
-            Container(height: 66, color: brandWash),
+            ValueListenableBuilder<Object?>(
+                valueListenable: MyPicture.cover,
+                builder: (_, stored, __) {
+                  final url = Media.avatar(stored);
+                  final plain = Container(height: 78, color: tint);
+                  return url == null
+                      ? plain
+                      : Image.network(url,
+                          height: 78,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => plain);
+                }),
             Padding(
-              padding: EdgeInsets.fromLTRB(14, 36, 14, 14),
+              padding: EdgeInsets.fromLTRB(14, 46, 14, 14),
               child:
                   Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   padding: EdgeInsets.all(3),
                   decoration:
                       BoxDecoration(shape: BoxShape.circle, color: surface),
-                  child: const MyAvatar(radius: 28),
+                  child: GestureDetector(
+                      onTap: () => showPerson(context, '${Api.user['id']}'),
+                      child: const MyAvatar(radius: 28)),
                 ),
                 SizedBox(height: 8),
                 Text(myDisplayName(),
@@ -286,7 +302,9 @@ class _SuggestionsState extends State<Suggestions> {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: 6),
       child: Row(children: [
-        Initial(name, size: 36, url: p['avatarUrl']),
+        GestureDetector(
+            onTap: () => showPerson(context, id, name: name),
+            child: Initial(name, size: 36, url: p['avatarUrl'])),
         SizedBox(width: 10),
         Expanded(
           child: InkWell(

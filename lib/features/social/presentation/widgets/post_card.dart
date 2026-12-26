@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'person_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -674,13 +675,17 @@ class _PostCardState extends State<PostCard> {
   Widget header(String edited) => Padding(
         padding: EdgeInsets.fromLTRB(12, 10, 4, 10),
         child: Row(children: [
-          Container(
-            padding: EdgeInsets.all(2),
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: accent, width: 1.6)),
-            child: Initial((shown['authorName'] ?? '').toString(),
-                size: 34, url: shown['authorAvatar']),
+          GestureDetector(
+            onTap: () => showPerson(context, shown['authorId'].toString(),
+                name: (shown['authorName'] ?? '').toString()),
+            child: Container(
+              padding: EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: accent, width: 1.6)),
+              child: Initial((shown['authorName'] ?? '').toString(),
+                  size: 34, url: shown['authorAvatar']),
+            ),
           ),
           SizedBox(width: 10),
           Expanded(

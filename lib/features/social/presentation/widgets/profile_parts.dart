@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
 import '../../../../core/ui/backgrounds.dart';
-import '../../../../core/ui/soft_card.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/constants/countries.dart';
 import '../../data/repositories/social_repository.dart';
@@ -90,6 +89,7 @@ class ProfileHeader extends StatelessWidget {
     this.badges = const [],
     this.actions,
     this.onAvatarTap,
+    this.onFaceTap,
     this.onCoverTap,
     this.onReviews,
   });
@@ -104,6 +104,9 @@ class ProfileHeader extends StatelessWidget {
   final Widget? actions;
   final VoidCallback? onAvatarTap, onCoverTap, onReviews;
 
+  /// Looking at someone else's picture.
+  final VoidCallback? onFaceTap;
+
   Widget picture(double size) {
     final face = Container(
       padding: EdgeInsets.all(3),
@@ -113,7 +116,12 @@ class ProfileHeader extends StatelessWidget {
           border: Border.all(color: accent, width: 2)),
       child: Initial(name, size: size, url: avatarUrl),
     );
-    if (onAvatarTap == null) return face;
+    if (onAvatarTap == null) {
+      return onFaceTap == null
+          ? face
+          : InkWell(
+              customBorder: CircleBorder(), onTap: onFaceTap, child: face);
+    }
     return GestureDetector(
       onTap: onAvatarTap,
       child: Stack(children: [
@@ -137,7 +145,7 @@ class ProfileHeader extends StatelessWidget {
 
   Widget cover(double height) {
     final url = Media.avatar(coverUrl);
-    final plain = ColoredBox(color: brandWash);
+    final plain = ColoredBox(color: tint);
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: SizedBox(

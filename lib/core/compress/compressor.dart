@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import '../editor/video_controls.dart' show serverMessage;
 import '../network/api.dart';
-import '../ui/soft_card.dart';
 
 const _fallbackLimit = 60 * 1024 * 1024;
 int? _limit;
@@ -219,8 +218,6 @@ class _CompressorState extends State<_Compressor> {
           ] else if (result == null || !fits)
             FilledButton.icon(
                 style: FilledButton.styleFrom(
-                    backgroundColor: brandColor,
-                    foregroundColor: Colors.white,
                     shape: const StadiumBorder(),
                     padding: const EdgeInsets.symmetric(
                         horizontal: 34, vertical: 16)),
