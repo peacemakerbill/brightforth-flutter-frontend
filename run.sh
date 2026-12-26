@@ -132,10 +132,23 @@ draw_logo() {
 }
 
 # The opening sequence in tool/intro.py. It fails on a terminal too small or plain for it, and the still banner is drawn.
+# The same opening in full resolution, in its own small window, when this computer has a screen and a player.
+video() {
+  [ -f tool/intro.mp4 ] && [ -z "${SSH_CONNECTION:-}" ] && [ -z "${BF_NO_VIDEO:-}" ] || return 1
+  [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "$(uname -s)" = Darwin ] || return 1
+  if command -v ffplay >/dev/null 2>&1; then
+    ffplay -hide_banner -loglevel quiet -autoexit -noborder -an -window_title Brightforth tool/intro.mp4 </dev/null >/dev/null 2>&1
+  elif command -v mpv >/dev/null 2>&1; then
+    mpv --no-terminal --no-border --no-osc --title=Brightforth tool/intro.mp4 </dev/null >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
 intro() {
   [ "$COLORS" = 1 ] && [ "$UTF" = 1 ] && [ "$TRUE" = 1 ] && [ -f tool/intro.py ] && command -v python3 >/dev/null 2>&1 || return 1
   local sub="Flutter app"; [ -n "$1" ] && sub="Flutter app  $1"
-  python3 tool/intro.py --tagline "$TAGLINE" --subtitle "$sub"
+  python3 tool/intro.py --tagline "$TAGLINE" --subtitle "$sub" "${@:2}"
   local rc=$?
   [ "$rc" = 130 ] && exit 130
   return "$rc"
@@ -144,7 +157,14 @@ intro() {
 banner() {
   local ver; ver="$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml 2>/dev/null | head -n1)"
   say ""
-  if [ "$ANIMATE" = 1 ] && intro "$ver"; then say ""; return; fi
+  if [ "$ANIMATE" = 1 ]; then
+    # After the video only the finished logo is left in the terminal. Without it the terminal plays the animation.
+    if video; then
+      if intro "$ver" --still; then say ""; return; fi
+      ANIMATE=0
+    elif intro "$ver"; then say ""; return
+    fi
+  fi
   if [ "$COLORS" = 1 ] && [ "$UTF" = 1 ] && [ -f tool/logo-art.sh ]; then
     . tool/logo-art.sh
     local size=W mode=X
