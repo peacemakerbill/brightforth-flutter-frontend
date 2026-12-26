@@ -1,4 +1,8 @@
-# Environments
+<img src="../../docs/assets/banner.svg" width="100%" alt="Brightforth">
+
+# <img src="../../docs/assets/icons/sliders.svg" width="28" height="28" alt="">&nbsp;Environments
+
+![Flutter dart define](https://img.shields.io/badge/Flutter-dart%20define-2563EB?labelColor=101014) ![Secrets none allowed](https://img.shields.io/badge/Secrets-none%20allowed-B3261E?labelColor=101014)
 
 One JSON file per environment, passed to Flutter with `--dart-define-from-file`.
 
@@ -9,7 +13,9 @@ One JSON file per environment, passed to Flutter with `--dart-define-from-file`.
 | `production.json` | The live backend. Placeholder addresses, replace them | yes |
 | `development.local.json` | Your private copy of `development.json`. `run.sh` picks it first when it exists | **no**, git ignores it |
 
-## Keys
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/sliders.svg" width="22" height="22" alt="">&nbsp;Keys
 
 | Key | Service | Default when the key is missing |
 | --- | --- | --- |
@@ -23,7 +29,9 @@ One JSON file per environment, passed to Flutter with `--dart-define-from-file`.
 
 No trailing slash, and no `/api/v1`: the app adds that itself.
 
-## Running
+<img src="../../docs/assets/divider.svg" width="100%" alt="">
+
+## <img src="../../docs/assets/icons/rocket.svg" width="22" height="22" alt="">&nbsp;Running
 
 ```bash
 ./run.sh                                   # menus: platform, environment, mode
