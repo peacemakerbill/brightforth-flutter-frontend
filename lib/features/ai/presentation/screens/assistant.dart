@@ -1,4 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -6,17 +8,24 @@ import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/assistant_repository.dart';
 import '../widgets/artifacts.dart';
+import '../widgets/camera.dart';
 import '../../../../core/ui/panels.dart';
 
 class _Turn {
   _Turn(this.mine, this.text,
-      {this.failed = false, List<Map>? files, List<Map>? emails})
+      {this.failed = false,
+      List<Map>? files,
+      List<Map>? emails,
+      this.attached = const []})
       : files = files ?? [],
         emails = emails ?? [];
   final bool mine;
   final String text;
   final bool failed;
   final List<Map> files, emails;
+
+  /// Files the person sent with this message.
+  final List<Map> attached;
 
   /// What the assistant is told it said, so a later message can refer to a file it made.
   String get history {
@@ -38,8 +47,7 @@ const _ideas = [
   _Idea('Check my wallet balance', 'What is my wallet balance?'),
   _Idea('PDF report of my activity',
       'Make me a PDF report of my wallet activity with a short summary.'),
-  _Idea('Excel of my deposits',
-      'Make me an Excel sheet of all my deposits.'),
+  _Idea('Excel of my deposits', 'Make me an Excel sheet of all my deposits.'),
   _Idea('Email me a statement',
       'Make a PDF statement of my activity for this month and draft an email to me with it attached.'),
   _Idea('Help me write my campaign story',
@@ -47,6 +55,33 @@ const _ideas = [
   _Idea('Is this message a scam?', 'Is this message a scam? ', send: false),
   _Idea('Translate this', 'Translate this into Swahili: ', send: false),
 ];
+
+const _pictureTypes = XTypeGroup(
+    label: 'Pictures',
+    extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
+    mimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+    uniformTypeIdentifiers: ['public.image']);
+
+const _documentTypes = XTypeGroup(label: 'Documents', extensions: [
+  'pdf',
+  'docx',
+  'xlsx',
+  'csv',
+  'txt',
+  'md',
+  'json',
+  'log'
+], mimeTypes: [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/csv',
+  'text/plain',
+  'text/markdown',
+  'application/json'
+], uniformTypeIdentifiers: [
+  'public.data'
+]);
 
 /// The chat is kept while the app is open, so switching to another tab and back does not lose it.
 final List<_Turn> _kept = [];
@@ -103,6 +138,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   /// The looks a document can have, as the service lists them.
   List<DocTheme> themes = [];
+
+  /// Files waiting to go with the next message.
+  final List<Map> pending = [];
+  int uploading = 0;
 
   bool get staff => const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
       .contains(Api.user['role']);
@@ -179,13 +218,89 @@ class _AssistantScreenState extends State<AssistantScreen> {
     });
   }
 
+  Future<void> upload(String name, Uint8List bytes) async {
+    if (pending.length + uploading >= 5) {
+      toast(context, 'Five files are enough for one message.');
+      return;
+    }
+    setState(() => uploading++);
+    try {
+      final r = await AssistantRepository.postUpload(name, bytes);
+      if (!mounted) return;
+      final kept = Map.of(r as Map);
+      if (const ['png', 'jpg', 'gif', 'webp'].contains(kept['format'])) {
+        kept['preview'] = bytes;
+      }
+      setState(() => pending.add(kept));
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    } finally {
+      if (mounted) setState(() => uploading--);
+    }
+  }
+
+  Future<void> pick(XTypeGroup types) async {
+    try {
+      final chosen = await openFiles(acceptedTypeGroups: [types]);
+      for (final file in chosen) {
+        if (!mounted) return;
+        await upload(file.name, await file.readAsBytes());
+      }
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
+  }
+
+  Future<void> camera() async {
+    final shot = await takePhoto(context);
+    if (shot == null || !mounted) return;
+    final now = DateTime.now().toIso8601String();
+    final stamp =
+        now.substring(0, 19).replaceAll(':', '-').replaceAll('T', ' ');
+    await upload('Photo $stamp.png', shot);
+  }
+
+  Future<void> attach() async {
+    final choice = await showPanel<String>(context,
+        title: 'Attach',
+        icon: Icons.attach_file,
+        builder: (c) =>
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final o in const [
+                (Icons.image_outlined, 'Pictures', 'PNG, JPG, GIF or WebP'),
+                (
+                  Icons.description_outlined,
+                  'Documents',
+                  'PDF, Word, Excel, CSV or text'
+                ),
+                (Icons.photo_camera_outlined, 'Camera', 'Take a photo now'),
+              ])
+                ListTile(
+                  leading: Icon(o.$1, color: strong),
+                  title: Text(o.$2, style: TextStyle(color: strong)),
+                  subtitle: Text(o.$3, style: TextStyle(color: inkMuted)),
+                  onTap: () => Navigator.pop(c, o.$2),
+                ),
+            ]));
+    if (!mounted || choice == null) return;
+    if (choice == 'Camera') {
+      await camera();
+    } else {
+      await pick(choice == 'Pictures' ? _pictureTypes : _documentTypes);
+    }
+  }
+
   Future<void> send([String? preset]) async {
-    final text = (preset ?? input.text).trim();
-    if (text.isEmpty || waiting || state != 'ready') return;
+    var text = (preset ?? input.text).trim();
+    if (uploading > 0 || waiting || state != 'ready') return;
+    if (text.isEmpty && pending.isEmpty) return;
+    if (text.isEmpty) text = 'Have a look at what I attached.';
+    final attached = [...pending];
     input.clear();
     final mine = chat;
     setState(() {
-      turns.add(_Turn(true, text));
+      turns.add(_Turn(true, text, attached: attached));
+      pending.clear();
       waiting = true;
     });
     down();
@@ -193,7 +308,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
       final history = [
         for (final t in turns)
           if (!t.failed)
-            {'role': t.mine ? 'user' : 'assistant', 'content': t.history}
+            {
+              'role': t.mine ? 'user' : 'assistant',
+              'content': t.history,
+              if (t.attached.isNotEmpty)
+                'attachments': [for (final a in t.attached) a['id']],
+            }
       ];
       final r = await AssistantRepository.postChat(
           {'messages': history, 'theme': _theme});
@@ -236,6 +356,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void newChat() => setState(() {
         chat++;
         turns.clear();
+        pending.clear();
         waiting = false;
       });
 
@@ -365,8 +486,51 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
+  /// A file going with a message: a small picture, or its name. With onRemove it can be taken off again.
+  Widget chip(Map file, {VoidCallback? onRemove}) {
+    final preview = file['preview'];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 5, 10, 5),
+      constraints: const BoxConstraints(maxWidth: 260),
+      decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: inkLine)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (preview is Uint8List)
+          ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(preview,
+                  width: 34, height: 34, fit: BoxFit.cover))
+        else
+          Icon(Icons.insert_drive_file_outlined, size: 20, color: strong),
+        const SizedBox(width: 8),
+        Flexible(
+            child: Text('${file['name']}',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: strong))),
+        if (onRemove != null) ...[
+          const SizedBox(width: 4),
+          InkWell(
+              onTap: onRemove,
+              borderRadius: BorderRadius.circular(12),
+              child: Icon(Icons.close, size: 18, color: inkMuted)),
+        ],
+      ]),
+    );
+  }
+
   Widget turn(_Turn t) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (t.attached.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 6,
+                children: [for (final a in t.attached) chip(a)]),
+          ),
         bubble(t),
         for (final f in t.files)
           Align(
@@ -425,40 +589,65 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final on = state == 'ready';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-          child: CallbackShortcuts(
-            bindings: {
-              SingleActivator(LogicalKeyboardKey.enter): () => send(),
-            },
-            child: TextField(
-              controller: input,
-              focusNode: focus,
-              enabled: on,
-              minLines: 1,
-              maxLines: 5,
-              maxLength: 4000,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                hintText: 'Ask Brightforth AI',
-                counterText: '',
-                filled: true,
-                fillColor: surface,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(26),
-                    borderSide: BorderSide.none),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (pending.isNotEmpty || uploading > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(spacing: 8, runSpacing: 6, children: [
+              for (final a in pending)
+                chip(a, onRemove: () => setState(() => pending.remove(a))),
+              if (uploading > 0)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: accent)),
+                ),
+            ]),
+          ),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          IconButton(
+            tooltip: 'Attach a file, picture or photo',
+            onPressed: on && !waiting ? attach : null,
+            icon: const Icon(Icons.add_circle_outline),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                SingleActivator(LogicalKeyboardKey.enter): () => send(),
+              },
+              child: TextField(
+                controller: input,
+                focusNode: focus,
+                enabled: on,
+                minLines: 1,
+                maxLines: 5,
+                maxLength: 4000,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: 'Ask Brightforth AI',
+                  counterText: '',
+                  filled: true,
+                  fillColor: surface,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(26),
+                      borderSide: BorderSide.none),
+                ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 8),
-        IconButton.filled(
-          tooltip: 'Send',
-          onPressed: on && !waiting ? () => send() : null,
-          icon: const Icon(Icons.arrow_upward),
-        ),
+          const SizedBox(width: 8),
+          IconButton.filled(
+            tooltip: 'Send',
+            onPressed: on && !waiting && uploading == 0 ? () => send() : null,
+            icon: const Icon(Icons.arrow_upward),
+          ),
+        ]),
       ]),
     );
   }
