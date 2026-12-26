@@ -188,6 +188,15 @@ class Api {
                   (await _opts()).copyWith(responseType: ResponseType.bytes)))
           .data!;
 
+  /// Posts JSON and returns the bytes the service answers with.
+  static Future<List<int>> postBytes(String url, Object? body) async =>
+      (await _dio.post<List<int>>(url,
+              data: body,
+              options: (await _opts()).copyWith(
+                  responseType: ResponseType.bytes,
+                  receiveTimeout: const Duration(minutes: 2))))
+          .data!;
+
   static Future<void> unregisterPush(String device) async {
     await _dio.delete('$auth/auth/security/push',
         data: {'token': device}, options: await _opts());

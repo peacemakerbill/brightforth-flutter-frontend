@@ -1,3 +1,4 @@
+import 'core/intents.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'core/network/api.dart';
@@ -111,10 +112,27 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   int index = 0;
 
+  /// A tab asked for by a button elsewhere in the app.
+  String? wanted;
+
+  void _wanted() {
+    final name = openTab.value;
+    if (name == null) return;
+    openTab.value = null;
+    setState(() => wanted = name);
+  }
+
   @override
   void initState() {
     super.initState();
+    openTab.addListener(_wanted);
     MyPicture.load();
+  }
+
+  @override
+  void dispose() {
+    openTab.removeListener(_wanted);
+    super.dispose();
   }
 
   static const _hints = <String, String>{
@@ -207,6 +225,13 @@ class _HomeState extends State<Home> {
       if (admin)
         (Icons.shield_outlined, Icons.shield, 'Admin', const AdminScreen()),
     ];
+    if (wanted != null) {
+      final at = items.indexWhere((x) => x.$3 == wanted);
+      if (at >= 0) index = at;
+      // Staff have no wallet tab.
+      if (at < 0) walletIntent.value = null;
+      wanted = null;
+    }
     final wide = MediaQuery.sizeOf(context).width >= 900;
     void select(int i) => setState(() => index = i);
     return Scaffold(

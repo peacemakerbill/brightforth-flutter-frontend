@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../../core/constants/dial_codes.dart';
+import '../../../../core/intents.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
@@ -180,6 +181,36 @@ class _BalanceState extends State<_Balance> {
     _loadProviders();
     _loadRates();
     _loadUnread();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _asked());
+  }
+
+  /// Opens what a button in the assistant asked for. The person still completes and confirms it here.
+  Future<void> _asked() async {
+    final wanted = walletIntent.value;
+    if (wanted == null || !mounted) return;
+    walletIntent.value = null;
+    // The wallet's details are needed by these screens.
+    await refresh();
+    if (!mounted) return;
+    switch (wanted['action']) {
+      case 'send_money':
+        await send(
+            startAmount: wanted['amount'] ?? '',
+            note: wanted['note'] ?? '',
+            recipient: wanted['recipient'] ?? '');
+      case 'add_money':
+        await deposit();
+      case 'withdraw':
+        await withdraw();
+      case 'request_money':
+        await _requests();
+      case 'payees':
+        await _recipients();
+      case 'top_ups':
+        await _topups();
+      case 'limits':
+        await _limits();
+    }
   }
 
   int unread = 0;
@@ -795,16 +826,22 @@ class _BalanceState extends State<_Balance> {
     });
   }
 
-  Future<void> send() async {
-    final who = await pickWalletPerson(context, title: 'Send money to');
+  Future<void> send(
+      {String startAmount = '', String note = '', String recipient = ''}) async {
+    final who = await pickWalletPerson(context,
+        title: recipient.isEmpty
+            ? 'Send money to'
+            : 'Send money to (you asked for $recipient)');
     if (who == null || !mounted) return;
     final typed = await askForm(
         context,
         'Send to ${who.name}',
         [
           PanelField('Amount in USD',
+              initial: startAmount,
               keyboard: TextInputType.numberWithOptions(decimal: true)),
-          PanelField('Note', hint: 'Optional, they will see it'),
+          PanelField('Note',
+              hint: 'Optional, they will see it', initial: note),
         ],
         subtitle: who.line,
         confirm: 'Continue',

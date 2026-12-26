@@ -5,11 +5,12 @@ import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../../../core/intents.dart';
 import '../../../../core/network/api.dart';
-import '../../../../core/ui/panels.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/assistant_repository.dart';
+import 'markdown.dart';
 
 /// A document theme as the service describes it.
 class DocTheme {
@@ -383,4 +384,224 @@ class EmailCard extends StatelessWidget {
         }),
     ]));
   }
+}
+
+const _series = [Color(0xFFFF5A36), Color(0xFF1D9BF0), Color(0xFF1F8A4C), Color(0xFF7C3AED)];
+const _slices = [
+  ..._series,
+  Color(0xFFF59E0B),
+  Color(0xFF14B8A6),
+  Color(0xFFEC4899),
+  Color(0xFF64748B)
+];
+
+/// A bar, line or pie chart the assistant drew from the person's figures.
+class ChartCard extends StatelessWidget {
+  const ChartCard({super.key, required this.chart});
+  final Map chart;
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = [for (final l in chart['labels'] as List) '$l'];
+    final series = [
+      for (final s in chart['series'] as List)
+        (
+          '${(s as Map)['name']}',
+          [for (final v in s['values'] as List) (v as num).toDouble()]
+        )
+    ];
+    final type = '${chart['type']}';
+    final keys = type == 'pie'
+        ? [
+            for (var i = 0; i < labels.length; i++)
+              (
+                '${labels[i]}: ${_figure(series.first.$2[i])}',
+                _slices[i % _slices.length]
+              )
+          ]
+        : [
+            for (var i = 0; i < series.length; i++)
+              (series[i].$1, _series[i % _series.length])
+          ];
+    return _card(
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if ('${chart['title']}'.isNotEmpty)
+        Text('${chart['title']}',
+            style: TextStyle(fontWeight: FontWeight.w700, color: strong)),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 200,
+        child: CustomPaint(
+            painter: _ChartPainter(type, labels, series, inkMuted, inkLine)),
+      ),
+      const SizedBox(height: 8),
+      Wrap(spacing: 14, runSpacing: 6, children: [
+        for (final k in keys)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 9, height: 9, color: k.$2),
+            const SizedBox(width: 6),
+            Text(k.$1, style: TextStyle(fontSize: 12, color: inkMuted)),
+          ]),
+      ]),
+    ]));
+  }
+}
+
+String _figure(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+
+class _ChartPainter extends CustomPainter {
+  _ChartPainter(this.type, this.labels, this.series, this.ink, this.line);
+  final String type;
+  final List<String> labels;
+  final List<(String, List<double>)> series;
+  final Color ink, line;
+
+  void write(Canvas canvas, String text, Offset centre, double width) {
+    final painter = TextPainter(
+        text: TextSpan(text: text, style: TextStyle(fontSize: 10, color: ink)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '.')
+      ..layout(maxWidth: width);
+    painter.paint(canvas, centre - Offset(painter.width / 2, 0));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (type == 'pie') {
+      final values = series.first.$2.map((v) => v.abs()).toList();
+      final total = values.fold(0.0, (a, b) => a + b);
+      if (total <= 0) return;
+      final box = Rect.fromCircle(
+          center: size.center(Offset.zero), radius: size.height / 2 - 4);
+      var from = -1.5708;
+      for (var i = 0; i < values.length; i++) {
+        final sweep = values[i] / total * 6.28319;
+        canvas.drawArc(box, from, sweep, true,
+            Paint()..color = _slices[i % _slices.length]);
+        from += sweep;
+      }
+      return;
+    }
+    var most = 0.0;
+    for (final s in series) {
+      for (final v in s.$2) {
+        if (v.abs() > most) most = v.abs();
+      }
+    }
+    if (most == 0) return;
+    final floor = size.height - 18;
+    final slot = size.width / labels.length;
+    double y(double v) => floor - v.abs() / most * (floor - 16);
+    canvas.drawLine(Offset(0, floor), Offset(size.width, floor),
+        Paint()..color = line);
+    final every = (labels.length / (size.width / 56)).ceil().clamp(1, 24);
+    for (var i = 0; i < labels.length; i += every) {
+      write(canvas, labels[i], Offset(slot * i + slot / 2, floor + 4),
+          slot * every);
+    }
+    for (var j = 0; j < series.length; j++) {
+      final values = series[j].$2;
+      final paint = Paint()..color = _series[j % _series.length];
+      if (type == 'line') {
+        final path = Path();
+        for (var i = 0; i < values.length; i++) {
+          final p = Offset(slot * i + slot / 2, y(values[i]));
+          i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+          canvas.drawCircle(p, 3.5, paint);
+        }
+        canvas.drawPath(
+            path,
+            paint
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2);
+      } else {
+        final wide = (slot * 0.7 / series.length).clamp(2.0, 36.0);
+        for (var i = 0; i < values.length; i++) {
+          final x = slot * i + (slot - wide * series.length) / 2 + wide * j;
+          canvas.drawRRect(
+              RRect.fromRectAndCorners(
+                  Rect.fromLTRB(x + 1, y(values[i]), x + wide - 1, floor),
+                  topLeft: const Radius.circular(4),
+                  topRight: const Radius.circular(4)),
+              paint);
+          if (series.length == 1 && labels.length <= 10) {
+            write(canvas, _figure(values[i]),
+                Offset(x + wide / 2, y(values[i]) - 14), slot);
+          }
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ChartPainter old) => true;
+}
+
+/// A button the assistant offers. It opens a screen of the app; the person does the rest.
+class ActionCard extends StatelessWidget {
+  const ActionCard({super.key, required this.action});
+  final Map action;
+
+  Future<void> go(BuildContext context) async {
+    final what = '${action['action']}';
+    if (what == 'schedule_report') {
+      final period = action['period'] == 'MONTHLY' ? 'MONTHLY' : 'WEEKLY';
+      final format = formatNames.containsKey(action['format'])
+          ? '${action['format']}'
+          : 'pdf';
+      final yes = await confirmPanel(context,
+          title: 'Schedule this report?',
+          message:
+              'A ${formatNames[format]} wallet statement will be emailed to your own address every ${period == 'MONTHLY' ? 'month' : 'week'}.',
+          confirm: 'Schedule',
+          icon: Icons.schedule);
+      if (!yes) return;
+      try {
+        await AssistantRepository.postSchedule(
+            {'period': period, 'format': format});
+        if (context.mounted) toast(context, 'Scheduled');
+      } catch (e) {
+        if (context.mounted) toast(context, Api.message(e));
+      }
+      return;
+    }
+    if (what == 'campaigns') {
+      openTab.value = 'Fund';
+      return;
+    }
+    walletIntent.value = {
+      for (final k in ['action', 'amount', 'note', 'recipient'])
+        k: '${action[k] ?? ''}'
+    };
+    openTab.value = 'Wallet';
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: PillButton('${action['label']}',
+            icon: Icons.open_in_new, onTap: () => go(context)),
+      );
+}
+
+/// Pages the assistant read on the web.
+class Sources extends StatelessWidget {
+  const Sources({super.key, required this.sources});
+  final List sources;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final s in sources)
+            ActionChip(
+                avatar: const Icon(Icons.public, size: 15),
+                label: Text(Uri.tryParse('${(s as Map)['url']}')?.host ?? 'Source',
+                    style: const TextStyle(fontSize: 12)),
+                tooltip: '${s['title']}',
+                onPressed: () => openLink('${s['url']}')),
+        ]),
+      );
 }

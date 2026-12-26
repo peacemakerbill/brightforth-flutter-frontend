@@ -1,59 +1,41 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
-import 'dart:typed_data';
+import 'dart:async';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pasteboard/pasteboard.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/assistant_repository.dart';
 import '../widgets/artifacts.dart';
 import '../widgets/camera.dart';
-import '../../../../core/ui/panels.dart';
-
-class _Turn {
-  _Turn(this.mine, this.text,
-      {this.failed = false,
-      List<Map>? files,
-      List<Map>? emails,
-      this.attached = const []})
-      : files = files ?? [],
-        emails = emails ?? [];
-  final bool mine;
-  final String text;
-  final bool failed;
-  final List<Map> files, emails;
-
-  /// Files the person sent with this message.
-  final List<Map> attached;
-
-  /// What the assistant is told it said, so a later message can refer to a file it made.
-  String get history {
-    final said = text.length > 11000 ? text.substring(0, 11000) : text;
-    if (files.isEmpty) return said;
-    final made = files.map((f) => '${f['name']} (id ${f['id']})').join(', ');
-    return '$said\n[Files made: $made]';
-  }
-}
+import '../widgets/markdown.dart';
+import '../widgets/voice.dart';
+import 'assistant_settings.dart';
 
 /// A starting point on an empty chat. It either sends at once or leaves the start of a sentence to finish.
 class _Idea {
-  const _Idea(this.label, this.text, {this.send = true});
+  const _Idea(this.icon, this.label, this.text, {this.send = true});
+  final IconData icon;
   final String label, text;
   final bool send;
 }
 
 const _ideas = [
-  _Idea('Check my wallet balance', 'What is my wallet balance?'),
-  _Idea('PDF report of my activity',
+  _Idea(Icons.account_balance_wallet_outlined, 'Check my balance',
+      'What is my wallet balance?'),
+  _Idea(Icons.picture_as_pdf_outlined, 'PDF report of my activity',
       'Make me a PDF report of my wallet activity with a short summary.'),
-  _Idea('Excel of my deposits', 'Make me an Excel sheet of all my deposits.'),
-  _Idea('Email me a statement',
+  _Idea(Icons.bar_chart, 'Chart my deposits', 'Chart my deposits by month.'),
+  _Idea(Icons.mail_outline, 'Email me a statement',
       'Make a PDF statement of my activity for this month and draft an email to me with it attached.'),
-  _Idea('Help me write my campaign story',
+  _Idea(Icons.edit_outlined, 'Help with my campaign',
       'Help me write the story for my campaign. Ask me what you need to know first.'),
-  _Idea('Is this message a scam?', 'Is this message a scam? ', send: false),
-  _Idea('Translate this', 'Translate this into Swahili: ', send: false),
+  _Idea(Icons.shield_outlined, 'Is this a scam?', 'Is this message a scam? ',
+      send: false),
 ];
 
 const _pictureTypes = XTypeGroup(
@@ -62,60 +44,26 @@ const _pictureTypes = XTypeGroup(
     mimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
     uniformTypeIdentifiers: ['public.image']);
 
-const _documentTypes = XTypeGroup(label: 'Documents', extensions: [
-  'pdf',
-  'docx',
-  'xlsx',
-  'csv',
-  'txt',
-  'md',
-  'json',
-  'log'
-], mimeTypes: [
-  'application/pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'text/csv',
-  'text/plain',
-  'text/markdown',
-  'application/json'
-], uniformTypeIdentifiers: [
-  'public.data'
-]);
+const _documentTypes = XTypeGroup(
+    label: 'Documents',
+    extensions: ['pdf', 'docx', 'xlsx', 'csv', 'txt', 'md', 'json', 'log'],
+    mimeTypes: [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'text/csv',
+      'text/plain',
+      'text/markdown',
+      'application/json'
+    ],
+    uniformTypeIdentifiers: ['public.data']);
 
-/// The chat is kept while the app is open, so switching to another tab and back does not lose it.
-final List<_Turn> _kept = [];
+/// Kept while the app is open, so switching tabs and back returns to the same chat.
+String? _openChat;
+String? _openRun;
 String? _keptFor;
-String _theme = 'brightforth';
 
-/// Plain text with **bold**, headings and dash lists turned into something readable.
-List<InlineSpan> _spans(String text, TextStyle base) {
-  final out = <InlineSpan>[];
-  final lines = text.split('\n');
-  for (var i = 0; i < lines.length; i++) {
-    var line = lines[i];
-    var style = base;
-    final heading = RegExp(r'^#{1,6}\s+').firstMatch(line);
-    if (heading != null) {
-      line = line.substring(heading.end);
-      style = base.copyWith(fontWeight: FontWeight.w700);
-    }
-    final bullet = RegExp(r'^\s*[-*]\s+').firstMatch(line);
-    if (bullet != null) line = '\u2022  ${line.substring(bullet.end)}';
-    final parts = line.split('**');
-    for (var j = 0; j < parts.length; j++) {
-      if (parts[j].isEmpty) continue;
-      out.add(TextSpan(
-          text: parts[j],
-          style:
-              j.isOdd ? style.copyWith(fontWeight: FontWeight.w700) : style));
-    }
-    if (i < lines.length - 1) out.add(TextSpan(text: '\n', style: style));
-  }
-  return out;
-}
-
-/// Brightforth AI: a chat for questions about the app, writing a campaign story, spotting scams and translating.
+/// Brightforth AI: saved chats, answers that appear as they are written, documents, charts and more.
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
   @override
@@ -123,26 +71,35 @@ class AssistantScreen extends StatefulWidget {
 }
 
 class _AssistantScreenState extends State<AssistantScreen> {
-  final turns = _kept;
   final input = TextEditingController();
+  final searching = TextEditingController();
   final scroll = ScrollController();
   final focus = FocusNode();
 
   /// checking, ready, off (no key set on the server) or down (the service does not answer).
   String state = 'checking';
   String problem = '';
-  bool waiting = false;
+  bool speech = false;
+  bool dragging = false;
 
-  /// Counts the chats started, so a late answer for a cleared chat is ignored.
-  int chat = 0;
-
-  /// The looks a document can have, as the service lists them.
+  List<Map> chats = [];
+  List<Map> messages = [];
   List<DocTheme> themes = [];
+
+  /// The answer being written, or null.
+  Map? live;
+  Timer? poller;
+  bool polling = false;
+  bool sending = false;
 
   /// Files waiting to go with the next message.
   final List<Map> pending = [];
   int uploading = 0;
 
+  /// The position of the message being edited, or null.
+  int? editing;
+
+  bool get busy => sending || _openRun != null;
   bool get staff => const ['MODERATOR', 'COMPLIANCE', 'FINANCE', 'ADMIN']
       .contains(Api.user['role']);
 
@@ -151,7 +108,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
     super.initState();
     final me = (Api.user['id'] ?? '').toString();
     if (_keptFor != me) {
-      _kept.clear();
+      _openChat = null;
+      _openRun = null;
       _keptFor = me;
     }
     check();
@@ -159,7 +117,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   @override
   void dispose() {
+    poller?.cancel();
+    stopReading();
     input.dispose();
+    searching.dispose();
     scroll.dispose();
     focus.dispose();
     super.dispose();
@@ -168,13 +129,17 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Future<void> check() async {
     setState(() => state = 'checking');
     try {
-      final s = await AssistantRepository.getStatus();
+      final s = await AssistantRepository.getStatus() as Map;
       if (!mounted) return;
-      setState(() => state = s is Map && s['ready'] == true ? 'ready' : 'off');
-      if (state == 'ready') {
-        down();
-        loadThemes();
-      }
+      setState(() {
+        state = s['ready'] == true ? 'ready' : 'off';
+        speech = s['speech'] == true;
+      });
+      if (state != 'ready') return;
+      loadThemes();
+      loadChats();
+      if (_openChat != null) await open(_openChat!);
+      if (_openRun != null) watch();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -196,27 +161,178 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
-  Future<void> chooseTheme() => showPanel<void>(context,
-      title: 'Document style',
-      subtitle: 'Used for new files. You can also describe a look in the chat.',
-      icon: Icons.palette_outlined,
-      maxWidth: 560,
-      builder: (c) => ThemeChoices(
-          themes: themes,
-          chosen: _theme,
-          onPick: (v) {
-            setState(() => _theme = v);
-            Navigator.pop(c);
-          }));
+  Future<void> loadChats() async {
+    try {
+      final list =
+          await AssistantRepository.getChats(searching.text.trim()) as List;
+      if (mounted) {
+        setState(() => chats = [for (final c in list) Map.of(c as Map)]);
+      }
+    } catch (_) {
+      // The list is tried again after the next message.
+    }
+  }
+
+  Future<void> open(String id) async {
+    try {
+      final chat = await AssistantRepository.getChat(id) as Map;
+      if (!mounted) return;
+      setState(() {
+        _openChat = id;
+        editing = null;
+        messages = [for (final m in chat['messages'] as List) Map.of(m as Map)];
+      });
+      down();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _openChat = null;
+          messages = [];
+        });
+        toast(context, Api.message(e));
+      }
+    }
+  }
+
+  void newChat() {
+    if (busy) {
+      toast(context, 'Stop the current answer first.');
+      return;
+    }
+    setState(() {
+      _openChat = null;
+      editing = null;
+      messages = [];
+      pending.clear();
+      input.clear();
+    });
+    focus.requestFocus();
+  }
 
   void down() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) {
-        scroll.animateTo(scroll.position.maxScrollExtent,
-            duration: Duration(milliseconds: 250), curve: Curves.easeOut);
+        scroll.jumpTo(scroll.position.maxScrollExtent);
       }
     });
   }
+
+  Future<void> send([String? preset, int? from, List<Map>? files]) async {
+    var text = (preset ?? input.text).trim();
+    if (uploading > 0 || busy || state != 'ready') return;
+    final attached = files ?? [...pending];
+    if (text.isEmpty && attached.isEmpty) return;
+    if (text.isEmpty) text = 'Have a look at what I attached.';
+    final at = from ?? editing;
+    setState(() => sending = true);
+    try {
+      final r = await AssistantRepository.send({
+        'chatId': _openChat,
+        'text': text,
+        'attachments': [for (final a in attached) a['id']],
+        if (at != null) 'from': at,
+      }) as Map;
+      _openChat = '${r['chatId']}';
+      _openRun = '${r['runId']}';
+      if (!mounted) return;
+      setState(() {
+        if (at != null) messages = messages.sublist(0, at);
+        messages.add({
+          'role': 'user',
+          'content': text,
+          'attachments': attached,
+        });
+        input.clear();
+        pending.clear();
+        editing = null;
+        live = {'text': '', 'doing': 'Thinking'};
+      });
+      down();
+      watch();
+      loadChats();
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  /// Asks for the answer so far a few times a second until it is finished.
+  void watch() {
+    poller?.cancel();
+    live ??= {'text': '', 'doing': 'Thinking'};
+    poller = Timer.periodic(const Duration(milliseconds: 500), (_) async {
+      final run = _openRun;
+      if (run == null || polling) return;
+      polling = true;
+      try {
+        final r = await AssistantRepository.getRun(run) as Map;
+        if (!mounted || run != _openRun) return;
+        final near = scroll.hasClients &&
+            scroll.position.maxScrollExtent - scroll.offset < 120;
+        if (r['done'] == true) {
+          finish();
+          final error = r['error'];
+          await open(_openChat!);
+          if (error != null && mounted) {
+            setState(() => messages
+                .add({'role': 'assistant', 'content': '$error', 'failed': true}));
+            down();
+          }
+          loadChats();
+        } else {
+          setState(() => live = r);
+          if (near) down();
+        }
+      } catch (e) {
+        if (mounted && run == _openRun) {
+          finish();
+          toast(context, Api.message(e));
+        }
+      } finally {
+        polling = false;
+      }
+    });
+  }
+
+  void finish() {
+    poller?.cancel();
+    setState(() {
+      _openRun = null;
+      live = null;
+    });
+  }
+
+  Future<void> stop() async {
+    final run = _openRun;
+    if (run == null) return;
+    try {
+      await AssistantRepository.stopRun(run);
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
+  }
+
+  /// Sends the last question again, replacing its answer.
+  void again() {
+    final at = messages.lastIndexWhere((m) => m['role'] == 'user');
+    if (at < 0) return;
+    final mine = messages[at];
+    send('${mine['content']}', at,
+        [for (final a in (mine['attachments'] as List? ?? [])) a as Map]);
+  }
+
+  void edit(int i) => setState(() {
+        editing = i;
+        input.text = '${messages[i]['content']}';
+        pending
+          ..clear()
+          ..addAll([
+            for (final a in (messages[i]['attachments'] as List? ?? []))
+              a as Map
+          ]);
+        focus.requestFocus();
+      });
 
   Future<void> upload(String name, Uint8List bytes) async {
     if (pending.length + uploading >= 5) {
@@ -239,157 +355,221 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
-  Future<void> pick(XTypeGroup types) async {
-    try {
-      final chosen = await openFiles(acceptedTypeGroups: [types]);
-      for (final file in chosen) {
-        if (!mounted) return;
-        await upload(file.name, await file.readAsBytes());
-      }
-    } catch (e) {
-      if (mounted) toast(context, Api.message(e));
+  Future<void> addAll(List<XFile> files) async {
+    for (final file in files) {
+      if (!mounted) return;
+      await upload(file.name, await file.readAsBytes());
     }
   }
 
   Future<void> camera() async {
     final shot = await takePhoto(context);
     if (shot == null || !mounted) return;
-    final now = DateTime.now().toIso8601String();
-    final stamp =
-        now.substring(0, 19).replaceAll(':', '-').replaceAll('T', ' ');
-    await upload('Photo $stamp.png', shot);
+    await upload('Photo ${_stamp()}.png', shot);
+  }
+
+  static String _stamp() => DateTime.now()
+      .toIso8601String()
+      .substring(0, 19)
+      .replaceAll(':', '-')
+      .replaceAll('T', ' ');
+
+  Future<void> paste() async {
+    try {
+      final picture = await Pasteboard.image;
+      if (!mounted) return;
+      if (picture == null) {
+        toast(context, 'There is no picture to paste.');
+        return;
+      }
+      await upload('Pasted ${_stamp()}.png', picture);
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
   }
 
   Future<void> attach() async {
+    final options = [
+      (Icons.image_outlined, 'Pictures', 'PNG, JPG, GIF or WebP'),
+      (Icons.description_outlined, 'Documents', 'PDF, Word, Excel, CSV or text'),
+      (Icons.photo_camera_outlined, 'Camera', 'Take a photo now'),
+      if (!kIsWeb)
+        (Icons.content_paste, 'Paste picture', 'A screenshot you copied'),
+    ];
     final choice = await showPanel<String>(context,
         title: 'Attach',
+        subtitle: 'You can also drag files onto the chat.',
         icon: Icons.attach_file,
-        builder: (c) =>
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final o in const [
-                (Icons.image_outlined, 'Pictures', 'PNG, JPG, GIF or WebP'),
-                (
-                  Icons.description_outlined,
-                  'Documents',
-                  'PDF, Word, Excel, CSV or text'
-                ),
-                (Icons.photo_camera_outlined, 'Camera', 'Take a photo now'),
-              ])
-                ListTile(
-                  leading: Icon(o.$1, color: strong),
-                  title: Text(o.$2, style: TextStyle(color: strong)),
-                  subtitle: Text(o.$3, style: TextStyle(color: inkMuted)),
-                  onTap: () => Navigator.pop(c, o.$2),
-                ),
-            ]));
+        builder: (c) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final o in options)
+                    ListTile(
+                      leading: Icon(o.$1, color: strong),
+                      title: Text(o.$2, style: TextStyle(color: strong)),
+                      subtitle: Text(o.$3, style: TextStyle(color: inkMuted)),
+                      onTap: () => Navigator.pop(c, o.$2),
+                    ),
+                ]));
     if (!mounted || choice == null) return;
     if (choice == 'Camera') {
       await camera();
+    } else if (choice == 'Paste picture') {
+      await paste();
     } else {
-      await pick(choice == 'Pictures' ? _pictureTypes : _documentTypes);
+      await addAll(await openFiles(acceptedTypeGroups: [
+        choice == 'Pictures' ? _pictureTypes : _documentTypes
+      ]));
     }
   }
 
-  Future<void> send([String? preset]) async {
-    var text = (preset ?? input.text).trim();
-    if (uploading > 0 || waiting || state != 'ready') return;
-    if (text.isEmpty && pending.isEmpty) return;
-    if (text.isEmpty) text = 'Have a look at what I attached.';
-    final attached = [...pending];
-    input.clear();
-    final mine = chat;
-    setState(() {
-      turns.add(_Turn(true, text, attached: attached));
-      pending.clear();
-      waiting = true;
-    });
-    down();
+  Future<void> settings() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => AssistantSettingsScreen(themes: themes)));
+    if (!mounted) return;
+    await loadChats();
+    if (_openChat != null && !chats.any((c) => c['id'] == _openChat)) {
+      newChat();
+    }
+  }
+
+  Future<void> manage(Map chat) async {
+    final choice = await showPanel<String>(context,
+        title: '${chat['title']}',
+        icon: Icons.chat_bubble_outline,
+        builder: (c) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final o in [
+                    (
+                      Icons.push_pin_outlined,
+                      chat['pinned'] == true ? 'Unpin' : 'Pin'
+                    ),
+                    (Icons.edit_outlined, 'Rename'),
+                    (Icons.delete_outline, 'Delete'),
+                  ])
+                    ListTile(
+                        leading: Icon(o.$1, color: strong),
+                        title: Text(o.$2, style: TextStyle(color: strong)),
+                        onTap: () => Navigator.pop(c, o.$2)),
+                ]));
+    if (!mounted || choice == null) return;
+    final id = '${chat['id']}';
     try {
-      final history = [
-        for (final t in turns)
-          if (!t.failed)
-            {
-              'role': t.mine ? 'user' : 'assistant',
-              'content': t.history,
-              if (t.attached.isNotEmpty)
-                'attachments': [for (final a in t.attached) a['id']],
-            }
-      ];
-      final r = await AssistantRepository.postChat(
-          {'messages': history, 'theme': _theme});
-      if (!mounted || mine != chat) return;
-      final answer = (r is Map ? r['answer'] : null)?.toString().trim() ?? '';
-      List<Map> maps(String key) => [
-            for (final x in ((r is Map ? r[key] : null) as List? ?? []))
-              Map.of(x as Map)
-          ];
-      final files = maps('files'), emails = maps('emails');
-      setState(() => turns.add(_Turn(
-          false,
-          answer.isEmpty
-              ? (files.isEmpty && emails.isEmpty
-                  ? 'I could not come up with an answer. Please try asking it another way.'
-                  : 'Here it is.')
-              : answer,
-          files: files,
-          emails: emails)));
-    } catch (e) {
-      if (mounted && mine == chat) {
-        setState(() => turns.add(_Turn(false, Api.message(e), failed: true)));
+      if (choice == 'Rename') {
+        final typed = await askForm(context, 'Rename chat',
+            [PanelField('Name', initial: '${chat['title']}')]);
+        if (typed == null) return;
+        await AssistantRepository.putChat(id, {'title': typed[0]});
+      } else if (choice == 'Delete') {
+        final yes = await confirmPanel(context,
+            title: 'Delete this chat?',
+            message: 'This cannot be undone.',
+            confirm: 'Delete',
+            danger: true,
+            icon: Icons.delete_outline);
+        if (!yes) return;
+        await AssistantRepository.deleteChat(id);
+        if (id == _openChat) newChat();
+      } else {
+        await AssistantRepository.putChat(
+            id, {'pinned': chat['pinned'] != true});
       }
-    } finally {
-      if (mounted && mine == chat) setState(() => waiting = false);
-      down();
+      await loadChats();
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
     }
   }
 
-  void useIdea(_Idea idea) {
-    if (idea.send) {
-      send(idea.text);
-    } else {
-      input.text = idea.text;
-      input.selection = TextSelection.collapsed(offset: input.text.length);
-      focus.requestFocus();
-    }
-  }
+  Widget history({void Function()? picked}) => Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: PillButton('New chat', icon: Icons.add, onTap: () {
+            picked?.call();
+            newChat();
+          }),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: TextField(
+            controller: searching,
+            onSubmitted: (_) => loadChats(),
+            decoration: InputDecoration(
+                hintText: 'Search chats',
+                prefixIcon: const Icon(Icons.search, size: 18),
+                isDense: true),
+          ),
+        ),
+        Expanded(
+          child: ListView(children: [
+            for (final c in chats)
+              ListTile(
+                dense: true,
+                selected: c['id'] == _openChat,
+                selectedTileColor: tint,
+                leading: c['pinned'] == true
+                    ? Icon(Icons.push_pin, size: 15, color: accent)
+                    : null,
+                title: Text('${c['title']}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: strong)),
+                trailing: IconButton(
+                    tooltip: 'Rename, pin or delete',
+                    iconSize: 18,
+                    icon: const Icon(Icons.more_horiz),
+                    onPressed: () {
+                      picked?.call();
+                      manage(c);
+                    }),
+                onTap: () {
+                  if (busy) {
+                    toast(context, 'Stop the current answer first.');
+                    return;
+                  }
+                  picked?.call();
+                  open('${c['id']}');
+                },
+              ),
+          ]),
+        ),
+      ]);
 
-  void newChat() => setState(() {
-        chat++;
-        turns.clear();
-        pending.clear();
-        waiting = false;
-      });
-
-  Widget header() => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+  Widget header(bool wide) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
         child: Row(children: [
-          CircleAvatar(
-              radius: 20,
-              backgroundColor: tint,
-              child: Icon(Icons.auto_awesome, color: strong, size: 20)),
-          const SizedBox(width: 12),
+          if (!wide)
+            IconButton(
+                tooltip: 'Saved chats',
+                icon: const Icon(Icons.history),
+                onPressed: () async {
+                  await loadChats();
+                  if (!mounted) return;
+                  await showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (c) => SizedBox(
+                          height: MediaQuery.sizeOf(c).height * 0.75,
+                          child: history(picked: () => Navigator.pop(c))));
+                }),
+          const SizedBox(width: 4),
           Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Brightforth AI',
+              child: Text('Brightforth AI',
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
-                      color: strong)),
-              Text('Your wallet, campaigns, reports and writing',
-                  style: TextStyle(fontSize: 13, color: inkMuted)),
-            ]),
-          ),
-          if (themes.isNotEmpty)
+                      color: strong))),
+          if (messages.isNotEmpty)
             IconButton(
-                tooltip: 'Document style',
-                onPressed: chooseTheme,
-                icon: const Icon(Icons.palette_outlined)),
-          if (turns.isNotEmpty)
-            TextButton.icon(
-                onPressed: newChat,
-                icon: const Icon(Icons.add_comment_outlined, size: 18),
-                label: const Text('New chat')),
+                tooltip: 'New chat',
+                icon: const Icon(Icons.add_comment_outlined),
+                onPressed: newChat),
+          IconButton(
+              tooltip: 'Assistant settings',
+              icon: const Icon(Icons.tune),
+              onPressed: state == 'ready' ? settings : null),
         ]),
       );
 
@@ -398,26 +578,46 @@ class _AssistantScreenState extends State<AssistantScreen> {
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CircleAvatar(
-                radius: 36,
+                radius: 34,
                 backgroundColor: tint,
-                child: Icon(Icons.auto_awesome, size: 32, color: strong)),
-            const SizedBox(height: 18),
+                child: Icon(Icons.auto_awesome, size: 30, color: strong)),
+            const SizedBox(height: 16),
             Text('How can I help?',
                 style: TextStyle(
-                    fontSize: 22, fontWeight: FontWeight.w800, color: strong)),
-            const SizedBox(height: 8),
-            Text(
-                'I can check your account, make PDF, Word, Excel and CSV reports, prepare emails, help with a campaign, spot scam signs and translate.',
-                textAlign: TextAlign.center,
-                style: TextStyle(height: 1.45, color: inkMuted)),
-            const SizedBox(height: 22),
+                    fontSize: 24, fontWeight: FontWeight.w800, color: strong)),
+            const SizedBox(height: 20),
             Wrap(
                 alignment: WrapAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 10,
+                runSpacing: 10,
                 children: [
                   for (final i in _ideas)
-                    PillChip(i.label, on: false, onTap: () => useIdea(i)),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        if (i.send) {
+                          send(i.text);
+                        } else {
+                          input.text = i.text;
+                          focus.requestFocus();
+                        }
+                      },
+                      child: Container(
+                        width: 190,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                            color: surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: inkLine)),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(i.icon, color: accent, size: 20),
+                              const SizedBox(height: 10),
+                              Text(i.label, style: TextStyle(color: strong)),
+                            ]),
+                      ),
+                    ),
                 ]),
           ]),
         ),
@@ -429,59 +629,26 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ? (staff
             ? 'Add AI_API_KEY to brightforth-ai-service/.env, then restart the services.'
             : 'It will be available soon.')
-        : (staff
-            ? (problem.isEmpty
-                ? 'Check that the AI service is running on port 9106.'
-                : problem)
+        : (staff && problem.isNotEmpty
+            ? problem
             : 'Please try again in a moment.');
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 420),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircleAvatar(
-                radius: 36,
-                backgroundColor: tint,
-                child: Icon(Icons.auto_awesome, size: 32, color: strong)),
-            const SizedBox(height: 18),
-            Text(
-                off
-                    ? 'The assistant is not switched on yet'
-                    : 'The assistant cannot be reached',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 19, fontWeight: FontWeight.w800, color: strong)),
-            const SizedBox(height: 8),
-            Text(more,
-                textAlign: TextAlign.center,
-                style: TextStyle(height: 1.45, color: inkMuted)),
-            const SizedBox(height: 20),
-            PillButton('Try again', icon: Icons.refresh, onTap: check),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget bubble(_Turn t) {
-    final base = TextStyle(
-        fontSize: 15,
-        height: 1.45,
-        color: t.mine ? Colors.white : (t.failed ? coral : strong));
-    return Align(
-      alignment: t.mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: 640),
-        decoration: BoxDecoration(
-          color: t.mine ? mineBubble : surface,
-          borderRadius: BorderRadius.circular(18),
-          border: t.mine ? null : Border.all(color: t.failed ? coral : inkLine),
-        ),
-        child: SelectableText.rich(
-            TextSpan(children: _spans(t.text, base), style: base)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(
+              off
+                  ? 'The assistant is not switched on yet'
+                  : 'The assistant cannot be reached',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 19, fontWeight: FontWeight.w800, color: strong)),
+          const SizedBox(height: 8),
+          Text(more,
+              textAlign: TextAlign.center, style: TextStyle(color: inkMuted)),
+          const SizedBox(height: 20),
+          PillButton('Try again', icon: Icons.refresh, onTap: check),
+        ]),
       ),
     );
   }
@@ -520,147 +687,285 @@ class _AssistantScreenState extends State<AssistantScreen> {
     );
   }
 
-  Widget turn(_Turn t) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (t.attached.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 6,
-                children: [for (final a in t.attached) chip(a)]),
-          ),
-        bubble(t),
-        for (final f in t.files)
-          Align(
-              alignment: Alignment.centerLeft,
-              child: FileCard(
-                  file: f,
-                  themes: themes,
-                  onMade: (made) {
-                    if (mounted) setState(() => t.files.add(made));
-                    down();
-                  })),
-        for (final e in t.emails)
-          Align(
-              alignment: Alignment.centerLeft,
-              child: EmailCard(
-                  draft: e,
-                  onSent: () {
-                    if (mounted) setState(() {});
-                  })),
-      ]);
+  Widget tool(String tip, IconData icon, VoidCallback onTap,
+          {bool on = false}) =>
+      IconButton(
+          tooltip: tip,
+          iconSize: 17,
+          visualDensity: VisualDensity.compact,
+          color: on ? accent : inkMuted,
+          icon: Icon(icon),
+          onPressed: onTap);
 
-  Widget thinking() => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: inkLine)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(
-                width: 16,
-                height: 16,
-                child:
-                    CircularProgressIndicator(strokeWidth: 2, color: accent)),
-            const SizedBox(width: 10),
-            Text('Working on it', style: TextStyle(color: inkMuted)),
+  List<Map> maps(Object? v) => [for (final x in (v as List? ?? [])) x as Map];
+
+  Future<void> rate(int i, int rating) async {
+    final m = messages[i];
+    final next = m['rating'] == rating ? 0 : rating;
+    setState(() => m['rating'] = next);
+    try {
+      await AssistantRepository.rate(_openChat!, i, next);
+    } catch (e) {
+      if (mounted) toast(context, Api.message(e));
+    }
+  }
+
+  Widget mine(int i) {
+    final m = messages[i];
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      if (maps(m['attachments']).isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 6,
+              children: [for (final a in maps(m['attachments'])) chip(a)]),
+        ),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 560),
+        decoration: BoxDecoration(
+            color: mineBubble, borderRadius: BorderRadius.circular(20)),
+        child: SelectableText('${m['content']}',
+            style: const TextStyle(
+                fontSize: 15, height: 1.45, color: Colors.white)),
+      ),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        tool('Copy', Icons.copy, () {
+          Clipboard.setData(ClipboardData(text: '${m['content']}'));
+          toast(context, 'Copied');
+        }),
+        if (!busy) tool('Edit and send again', Icons.edit_outlined, () => edit(i)),
+      ]),
+    ]);
+  }
+
+  Widget answer(int i) {
+    final m = messages[i];
+    final text = '${m['content'] ?? ''}';
+    final last = i == messages.length - 1;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (text.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Markdown(text, color: m['failed'] == true ? coral : strong),
+        ),
+      for (final c in maps(m['charts'])) ChartCard(chart: c),
+      for (final f in maps(m['files']))
+        FileCard(
+            file: f,
+            themes: themes,
+            onMade: (made) => setState(
+                () => m['files'] = [...maps(m['files']), Map.of(made)])),
+      for (final e in maps(m['emails']))
+        EmailCard(draft: e, onSent: () => setState(() {})),
+      for (final a in maps(m['actions'])) ActionCard(action: a),
+      if (maps(m['sources']).isNotEmpty) Sources(sources: maps(m['sources'])),
+      Wrap(children: [
+        if (text.isNotEmpty)
+          tool('Copy', Icons.copy, () {
+            Clipboard.setData(ClipboardData(text: text));
+            toast(context, 'Copied');
+          }),
+        if (speech && text.isNotEmpty && m['failed'] != true)
+          tool('Read aloud', Icons.volume_up_outlined,
+              () => readAloud(context, text)),
+        if (m['failed'] != true) ...[
+          tool('Good answer', Icons.thumb_up_outlined, () => rate(i, 1),
+              on: m['rating'] == 1),
+          tool('Bad answer', Icons.thumb_down_outlined, () => rate(i, -1),
+              on: m['rating'] == -1),
+        ],
+        if (last && !busy) tool('Answer again', Icons.refresh, again),
+      ]),
+      if (last && !busy && (m['next'] as List? ?? []).isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final n in m['next'] as List)
+              PillChip('$n', on: false, onTap: () => send('$n')),
           ]),
         ),
-      );
+    ]);
+  }
+
+  Widget writing() {
+    final text = '${live?['text'] ?? ''}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (text.isNotEmpty) Markdown(text, color: strong),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: accent)),
+          const SizedBox(width: 10),
+          Text('${live?['doing'] ?? 'Thinking'}',
+              style: TextStyle(fontSize: 13, color: inkMuted)),
+        ]),
+      ),
+    ]);
+  }
 
   Widget body() {
     if (state == 'checking') return Center(child: BrandSpinner());
     if (state != 'ready') return notReady();
-    if (turns.isEmpty) return welcome();
+    if (messages.isEmpty && live == null) return welcome();
     return ListView.builder(
       controller: scroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      itemCount: turns.length + (waiting ? 1 : 0),
-      itemBuilder: (c, i) => i == turns.length ? thinking() : turn(turns[i]),
+      itemCount: messages.length + (live != null ? 1 : 0),
+      itemBuilder: (c, i) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: i == messages.length
+            ? writing()
+            : messages[i]['role'] == 'user'
+                ? mine(i)
+                : answer(i),
+      ),
     );
   }
 
   Widget composer() {
     final on = state == 'ready';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (pending.isNotEmpty || uploading > 0)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(spacing: 8, runSpacing: 6, children: [
-              for (final a in pending)
-                chip(a, onRemove: () => setState(() => pending.remove(a))),
-              if (uploading > 0)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: accent)),
-                ),
-            ]),
-          ),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          IconButton(
-            tooltip: 'Attach a file, picture or photo',
-            onPressed: on && !waiting ? attach : null,
-            icon: const Icon(Icons.add_circle_outline),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: CallbackShortcuts(
-              bindings: {
-                SingleActivator(LogicalKeyboardKey.enter): () => send(),
-              },
-              child: TextField(
-                controller: input,
-                focusNode: focus,
-                enabled: on,
-                minLines: 1,
-                maxLines: 5,
-                maxLength: 4000,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  hintText: 'Ask Brightforth AI',
-                  counterText: '',
-                  filled: true,
-                  fillColor: surface,
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(26),
-                      borderSide: BorderSide.none),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+        decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: inkLine)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (editing != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+              child: Row(children: [
+                Expanded(
+                    child: Text(
+                        'Editing a message. What came after it will be replaced.',
+                        style: TextStyle(fontSize: 12.5, color: inkMuted))),
+                tool('Cancel editing', Icons.close, () {
+                  setState(() {
+                    editing = null;
+                    input.clear();
+                    pending.clear();
+                  });
+                }),
+              ]),
+            ),
+          if (pending.isNotEmpty || uploading > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+              child: Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final a in pending)
+                  chip(a, onRemove: () => setState(() => pending.remove(a))),
+                if (uploading > 0)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: accent)),
+                  ),
+              ]),
+            ),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            IconButton(
+              tooltip: 'Attach a file, picture or photo',
+              onPressed: on && !busy ? attach : null,
+              icon: const Icon(Icons.add_circle_outline),
+            ),
+            Expanded(
+              child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.enter): () => send(),
+                },
+                child: TextField(
+                  controller: input,
+                  focusNode: focus,
+                  enabled: on,
+                  minLines: 1,
+                  maxLines: 8,
+                  maxLength: 8000,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    hintText: 'Ask Brightforth AI',
+                    counterText: '',
+                    filled: false,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            tooltip: 'Send',
-            onPressed: on && !waiting && uploading == 0 ? () => send() : null,
-            icon: const Icon(Icons.arrow_upward),
-          ),
+            if (speech)
+              DictateButton(onWords: (words) {
+                input.text = '${input.text} $words'.trim();
+                focus.requestFocus();
+              }),
+            _openRun != null
+                ? IconButton.filled(
+                    tooltip: 'Stop',
+                    onPressed: stop,
+                    icon: const Icon(Icons.stop),
+                  )
+                : IconButton.filled(
+                    tooltip: 'Send',
+                    onPressed:
+                        on && !busy && uploading == 0 ? () => send() : null,
+                    icon: const Icon(Icons.arrow_upward),
+                  ),
+          ]),
         ]),
-      ]),
+      ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) => Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: 860),
-          child: Column(children: [
-            header(),
-            Expanded(child: body()),
-            composer(),
-          ]),
+  Widget conversation(bool wide) => DropTarget(
+        onDragEntered: (_) => setState(() => dragging = true),
+        onDragExited: (_) => setState(() => dragging = false),
+        onDragDone: (details) {
+          setState(() => dragging = false);
+          // Not while another page, such as the settings, is on top.
+          if (ModalRoute.of(context)?.isCurrent != true) return;
+          if (state == 'ready' && !busy) addAll(details.files);
+        },
+        child: Container(
+          decoration: dragging
+              ? BoxDecoration(border: Border.all(color: accent, width: 2))
+              : null,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Column(children: [
+                header(wide),
+                Expanded(child: body()),
+                composer(),
+              ]),
+            ),
+          ),
         ),
       );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth >= 900;
+        return Row(children: [
+          if (wide && state == 'ready')
+            Container(
+              width: 260,
+              decoration: BoxDecoration(
+                  border: Border(right: BorderSide(color: inkLine))),
+              child: history(),
+            ),
+          Expanded(child: conversation(wide)),
+        ]);
+      });
 }
