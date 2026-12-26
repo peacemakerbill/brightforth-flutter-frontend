@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
-import '../../../wallet/data/repositories/wallet_repository.dart';
+import '../../../messenger/presentation/widgets/people.dart' show avatar;
 import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
+import '../widgets/people_cards.dart';
 import 'finance_parts.dart';
 
 /// The panels that open from the figures on the finance overview.
@@ -32,7 +33,10 @@ Widget _open(BuildContext panel, String tab, Go go) => Padding(
 
 /// Waits for something inside a panel, showing the spinner or what went wrong.
 class _Wait<T> extends StatefulWidget {
-  const _Wait({required this.load, required this.show});
+  const _Wait({required this.load, required this.show, this.small = false});
+
+  /// Takes the room of a picture while waiting, not of a whole panel.
+  final bool small;
   final Future<T> Function() load;
   final Widget Function(T value) show;
 
@@ -48,6 +52,7 @@ class _WaitState<T> extends State<_Wait<T>> {
         future: work,
         builder: (c, s) {
           if (s.connectionState != ConnectionState.done) {
+            if (widget.small) return const SizedBox(width: 44, height: 44);
             return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: BrandSpinner()));
@@ -70,6 +75,7 @@ void openWallet(BuildContext context, Map<String, dynamic> w, Go go) {
       subtitle: 'Wallet',
       icon: Icons.account_balance_wallet_outlined,
       body: (p) => [
+            PersonHeader(userId: w['userId'], email: '${w['accountNumber']}'),
             Facts([
               ('Balance', cur(w['balance'])),
               ('State', _frozen(w) ? 'Frozen' : 'Active'),
@@ -98,8 +104,10 @@ class _WalletRows extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       for (final w in rows.take(_shownAtMost))
         listGap(AdminCard(
-          title: '${w['accountNumber']}',
+          leading: ownerFace(w),
+          title: ownerName(w),
           subtitle: 'Balance ${cur(w['balance'])}',
+          lines: ownerLines(w),
           tags: [
             if (_frozen(w)) const AdminTag('Frozen', tone: Tone.bad),
             for (final l in (w['linkedAccounts'] as List?) ?? const [])
@@ -113,11 +121,6 @@ class _WalletRows extends StatelessWidget {
   }
 }
 
-Future<List<Map<String, dynamic>>> _wallets() async => [
-      for (final w in await WalletRepository.getAllWallets())
-        Map<String, dynamic>.from(w as Map)
-    ];
-
 /// The wallets that [keep] lets through, with their total.
 void openWallets(BuildContext context,
     {required String title,
@@ -130,7 +133,7 @@ void openWallets(BuildContext context,
       icon: Icons.account_balance_wallet_outlined,
       body: (p) => [
             _Wait<List<Map<String, dynamic>>>(
-                load: _wallets,
+                load: walletsWithPeople,
                 show: (all) {
                   final some = all.where(keep).toList();
                   final total = some.fold<num>(0, (a, w) => a + _balance(w));
@@ -157,7 +160,7 @@ void openSpread(BuildContext context, Go go) {
       icon: Icons.stacked_bar_chart,
       body: (p) => [
             _Wait<List<Map<String, dynamic>>>(
-                load: _wallets,
+                load: walletsWithPeople,
                 show: (all) {
                   if (all.isEmpty) return _note('There are no wallets yet.');
                   final v = [for (final w in all) _balance(w)]..sort();
@@ -237,9 +240,11 @@ void openWaiting(BuildContext context, List<dynamic> pending, Go go) {
             if (pending.isEmpty)
               _note('Nothing is waiting. Payments that cannot settle on their own show up here.')
             else
-              for (final r in pending.take(_shownAtMost))
+              for (final r in pending.whereType<Map>().take(_shownAtMost))
                 listGap(AdminCard(
-                  title: '${(r as Map)['displaySummary'] ?? r['entityType']}',
+                  onTap: () => _openPayment(context, r),
+                  leading: _Face(r['userId']),
+                  title: '${r['displaySummary'] ?? r['entityType']}',
                   subtitle:
                       '${providerName(r['provider'] ?? 'WALLET')}, waiting ${plural(fnum(r['minutesPending']), 'minute')}',
                   lines: [
@@ -249,6 +254,37 @@ void openWaiting(BuildContext context, List<dynamic> pending, Go go) {
                 )),
             _open(p, 'Approvals', go),
           ]);
+}
+
+/// A waiting payment with the person it belongs to.
+void _openPayment(BuildContext context, Map r) {
+  openRecord(context,
+      title: '${r['displaySummary'] ?? r['entityType']}',
+      subtitle: 'Waiting payment',
+      icon: Icons.hourglass_top,
+      body: (p) => [
+            PersonHeader(userId: r['userId']),
+            Facts(factsOf(Map<String, dynamic>.from(r),
+                skip: const {'displaySummary', 'actionCode', 'resolvableViaApi'},
+                format: money2)),
+            const SizedBox(height: 10),
+            _note('Decide it in Approvals.'),
+          ]);
+}
+
+/// The picture of one person, looked up by id.
+class _Face extends StatelessWidget {
+  const _Face(this.userId);
+  final Object? userId;
+
+  @override
+  Widget build(BuildContext context) => _Wait<Map<String, Map<String, dynamic>>>(
+      load: () => peopleFor([userId]),
+      small: true,
+      show: (found) {
+        final p = found['$userId'] ?? const {};
+        return avatar('${p['name'] ?? ''}', url: p['avatarUrl']);
+      });
 }
 
 /// What needs attention, spelled out.

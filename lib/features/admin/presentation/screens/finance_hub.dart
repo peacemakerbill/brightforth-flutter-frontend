@@ -4,6 +4,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
+import '../widgets/people_cards.dart';
 import 'admin.dart';
 import 'finance_drill.dart';
 import 'finance_parts.dart';
@@ -155,6 +156,7 @@ class _FinanceOverviewState extends State<FinanceOverview> {
   List<DateTime> days = [];
   List<dynamic> pending = [];
   List<dynamic> alerts = [];
+  List<Map<String, dynamic>> owners = [];
   Object? failed;
   bool busy = true;
   DateTime? loadedAt;
@@ -195,6 +197,10 @@ class _FinanceOverviewState extends State<FinanceOverview> {
         loadedAt = DateTime.now();
         busy = false;
       });
+      // Faces come after the figures, so a slow lookup never holds the money back.
+      final found = await _soft<List<Map<String, dynamic>>>(
+          walletsWithPeople(), []);
+      if (mounted) setState(() => owners = found);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -411,13 +417,24 @@ class _FinanceOverviewState extends State<FinanceOverview> {
                       go: go))),
           FigureBox(
               'The biggest wallets',
-              ShareBars(top,
+              TopWallets(
+                  balances: top,
+                  wallets: owners,
                   format: (v) => cur(v),
-                  onTap: (email) => openWallets(context,
-                      title: email,
-                      subtitle: 'Open the wallet for its details',
-                      keep: (w) => '${w['accountNumber']}' == email,
-                      go: go))),
+                  onTap: (email) {
+                    final found = owners
+                        .where((w) => '${w['accountNumber']}' == email)
+                        .toList();
+                    if (found.isNotEmpty) {
+                      openWallet(context, found.first, go);
+                      return;
+                    }
+                    openWallets(context,
+                        title: email,
+                        subtitle: 'Open the wallet for its details',
+                        keep: (w) => '${w['accountNumber']}' == email,
+                        go: go);
+                  })),
         ]),
         if (loadedAt != null)
           Padding(

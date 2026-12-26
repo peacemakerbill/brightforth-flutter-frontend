@@ -5,6 +5,7 @@ import '../../../account/presentation/screens/protect.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
+import '../widgets/people_cards.dart';
 import 'finance_parts.dart';
 
 String _when(dynamic at) {
@@ -84,24 +85,27 @@ class _WalletsTabState extends State<WalletsTab> {
 
   @override
   Widget build(BuildContext context) => Loader(
-                  load: () => WalletRepository.getAllWallets(),
-                  searchHint: 'Find a wallet by email or user id',
+                  load: walletsWithPeople,
+                  searchHint: 'Find a wallet by name, username, email or user id',
                   empty: 'There are no wallets yet',
                   item: (c, w, reload) {
                     final frozen = w['frozen'] == true || w['isFrozen'] == true;
                     return listGap(AdminCard(
-                      leading: IconBadge(Icons.account_balance_wallet_outlined,
-                          tone: frozen ? Tone.bad : null),
-                      title: '${w['accountNumber']}',
+                      leading: ownerFace(w, radius: 27),
+                      title: ownerName(w),
                       subtitle: 'Balance ${usd((w['balance'] as num?) ?? 0)}',
-                      lines: ['User ${w['userId']}'],
+                      lines: ownerLines(w),
                       tags: [if (frozen) const AdminTag('Frozen')],
                       onTap: () => openRecord(c,
                           title: '${w['accountNumber']}',
                           subtitle: 'Wallet',
                           icon: Icons.account_balance_wallet_outlined,
                           body: (p) => [
-                                Facts(factsOf(w, format: _dollars)),
+                                PersonHeader(
+                                    userId: w['userId'],
+                                    email: '${w['accountNumber']}'),
+                                Facts(factsOf(w,
+                                    skip: profileKeys, format: _dollars)),
                                 const AdminSection('What you can do'),
                                 Wrap(spacing: 10, runSpacing: 10, children: [
                                   bigAction('Add money', Icons.add, () async {
