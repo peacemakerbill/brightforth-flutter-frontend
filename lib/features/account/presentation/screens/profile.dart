@@ -12,6 +12,7 @@ import 'appearance.dart';
 import 'change_username.dart';
 import 'visibility.dart';
 import 'edit_details.dart';
+import 'sponsor.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../../core/widgets/sign_out.dart';
 import '../../../auth/presentation/screens/password.dart';
@@ -99,13 +100,153 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
     return v.isEmpty ? 'Not added yet' : v;
   }
 
-  Widget badge(IconData icon, String text) => Chip(
-        avatar: Icon(icon, size: 18, color: accent),
-        label: Text(text),
-        backgroundColor: tint,
-        side: BorderSide(color: inkLine),
-        visualDensity: VisualDensity.compact,
+  /// The less used things, out of the way behind one round button.
+  Widget more() => PopupMenuButton<String>(
+        tooltip: 'More',
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        onSelected: (v) {
+          switch (v) {
+            case 'username':
+              renameUser();
+            case 'visibility':
+              editVisibility(context);
+            case 'out':
+              confirmSignOut(context, widget.onSignedOut);
+          }
+        },
+        itemBuilder: (_) => [
+          menuRow('username', Icons.alternate_email, 'Change username'),
+          menuRow('visibility', Icons.visibility_outlined,
+              'What people see on my profile'),
+          const PopupMenuDivider(),
+          menuRow('out', Icons.logout, 'Sign out', color: Colors.red),
+        ],
+        child: Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: tint),
+          child: Icon(Icons.more_horiz, color: strong),
+        ),
       );
+
+  PopupMenuItem<String> menuRow(String key, IconData icon, String text,
+          {Color? color}) =>
+      PopupMenuItem<String>(
+        value: key,
+        child: Row(children: [
+          Icon(icon, size: 20, color: color ?? strong),
+          const SizedBox(width: 12),
+          Text(text, style: TextStyle(color: color ?? strong)),
+        ]),
+      );
+
+  Widget statusCard(
+          IconData icon, String title, String text, bool done, VoidCallback? go) =>
+      Material(
+        color: surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: inkLine)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: go,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              Icon(icon, color: done ? const Color(0xFF1B8F5A) : accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700, color: strong)),
+                      Text(text,
+                          style: TextStyle(fontSize: 12.5, color: inkMuted)),
+                    ]),
+              ),
+              if (go != null) Icon(Icons.chevron_right, color: inkMuted),
+            ]),
+          ),
+        ),
+      );
+
+  /// Where the account stands, each as a card that leads to the next step.
+  Widget statusCards() {
+    final kyc = (Api.user['kycStatus'] ?? 'NONE').toString();
+    final role = (Api.user['role'] ?? '').toString();
+    final sponsor = role == 'SPONSOR'
+        ? 'APPROVED'
+        : (Api.user['sponsorStatus'] ?? 'NONE').toString();
+    final email = (Api.user['email'] ?? '').toString();
+    final cards = <Widget>[
+      statusCard(
+          Icons.verified_user_outlined,
+          switch (kyc) {
+            'VERIFIED' => 'Identity verified',
+            'PENDING' => 'Identity in review',
+            'REJECTED' => 'Identity not accepted',
+            _ => 'Verify your identity',
+          },
+          switch (kyc) {
+            'VERIFIED' => 'Your document was accepted',
+            'PENDING' => 'We are checking your document',
+            'REJECTED' => 'Send a clearer document',
+            _ => 'Needed to raise money',
+          },
+          kyc == 'VERIFIED',
+          kyc == 'VERIFIED' || kyc == 'PENDING' ? null : verify),
+      if (['USER', 'SPONSOR'].contains(role))
+        statusCard(
+            Icons.workspace_premium_outlined,
+            switch (sponsor) {
+              'APPROVED' => 'Sponsor',
+              'PENDING' => 'Sponsor request in review',
+              _ => 'Become a sponsor',
+            },
+            switch (sponsor) {
+              'APPROVED' => 'You can back campaigns as a sponsor',
+              'PENDING' => 'Our team is looking at it',
+              'REJECTED' => 'You can apply again',
+              _ => 'Back ideas and clear debts',
+            },
+            sponsor == 'APPROVED',
+            () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('Sponsor')),
+                            body: const SponsorScreen())))
+                .then((_) => refresh())),
+      if (Api.user['activationRequired'] == true)
+        statusCard(Icons.mark_email_unread_outlined, 'Activate your account',
+            'Open the link we emailed you', false, () {
+          setState(() => tab = 'settings');
+        }),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      LayoutBuilder(builder: (context, c) {
+        final two = c.maxWidth >= 560 && cards.length > 1;
+        final width = two ? (c.maxWidth - 10) / 2 : c.maxWidth;
+        return Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final w in cards) SizedBox(width: width, child: w),
+        ]);
+      }),
+      if (email.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10, left: 2),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.lock_outline, size: 14, color: inkMuted),
+            const SizedBox(width: 6),
+            Flexible(
+                child: Text('$email  (only you see this)',
+                    style: TextStyle(fontSize: 12.5, color: inkMuted))),
+          ]),
+        ),
+    ]);
+  }
 
   Widget section(String title, List<(IconData, String, String)> rows) => Card(
         color: surface,
@@ -249,48 +390,23 @@ class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
                           .then((_) => loadSocial())),
                   ProfileStat(label: 'Likes', value: social['likes']),
                 ],
-                badges: [
-                  if ((Api.user['email'] ?? '').toString().isNotEmpty)
-                    badge(Icons.mail_outline, value('email')),
-                  badge(Icons.verified_user_outlined,
-                      'Identity: ${value('kycStatus')}'),
-                  badge(Icons.volunteer_activism_outlined,
-                      'Sponsor: ${value('sponsorStatus')}'),
-                  if (Api.user['activationRequired'] == true)
-                    badge(
-                        Icons.mark_email_unread_outlined, 'Not activated yet'),
-                ],
-                actions: Column(children: [
-                  Row(children: [
-                    Expanded(
-                        child: FilledButton.icon(
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: const Text('Edit profile'),
-                            onPressed: publicProfile)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: OutlinedButton.icon(
-                            icon: const Icon(Icons.badge_outlined, size: 18),
-                            label: const Text('My details'),
-                            onPressed: edit)),
-                  ]),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                          icon: const Icon(Icons.alternate_email, size: 18),
-                          label: const Text('Change username'),
-                          onPressed: renameUser)),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                          icon: const Icon(Icons.logout, size: 18),
-                          label: const Text('Sign out'),
-                          onPressed: () =>
-                              confirmSignOut(context, widget.onSignedOut))),
+                actions: ProfileButtons(main: [
+                  FilledButton.icon(
+                      style: ProfileButtons.filled,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: buttonText('Edit profile'),
+                      onPressed: publicProfile),
+                  FilledButton.icon(
+                      style: ProfileButtons.quiet,
+                      icon: const Icon(Icons.badge_outlined, size: 18),
+                      label: buttonText('My details'),
+                      onPressed: edit),
+                ], round: [
+                  more()
                 ]),
               ),
+              const SizedBox(height: 12),
+              statusCards(),
               const SizedBox(height: 16),
               PillTabs<String>(
                 value: tab,

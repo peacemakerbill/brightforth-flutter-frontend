@@ -685,6 +685,7 @@ class _UserSheetState extends State<UserSheet> with LiveRefresh {
           else if (sponsor == 'PENDING')
             const AdminTag('Sponsor request waiting', tone: Tone.warn),
         ],
+        actionsBelow: true,
         actions: Wrap(spacing: 10, runSpacing: 10, children: [
           bigAction('Edit details', Icons.edit_outlined, edit, primary: true),
           bigAction('Change role', Icons.badge_outlined, changeRole),

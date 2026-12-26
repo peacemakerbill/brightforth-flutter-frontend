@@ -198,38 +198,45 @@ class _PersonScreenState extends State<PersonScreen> with LiveRefresh {
 
   Widget actions() {
     if (mine) {
-      return Row(children: [
-        Expanded(
-            child: FilledButton.icon(
-                icon: Icon(Icons.edit_outlined, size: 18),
-                label: Text('Edit profile'),
-                onPressed: () async {
-                  if (await editPublicProfile(context, profile)) await load();
-                })),
-        SizedBox(width: 8),
-        OutlinedButton.icon(
+      return ProfileButtons(main: [
+        FilledButton.icon(
+            style: ProfileButtons.filled,
+            icon: Icon(Icons.edit_outlined, size: 18),
+            label: buttonText('Edit profile'),
+            onPressed: () async {
+              if (await editPublicProfile(context, profile)) await load();
+            }),
+        FilledButton.icon(
+            style: ProfileButtons.quiet,
             icon: Icon(Icons.add_a_photo_outlined, size: 18),
-            label: Text('Picture'),
+            label: buttonText('Picture'),
             onPressed: () async {
               if (await changeProfilePicture(context, profile)) await load();
             }),
       ]);
     }
-    return Row(children: [
-      Expanded(
-          child: following
-              ? OutlinedButton(
-                  onPressed: toggleFollow, child: Text('Following'))
-              : FilledButton(onPressed: toggleFollow, child: Text('Follow'))),
-      SizedBox(width: 8),
-      Expanded(
-          child: OutlinedButton(
-              onPressed: () => openPrivateChat(context, widget.userId),
-              child: Text('Message'))),
-      SizedBox(width: 8),
-      OutlinedButton.icon(
-          icon: Icon(Icons.star_outline_rounded, size: 18),
-          label: Text(myReview == null ? 'Review' : 'Edit review'),
+    return ProfileButtons(main: [
+      following
+          ? FilledButton(
+              style: ProfileButtons.quiet,
+              onPressed: toggleFollow,
+              child: buttonText('Following'))
+          : FilledButton(
+              style: ProfileButtons.filled,
+              onPressed: toggleFollow,
+              child: buttonText('Follow')),
+      FilledButton(
+          style: ProfileButtons.quiet,
+          onPressed: () => openPrivateChat(context, widget.userId),
+          child: buttonText('Message')),
+    ], round: [
+      IconButton.filledTonal(
+          tooltip: myReview == null ? 'Review' : 'Edit your review',
+          style: IconButton.styleFrom(
+              backgroundColor: tint, foregroundColor: strong),
+          icon: Icon(myReview == null
+              ? Icons.star_outline_rounded
+              : Icons.star_rounded),
           onPressed: review),
     ]);
   }

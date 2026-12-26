@@ -88,6 +88,7 @@ class ProfileHeader extends StatelessWidget {
     this.reviews = 0,
     this.badges = const [],
     this.actions,
+    this.actionsBelow = false,
     this.onAvatarTap,
     this.onFaceTap,
     this.onCoverTap,
@@ -102,6 +103,9 @@ class ProfileHeader extends StatelessWidget {
   final List<Widget> stats;
   final List<Widget> badges;
   final Widget? actions;
+
+  /// For a long set of buttons that needs the full width.
+  final bool actionsBelow;
   final VoidCallback? onAvatarTap, onCoverTap, onReviews;
 
   /// Looking at someone else's picture.
@@ -188,18 +192,34 @@ class ProfileHeader extends StatelessWidget {
     );
   }
 
+  /// The counts in one even bar, split by fine lines.
+  Widget statsBar() => Container(
+        padding: EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: inkLine)),
+        child: Row(children: [
+          for (var i = 0; i < stats.length; i++) ...[
+            if (i > 0) Container(width: 1, height: 28, color: inkLine),
+            Expanded(child: stats[i]),
+          ],
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final wide = c.maxWidth >= 560;
-        final size = wide ? 112.0 : 78.0;
+        final size = wide ? 116.0 : 84.0;
         final ring = size + 10;
         final edge = wide ? 24.0 : 14.0;
         final coverHeight = wide ? 190.0 : 130.0;
-        final statsRow = Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: stats);
+        // On a wide screen the buttons sit beside the profile picture, under the cover.
+        final beside = wide && actions != null && !actionsBelow;
+        final room = c.maxWidth - edge - ring - 16;
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-            height: coverHeight + ring / 2,
+            height: coverHeight + ring / 2 + 4,
             child: Stack(children: [
               Positioned(
                   left: 0,
@@ -211,42 +231,51 @@ class ProfileHeader extends StatelessWidget {
                   left: edge,
                   top: coverHeight - ring / 2,
                   child: picture(size)),
-              if (wide)
+              if (beside)
                 Positioned(
-                    left: edge + ring + 12,
                     right: 0,
-                    top: coverHeight,
-                    bottom: 0,
-                    child: Center(child: statsRow)),
+                    top: coverHeight + 12,
+                    width: room < 400 ? room : 400,
+                    child: actions!),
             ]),
           ),
-          if (!wide) Padding(padding: EdgeInsets.only(top: 6), child: statsRow),
-          SizedBox(height: 12),
+          SizedBox(height: 8),
           Text(name,
               style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w800, color: strong)),
-          if ((username ?? '').isNotEmpty)
-            Text('@$username', style: TextStyle(color: inkMuted)),
+                  fontSize: 22, fontWeight: FontWeight.w800, color: strong)),
+          if ((username ?? '').isNotEmpty || rating != null)
+            Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if ((username ?? '').isNotEmpty)
+                      Text('@$username', style: TextStyle(color: inkMuted)),
+                    if (rating != null)
+                      InkWell(
+                        onTap: onReviews,
+                        child:
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                          StarRow(rating!),
+                          SizedBox(width: 6),
+                          Text(
+                              '${rating!.toStringAsFixed(1)}  ($reviews ${reviews == 1 ? 'review' : 'reviews'})',
+                              style:
+                                  TextStyle(color: inkMuted, fontSize: 13)),
+                        ]),
+                      ),
+                  ]),
+            ),
           if ((headline ?? '').isNotEmpty)
             Padding(
-                padding: EdgeInsets.only(top: 4),
+                padding: EdgeInsets.only(top: 6),
                 child: Text(headline!,
                     style:
                         TextStyle(fontWeight: FontWeight.w600, color: strong))),
-          if (rating != null)
-            Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: InkWell(
-                onTap: onReviews,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  StarRow(rating!),
-                  SizedBox(width: 6),
-                  Text(
-                      '${rating!.toStringAsFixed(1)}  ($reviews ${reviews == 1 ? 'review' : 'reviews'})',
-                      style: TextStyle(color: inkMuted, fontSize: 13)),
-                ]),
-              ),
-            ),
+          if ((bio ?? '').isNotEmpty)
+            Padding(padding: EdgeInsets.only(top: 6), child: Text(bio!)),
           if ((location ?? '').isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: 6),
@@ -257,8 +286,6 @@ class ProfileHeader extends StatelessWidget {
                     child: Text(location!, style: TextStyle(color: inkMuted))),
               ]),
             ),
-          if ((bio ?? '').isNotEmpty)
-            Padding(padding: EdgeInsets.only(top: 8), child: Text(bio!)),
           if (skills.isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: 10),
@@ -270,15 +297,49 @@ class ProfileHeader extends StatelessWidget {
                       side: BorderSide(color: inkLine)),
               ]),
             ),
+          SizedBox(height: 14),
+          statsBar(),
           if (badges.isNotEmpty)
             Padding(
-                padding: EdgeInsets.only(top: 10),
+                padding: EdgeInsets.only(top: 12),
                 child: Wrap(spacing: 8, runSpacing: 8, children: badges)),
-          if (actions != null)
+          if (actions != null && !beside)
             Padding(padding: EdgeInsets.only(top: 14), child: actions!),
         ]);
       });
 }
+
+/// The buttons of a profile: one or two that matter as pills of equal width, and the rest behind small round ones.
+class ProfileButtons extends StatelessWidget {
+  const ProfileButtons({super.key, required this.main, this.round = const []});
+  final List<Widget> main;
+  final List<Widget> round;
+
+  static final ButtonStyle filled = FilledButton.styleFrom(
+      minimumSize: Size(0, 42),
+      padding: EdgeInsets.symmetric(horizontal: 12),
+      shape: StadiumBorder());
+
+  static ButtonStyle get quiet => FilledButton.styleFrom(
+      backgroundColor: tint,
+      foregroundColor: strong,
+      minimumSize: Size(0, 42),
+      padding: EdgeInsets.symmetric(horizontal: 12),
+      shape: StadiumBorder());
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        for (var i = 0; i < main.length; i++) ...[
+          if (i > 0) SizedBox(width: 8),
+          Expanded(child: main[i]),
+        ],
+        for (final r in round) ...[SizedBox(width: 8), r],
+      ]);
+}
+
+/// A label that never breaks onto a second line inside a narrow button.
+Widget buttonText(String text) =>
+    Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis);
 
 /// The posts of a person as small squares: the first picture, a video marker, or the words on their background.
 class PostGrid extends StatelessWidget {
