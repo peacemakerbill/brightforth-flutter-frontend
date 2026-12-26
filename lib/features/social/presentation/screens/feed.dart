@@ -198,19 +198,39 @@ class _FeedScreenState extends State<FeedScreen> {
             ]),
       );
 
+  /// A column beside the feed, starting at the top and scrolling on its own.
+  Widget side(double width, List<Widget> cards) => SizedBox(
+      width: width,
+      child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          child: Column(
+              key: ValueKey(round),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: cards)));
+
+  // Wide windows get a column on each side, medium ones a single column, narrow ones only the feed.
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final wide = box.maxWidth >= 960;
-        return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Flexible(
-              child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: 614), child: feed())),
-          if (wide)
-            SizedBox(
-                width: 340,
-                child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(28, 24, 8, 24),
-                    child: const Suggestions())),
-        ]);
+        final three = box.maxWidth >= 1280;
+        final two = !three && box.maxWidth >= 940;
+        final actions = QuickTiles(onPost: create);
+        return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (three) side(320, [actions, const ClosingSoon()]),
+              Flexible(
+                  child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 640),
+                      child: feed())),
+              if (three) side(340, const [MeCard(), Suggestions()]),
+              if (two)
+                side(340, [
+                  const MeCard(),
+                  actions,
+                  const ClosingSoon(),
+                  const Suggestions(),
+                ]),
+            ]);
       });
 }
