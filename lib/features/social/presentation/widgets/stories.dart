@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'person_panel.dart';
 import 'package:dio/dio.dart';
 import 'package:file_selector/file_selector.dart';
@@ -24,7 +25,13 @@ class Stories extends StatefulWidget {
   State<Stories> createState() => _StoriesState();
 }
 
-class _StoriesState extends State<Stories> {
+class _StoriesState extends State<Stories> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>> mine = [];
   List<Map<String, dynamic>> groups = [];
   bool posting = false;

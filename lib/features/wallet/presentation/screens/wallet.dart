@@ -1,4 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:flutter/foundation.dart';
+import '../../../../core/ui/live_refresh.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -55,20 +57,20 @@ class _WalletScreenState extends State<WalletScreen> {
             ),
             Expanded(
               child: IndexedStack(index: tab, children: [
-                _Balance(
+                TickerMode(enabled: tab == 0, child: _Balance(
                     key: ValueKey(version),
                     onSeeAll: () => pick(2),
-                    onGateways: () => pick(1)),
-                opened.contains(1)
+                    onGateways: () => pick(1))),
+                TickerMode(enabled: tab == 1, child: opened.contains(1)
                     ? GatewaysTab(
                         active: tab == 1,
                         onChanged: () => setState(() => version++),
                         onCards: _openCards)
-                    : const SizedBox.shrink(),
-                opened.contains(2)
+                    : const SizedBox.shrink()),
+                TickerMode(enabled: tab == 2, child: opened.contains(2)
                     ? const _Activity()
-                    : const SizedBox.shrink(),
-                opened.contains(3) ? HistoryTab() : const SizedBox.shrink(),
+                    : const SizedBox.shrink()),
+                TickerMode(enabled: tab == 3, child: opened.contains(3) ? HistoryTab() : const SizedBox.shrink()),
               ]),
             ),
           ]),
@@ -166,7 +168,16 @@ class _Balance extends StatefulWidget {
   State<_Balance> createState() => _BalanceState();
 }
 
-class _BalanceState extends State<_Balance> {
+class _BalanceState extends State<_Balance> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 10);
+
+  @override
+  Future<void> liveReload() async {
+    await refresh();
+    await _loadUnread();
+  }
+
   Map<String, dynamic> me = {};
   String? problem;
   final Map<String, String> keys = {};
@@ -1308,7 +1319,13 @@ class _Activity extends StatefulWidget {
   State<_Activity> createState() => _ActivityState();
 }
 
-class _ActivityState extends State<_Activity> {
+class _ActivityState extends State<_Activity> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 12);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>> rows = [];
   bool loading = true;
   String? problem;
@@ -1483,7 +1500,13 @@ class _CardsSheet extends StatefulWidget {
   State<_CardsSheet> createState() => _CardsSheetState();
 }
 
-class _CardsSheetState extends State<_CardsSheet> {
+class _CardsSheetState extends State<_CardsSheet> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>> cards = [];
   List<Map<String, dynamic>> testCards = [];
   bool loading = true;
@@ -1889,8 +1912,18 @@ class _Recent extends StatefulWidget {
   State<_Recent> createState() => _RecentState();
 }
 
-class _RecentState extends State<_Recent> {
-  late final Future<List<dynamic>> rows = _loadActivity();
+class _RecentState extends State<_Recent> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 12);
+
+  @override
+  Future<void> liveReload() async {
+    final next = await _loadActivity();
+    // A finished future, so the list is swapped without showing a spinner.
+    if (mounted) setState(() => rows = SynchronousFuture(next));
+  }
+
+  late Future<List<dynamic>> rows = _loadActivity();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(

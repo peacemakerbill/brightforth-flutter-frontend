@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../../core/ui/live_refresh.dart';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -212,7 +213,13 @@ class MessengerAdminScreen extends StatefulWidget {
   State<MessengerAdminScreen> createState() => _MessengerAdminScreenState();
 }
 
-class _MessengerAdminScreenState extends State<MessengerAdminScreen> {
+class _MessengerAdminScreenState extends State<MessengerAdminScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() => load();
+
   Map<String, dynamic> calls = {}, server = {}, storage = {}, status = {};
   String? problem;
 

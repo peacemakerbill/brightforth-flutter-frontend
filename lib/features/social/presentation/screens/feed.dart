@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/widgets/my_picture.dart';
@@ -17,7 +18,42 @@ class FeedScreen extends StatefulWidget {
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
-class _FeedScreenState extends State<FeedScreen> {
+class _FeedScreenState extends State<FeedScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 12);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading) return;
+    final run = _run;
+    final rows = scope == 'saved'
+        ? await SocialRepository.getBookmarks(0) as List
+        : await SocialRepository.getFeed(0, scope) as List;
+    if (!mounted || run != _run) return;
+    final next = [for (final r in rows) asMap(r)];
+    final have = {for (final x in posts) '${x['id']}'};
+    final latest = {for (final x in next) '${x['id']}': x};
+    // New posts would push the page down under someone reading further on, so they wait for the top.
+    final atTop = !scroller.hasClients || scroller.offset < 300;
+    setState(() {
+      if (page == 0 && atTop) {
+        posts
+          ..clear()
+          ..addAll(next);
+        more = next.length >= _pageSize;
+      } else {
+        for (var i = 0; i < posts.length; i++) {
+          posts[i] = latest['${posts[i]['id']}'] ?? posts[i];
+        }
+        if (atTop) {
+          posts.insertAll(
+              0, [for (final x in next) if (!have.contains('${x['id']}')) x]);
+        }
+      }
+      problem = null;
+    });
+  }
+
   static const _pageSize = 20;
   String scope = 'all';
   String query = '';
@@ -31,6 +67,13 @@ class _FeedScreenState extends State<FeedScreen> {
 
   /// Changes when the feed is pulled to refresh, so the stories are read again.
   int round = 0;
+  final scroller = ScrollController();
+
+  @override
+  void dispose() {
+    scroller.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -155,6 +198,7 @@ class _FeedScreenState extends State<FeedScreen> {
           return load(true);
         },
         child: ListView(
+            controller: scroller,
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             children: [
               Stories(key: ValueKey(round)),

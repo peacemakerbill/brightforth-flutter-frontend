@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/media.dart';
 import 'person_panel.dart';
 import 'package:material_ui/material_ui.dart';
@@ -181,7 +182,13 @@ class ClosingSoon extends StatefulWidget {
   State<ClosingSoon> createState() => _ClosingSoonState();
 }
 
-class _ClosingSoonState extends State<ClosingSoon> {
+class _ClosingSoonState extends State<ClosingSoon> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 60);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? rows;
 
   @override
@@ -263,7 +270,13 @@ class Suggestions extends StatefulWidget {
   State<Suggestions> createState() => _SuggestionsState();
 }
 
-class _SuggestionsState extends State<Suggestions> {
+class _SuggestionsState extends State<Suggestions> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 45);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? people;
 
   @override

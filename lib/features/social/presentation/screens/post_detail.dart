@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import '../widgets/person_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/emoji/emoji.dart';
@@ -39,7 +40,30 @@ class PostScreen extends StatefulWidget {
   State<PostScreen> createState() => _PostScreenState();
 }
 
-class _PostScreenState extends State<PostScreen> {
+class _PostScreenState extends State<PostScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 12);
+
+  @override
+  Future<void> liveReload() async {
+    await refreshPost();
+    if (loading || page > 0) return;
+    final run = _run;
+    final rows = [
+      for (final r
+          in await SocialRepository.getPostComments(post['id'], sort, 0)
+              as List)
+        asMap(r),
+    ];
+    if (!mounted || run != _run) return;
+    setState(() {
+      comments
+        ..clear()
+        ..addAll(rows);
+      more = rows.length >= _pageSize;
+    });
+  }
+
   static const _pageSize = 20;
   Map<String, dynamic> get post => widget.post;
   final List<Map<String, dynamic>> comments = [];

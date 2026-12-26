@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,7 +31,13 @@ class GatewaysTab extends StatefulWidget {
   State<GatewaysTab> createState() => _GatewaysTabState();
 }
 
-class _GatewaysTabState extends State<GatewaysTab> {
+class _GatewaysTabState extends State<GatewaysTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() => load();
+
   Map<String, dynamic> me = {};
   Map<String, dynamic> bank = {};
   Map<String, dynamic> cardMode = {};

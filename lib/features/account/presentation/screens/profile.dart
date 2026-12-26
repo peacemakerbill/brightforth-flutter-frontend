@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'account_activity.dart';
 import 'privacy.dart';
 import 'protect.dart';
@@ -28,7 +29,13 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenState extends State<ProfileScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() => loadSocial();
+
   Map<String, dynamic> social = const {};
   final List<Map<String, dynamic>> myPosts = [];
   num? rating;

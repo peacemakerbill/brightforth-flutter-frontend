@@ -37,11 +37,19 @@ class _MessagesHomeState extends State<MessagesHome> {
           ),
           Expanded(
             child: IndexedStack(index: tab, children: [
-              ChatsScreen(
-                  selectedId: wide ? current?.chatId : null,
-                  onOpen: wide ? (t) => setState(() => current = t) : null),
-              opened.contains(1) ? StatusesTab() : SizedBox.shrink(),
-              opened.contains(2) ? CallsTab() : SizedBox.shrink(),
+              TickerMode(
+                  enabled: tab == 0,
+                  child: ChatsScreen(
+                      selectedId: wide ? current?.chatId : null,
+                      onOpen:
+                          wide ? (t) => setState(() => current = t) : null)),
+              TickerMode(
+                  enabled: tab == 1,
+                  child:
+                      opened.contains(1) ? StatusesTab() : SizedBox.shrink()),
+              TickerMode(
+                  enabled: tab == 2,
+                  child: opened.contains(2) ? CallsTab() : SizedBox.shrink()),
             ]),
           ),
         ]),

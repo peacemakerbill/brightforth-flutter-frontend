@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/people.dart' show avatar;
@@ -94,7 +95,13 @@ class PersonHeader extends StatefulWidget {
   State<PersonHeader> createState() => _PersonHeaderState();
 }
 
-class _PersonHeaderState extends State<PersonHeader> {
+class _PersonHeaderState extends State<PersonHeader> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() => load();
+
   Map<String, dynamic> person = {};
   Map<String, dynamic> account = {};
 

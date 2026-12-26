@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:dio/dio.dart';
@@ -34,7 +35,13 @@ class StatusesTab extends StatefulWidget {
   State<StatusesTab> createState() => _StatusesTabState();
 }
 
-class _StatusesTabState extends State<StatusesTab> {
+class _StatusesTabState extends State<StatusesTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 12);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? mine, feed;
   String? problem;
   bool posting = false;
@@ -990,7 +997,13 @@ class _Comments extends StatefulWidget {
   State<_Comments> createState() => _CommentsState();
 }
 
-class _CommentsState extends State<_Comments> {
+class _CommentsState extends State<_Comments> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 10);
+
+  @override
+  Future<void> liveReload() => load();
+
   final input = TextEditingController();
   List<dynamic> rows = [];
 

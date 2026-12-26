@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import '../widgets/story_or_profile.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -25,7 +26,16 @@ class PersonScreen extends StatefulWidget {
   State<PersonScreen> createState() => _PersonScreenState();
 }
 
-class _PersonScreenState extends State<PersonScreen> {
+class _PersonScreenState extends State<PersonScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() async {
+    if (loadingMore || page > 0) return;
+    await load();
+  }
+
   static const _pageSize = 20;
   Map<String, dynamic>? data;
   final List<Map<String, dynamic>> posts = [];

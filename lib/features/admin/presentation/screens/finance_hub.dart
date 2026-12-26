@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
@@ -150,7 +151,13 @@ class FinanceOverview extends StatefulWidget {
   State<FinanceOverview> createState() => _FinanceOverviewState();
 }
 
-class _FinanceOverviewState extends State<FinanceOverview> {
+class _FinanceOverviewState extends State<FinanceOverview> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load(quiet: true);
+
   Map<String, dynamic>? balances;
   List<Map<String, dynamic>> week = [];
   List<DateTime> days = [];
@@ -167,11 +174,13 @@ class _FinanceOverviewState extends State<FinanceOverview> {
     load();
   }
 
-  Future<void> load() async {
-    setState(() {
-      busy = true;
-      failed = null;
-    });
+  Future<void> load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        busy = true;
+        failed = null;
+      });
+    }
     try {
       final now = DateTime.now();
       final span = [for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i))];
@@ -202,7 +211,7 @@ class _FinanceOverviewState extends State<FinanceOverview> {
           walletsWithPeople(), []);
       if (mounted) setState(() => owners = found);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         failed = e;
         busy = false;
@@ -455,7 +464,13 @@ class TotalsTab extends StatefulWidget {
   State<TotalsTab> createState() => _TotalsTabState();
 }
 
-class _TotalsTabState extends State<TotalsTab> {
+class _TotalsTabState extends State<TotalsTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load(quiet: true);
+
   Map<String, dynamic> totals = {};
   Object? failed;
   bool busy = true;
@@ -466,11 +481,13 @@ class _TotalsTabState extends State<TotalsTab> {
     load();
   }
 
-  Future<void> load() async {
-    setState(() {
-      busy = true;
-      failed = null;
-    });
+  Future<void> load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        busy = true;
+        failed = null;
+      });
+    }
     try {
       final r = await FinanceRepository.getSummary();
       if (!mounted) return;
@@ -479,7 +496,7 @@ class _TotalsTabState extends State<TotalsTab> {
         busy = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         failed = e;
         busy = false;

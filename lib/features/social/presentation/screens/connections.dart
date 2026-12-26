@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
@@ -21,7 +22,28 @@ class ConnectionsScreen extends StatefulWidget {
   State<ConnectionsScreen> createState() => _ConnectionsScreenState();
 }
 
-class _ConnectionsScreenState extends State<ConnectionsScreen> {
+class _ConnectionsScreenState extends State<ConnectionsScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading) return;
+    final mine = await SocialRepository.getFollowsMeFollowing() as List;
+    final rows = widget.followers
+        ? await SocialRepository.getFollowsMeFollowers() as List
+        : mine;
+    if (!mounted) return;
+    setState(() {
+      following
+        ..clear()
+        ..addAll([for (final r in mine) r.toString()]);
+      ids = [for (final r in rows) r.toString()];
+      problem = null;
+    });
+    await fetchPeople();
+  }
+
   List<String> ids = [];
   final Set<String> following = {};
   final Map<String, Map<String, dynamic>> people = {};

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -34,7 +35,31 @@ class RecordsTab extends StatefulWidget {
   State<RecordsTab> createState() => _RecordsTabState();
 }
 
-class _RecordsTabState extends State<RecordsTab> {
+class _RecordsTabState extends State<RecordsTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() async {
+    // Only the first page: reading again must not throw away pages already loaded.
+    if (busy || page > 0) return;
+    final r = await widget.load(filters, 0);
+    if (!mounted || busy || page > 0) return;
+    setState(() {
+      rows
+        ..clear()
+        ..addAll([
+          for (final e in (r['content'] as List?) ?? const [])
+            Map<String, dynamic>.from(e as Map)
+        ]);
+      final meta = (r['page'] as Map?) ?? const {};
+      total = meta['totalElements'] == null
+          ? rows.length
+          : fnum(meta['totalElements']).toInt();
+      failed = null;
+    });
+  }
+
   final List<Map<String, dynamic>> rows = [];
   int total = 0;
   int page = 0;

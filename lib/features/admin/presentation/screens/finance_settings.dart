@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/finance_repository.dart';
@@ -13,7 +14,13 @@ class FinanceSettings extends StatefulWidget {
   State<FinanceSettings> createState() => _FinanceSettingsState();
 }
 
-class _FinanceSettingsState extends State<FinanceSettings> {
+class _FinanceSettingsState extends State<FinanceSettings> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() => load(quiet: true);
+
   Map<String, dynamic>? info;
   List<Map<String, dynamic>> all = [];
   Object? failed;
@@ -26,11 +33,13 @@ class _FinanceSettingsState extends State<FinanceSettings> {
     load();
   }
 
-  Future<void> load() async {
-    setState(() {
-      busy = true;
-      failed = null;
-    });
+  Future<void> load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        busy = true;
+        failed = null;
+      });
+    }
     try {
       final r = await FinanceRepository.getSettings();
       if (!mounted) return;
@@ -43,7 +52,7 @@ class _FinanceSettingsState extends State<FinanceSettings> {
         busy = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         failed = e;
         busy = false;

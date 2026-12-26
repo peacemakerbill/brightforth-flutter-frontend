@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -54,7 +55,13 @@ class _PersonPanel extends StatefulWidget {
   State<_PersonPanel> createState() => _PersonPanelState();
 }
 
-class _PersonPanelState extends State<_PersonPanel> {
+class _PersonPanelState extends State<_PersonPanel> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load();
+
   Map<String, dynamic>? data;
   Map<String, dynamic> contact = const {};
   bool following = false;

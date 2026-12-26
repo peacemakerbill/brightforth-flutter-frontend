@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
@@ -367,7 +368,16 @@ class _CallChat extends StatefulWidget {
   State<_CallChat> createState() => _CallChatState();
 }
 
-class _CallChatState extends State<_CallChat> {
+class _CallChatState extends State<_CallChat> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 5);
+
+  @override
+  Future<void> liveReload() async {
+    final r = await CallRepository.getCallsMessages(widget.callId) as List;
+    if (mounted) setState(() => rows = r);
+  }
+
   final input = TextEditingController();
   List<dynamic> rows = [];
   late final Live live = Live(
@@ -1760,7 +1770,13 @@ class CallLinksStrip extends StatefulWidget {
   State<CallLinksStrip> createState() => _CallLinksStripState();
 }
 
-class _CallLinksStripState extends State<CallLinksStrip> {
+class _CallLinksStripState extends State<CallLinksStrip> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? links;
 
   @override
@@ -1825,7 +1841,13 @@ class CallLinksScreen extends StatefulWidget {
   State<CallLinksScreen> createState() => _CallLinksScreenState();
 }
 
-class _CallLinksScreenState extends State<CallLinksScreen> {
+class _CallLinksScreenState extends State<CallLinksScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? links;
   String? problem;
   String show = 'all';

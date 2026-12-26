@@ -1,4 +1,5 @@
 import '../services/push.dart';
+import 'changes.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
@@ -32,7 +33,12 @@ const hakikisha = '$hakikishaUrl/api/v1';
 class Api {
   static final _dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 60)));
+      receiveTimeout: const Duration(seconds: 60)))
+    ..interceptors.add(InterceptorsWrapper(onResponse: (res, handler) {
+      // Anything changed from this app shows on every screen straight away.
+      noteChange(res.requestOptions.method, res.requestOptions.path);
+      handler.next(res);
+    }));
   static const _store = FlutterSecureStorage();
   static String? token;
   static String? _refreshToken;

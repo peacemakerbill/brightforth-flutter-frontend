@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/compress/compressor.dart';
 import '../../../../core/editor/photo_editor.dart';
 import '../../../../core/editor/status_form.dart';
@@ -58,7 +59,13 @@ class ConversationScreen extends StatefulWidget {
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
-class _ConversationScreenState extends State<ConversationScreen> {
+class _ConversationScreenState extends State<ConversationScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 8);
+
+  @override
+  Future<void> liveReload() => load();
+
   static const pageSize = 50;
   final input = TextEditingController();
   final scroll = ScrollController();

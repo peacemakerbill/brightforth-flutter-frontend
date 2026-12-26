@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'live_refresh.dart';
 import '../network/api.dart';
 import '../widgets/brand.dart';
 import 'filters.dart';
@@ -434,30 +435,54 @@ class Loader extends StatefulWidget {
   State<Loader> createState() => _LoaderState();
 }
 
-class _LoaderState extends State<Loader> {
-  late Future<List<dynamic>> future = widget.load();
+class _LoaderState extends State<Loader> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  List<dynamic>? data;
+  Object? failed;
   String q = '';
 
-  void reload() => setState(() {
-        future = widget.load();
+  Future<void> fetch({bool quiet = false}) async {
+    try {
+      final got = await widget.load();
+      if (!mounted) return;
+      setState(() {
+        data = got;
+        failed = null;
       });
+    } catch (e) {
+      if (!mounted || (quiet && data != null)) return;
+      setState(() => failed = e);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<dynamic>>(
-        future: future,
-        builder: (c, s) {
-          if (s.connectionState != ConnectionState.done) {
+  Future<void> liveReload() => fetch(quiet: true);
+
+  @override
+  void initState() {
+    super.initState();
+    fetch();
+  }
+
+  void reload() => fetch();
+
+  @override
+  Widget build(BuildContext context) {
+          if (data == null && failed == null) {
             return const Center(child: BrandSpinner());
           }
-          final rows = s.data ?? [];
+          final rows = data ?? [];
           final shown = q.isEmpty
               ? rows
               : [
                   for (final r in rows)
                     if (matchesSearch(r, q)) r
                 ];
+          final c = context;
           return RefreshIndicator(
-            onRefresh: () async => reload(),
+            onRefresh: fetch,
             child: ListView(padding: const EdgeInsets.all(12), children: [
               if (widget.header != null) widget.header!(reload),
               if (widget.searchHint != null && rows.isNotEmpty)
@@ -469,18 +494,17 @@ class _LoaderState extends State<Loader> {
                       delay: const Duration(milliseconds: 150),
                       onQuery: (v) => setState(() => q = v)),
                 ),
-              if (s.hasError)
-                EmptyState(Api.message(s.error!),
+              if (failed != null)
+                EmptyState(Api.message(failed!),
                     icon: Icons.cloud_off_outlined),
-              if (!s.hasError && rows.isEmpty) EmptyState(widget.empty),
+              if (failed == null && rows.isEmpty) EmptyState(widget.empty),
               if (rows.isNotEmpty && shown.isEmpty)
                 EmptyState('Nothing matches "$q"', icon: Icons.search_off),
               for (final r in shown)
                 widget.item(c, Map<String, dynamic>.from(r), reload),
             ]),
           );
-        },
-      );
+  }
 }
 
 Future<void> attempt(

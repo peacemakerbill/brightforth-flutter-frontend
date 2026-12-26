@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/sponsor_repository.dart';
@@ -10,7 +11,16 @@ class SponsorScreen extends StatefulWidget {
   State<SponsorScreen> createState() => _SponsorScreenState();
 }
 
-class _SponsorScreenState extends State<SponsorScreen> {
+class _SponsorScreenState extends State<SponsorScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() async {
+    await Api.renew();
+    if (mounted) setState(() {});
+  }
+
   bool busy = false;
 
   @override

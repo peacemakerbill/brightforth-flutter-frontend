@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -22,7 +23,16 @@ class SocialScreen extends StatefulWidget {
   State<SocialScreen> createState() => _SocialScreenState();
 }
 
-class _SocialScreenState extends State<SocialScreen> {
+class _SocialScreenState extends State<SocialScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading || loadingMore || suggested.length > _pageSize) return;
+    await load(quiet: true);
+  }
+
   int tab = 0;
   String query = '';
   Timer? debounce;

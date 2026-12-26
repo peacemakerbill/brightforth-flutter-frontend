@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../account/presentation/screens/protect.dart';
@@ -38,7 +39,13 @@ Future<bool> _sure(BuildContext context, String title, String text,
         danger: yes.startsWith('Remove') || yes.startsWith('Delete'));
 
 /// What the three sheets share: a title, a line of help, a progress bar, the last message and the way to run a change.
-abstract class _SheetState<T extends StatefulWidget> extends State<T> {
+abstract class _SheetState<T extends StatefulWidget> extends State<T>
+    with LiveRefresh {
+  @override
+  Future<void> liveReload() async {
+    if (!busy) await reload();
+  }
+
   bool loading = true;
   bool busy = false;
   String? problem;

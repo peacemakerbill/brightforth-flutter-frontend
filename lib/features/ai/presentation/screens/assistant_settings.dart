@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -16,7 +17,17 @@ class AssistantSettingsScreen extends StatefulWidget {
       _AssistantSettingsScreenState();
 }
 
-class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> {
+class _AssistantSettingsScreenState extends State<AssistantSettingsScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() async {
+    // Only the list: reading the settings again would write over what is being typed.
+    final list = await AssistantRepository.getSchedules() as List;
+    if (mounted) setState(() => schedules = list);
+  }
+
   Map<String, dynamic>? s;
   List schedules = [];
   String problem = '';

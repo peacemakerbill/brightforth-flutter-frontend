@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
@@ -23,7 +24,25 @@ class CampaignsScreen extends StatefulWidget {
   State<CampaignsScreen> createState() => _CampaignsScreenState();
 }
 
-class _CampaignsScreenState extends State<CampaignsScreen> {
+class _CampaignsScreenState extends State<CampaignsScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading || page > 0) return;
+    final mine = ticket;
+    final list = await CampaignRepository.getCampaigns(pathFor(0)) as List;
+    if (!mounted || mine != ticket) return;
+    setState(() {
+      rows
+        ..clear()
+        ..addAll([for (final r in list) Map<String, dynamic>.from(r as Map)]);
+      more = shown == 'browse' && list.length >= _pageSize;
+      problem = null;
+    });
+  }
+
   String view = 'browse';
   String type = '';
   String category = '';

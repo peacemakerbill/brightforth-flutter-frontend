@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../messenger/presentation/widgets/people.dart' show avatar;
@@ -42,7 +43,29 @@ class UsersTab extends StatefulWidget {
   State<UsersTab> createState() => _UsersTabState();
 }
 
-class _UsersTabState extends State<UsersTab> {
+class _UsersTabState extends State<UsersTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading) return;
+    final mine = _req;
+    final q = Uri(queryParameters: {
+      'q': search.text.trim(),
+      'role': role,
+      'status': status,
+      'page': '$page',
+    }).query;
+    final r = await AdminRepository.getAdminUsers(q);
+    if (!mounted || mine != _req) return;
+    setState(() {
+      items = r['items'] as List;
+      total = (r['total'] as num).toInt();
+    });
+    await loadStats();
+  }
+
   final search = TextEditingController();
   List items = [];
   int total = 0, page = 0;
@@ -297,7 +320,13 @@ class UserSheet extends StatefulWidget {
   State<UserSheet> createState() => _UserSheetState();
 }
 
-class _UserSheetState extends State<UserSheet> {
+class _UserSheetState extends State<UserSheet> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => reload();
+
   late Map<String, dynamic> u = Map<String, dynamic>.from(widget.user);
   Map<String, dynamic>? social;
 
@@ -744,7 +773,14 @@ class SettingsTab extends StatefulWidget {
   State<SettingsTab> createState() => _SettingsTabState();
 }
 
-class _SettingsTabState extends State<SettingsTab> {
+class _SettingsTabState extends State<SettingsTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() async =>
+      show(await AdminRepository.getAdminSettings());
+
   List items = [];
 
   @override

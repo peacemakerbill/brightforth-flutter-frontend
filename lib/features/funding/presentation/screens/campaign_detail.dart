@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
@@ -18,7 +19,22 @@ class CampaignDetailScreen extends StatefulWidget {
   State<CampaignDetailScreen> createState() => _CampaignDetailScreenState();
 }
 
-class _CampaignDetailScreenState extends State<CampaignDetailScreen> {
+class _CampaignDetailScreenState extends State<CampaignDetailScreen> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() async {
+    final d = Map<String, dynamic>.from(
+        await CampaignRepository.getCampaignById(widget.id) as Map);
+    if (mounted) {
+      setState(() {
+        data = d;
+        problem = null;
+      });
+    }
+  }
+
   Map<String, dynamic>? data;
   String? problem;
   bool paying = false;

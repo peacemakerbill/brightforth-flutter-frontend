@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -85,7 +86,23 @@ class DocumentManager extends StatefulWidget {
   State<DocumentManager> createState() => _DocumentManagerState();
 }
 
-class _DocumentManagerState extends State<DocumentManager> {
+class _DocumentManagerState extends State<DocumentManager> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() async {
+    final cid = id;
+    if (cid == null || loading) return;
+    final list = await CampaignRepository.getCampaignDocuments(cid) as List;
+    if (!mounted) return;
+    setState(() {
+      docs = [for (final d in list) Map<String, dynamic>.from(d as Map)];
+      problem = null;
+    });
+    changed();
+  }
+
   String? id;
   List<Map<String, dynamic>> docs = [];
   bool loading = false;
@@ -440,7 +457,13 @@ class StaffDocuments extends StatefulWidget {
   State<StaffDocuments> createState() => _StaffDocumentsState();
 }
 
-class _StaffDocumentsState extends State<StaffDocuments> {
+class _StaffDocumentsState extends State<StaffDocuments> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 20);
+
+  @override
+  Future<void> liveReload() => load();
+
   List<Map<String, dynamic>>? docs;
   String? problem;
 

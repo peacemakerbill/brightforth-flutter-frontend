@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
@@ -17,7 +18,13 @@ class _VisibilityBody extends StatefulWidget {
   State<_VisibilityBody> createState() => _VisibilityBodyState();
 }
 
-class _VisibilityBodyState extends State<_VisibilityBody> {
+class _VisibilityBodyState extends State<_VisibilityBody> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 30);
+
+  @override
+  Future<void> liveReload() => load();
+
   static const _parts = [
     (
       'email',

@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/live_refresh.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
@@ -79,7 +80,36 @@ class HistoryTab extends StatefulWidget {
   State<HistoryTab> createState() => _HistoryTabState();
 }
 
-class _HistoryTabState extends State<HistoryTab> {
+class _HistoryTabState extends State<HistoryTab> with LiveRefresh {
+  @override
+  Duration get liveEvery => const Duration(seconds: 15);
+
+  @override
+  Future<void> liveReload() async {
+    if (loading || page > 0) return;
+    final mine = _req;
+    final text = search.text.trim();
+    final r = await WalletRepository.getHistoryPage({
+      'page': '0',
+      'size': '30',
+      if (kind.isNotEmpty) 'type': kind,
+      if (status.isNotEmpty) 'status': status,
+      if (text.isNotEmpty) 'q': text,
+      if (days > 0) 'from': _day(DateTime.now().subtract(Duration(days: days))),
+    });
+    if (!mounted || mine != _req) return;
+    setState(() {
+      rows
+        ..clear()
+        ..addAll([
+          for (final x in (r['items'] as List?) ?? const [])
+            if (x is Map) Map<String, dynamic>.from(x),
+        ]);
+      more = r['hasMore'] == true;
+      problem = null;
+    });
+  }
+
   final search = TextEditingController();
   final List<Map<String, dynamic>> rows = [];
   String kind = '';
