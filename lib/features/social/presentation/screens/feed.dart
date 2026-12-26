@@ -1,9 +1,12 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/widgets/my_picture.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/social_repository.dart';
 import '../widgets/post_card.dart';
+import '../widgets/stories.dart';
+import '../widgets/suggestions.dart';
 import 'composer.dart';
 
 class FeedScreen extends StatefulWidget {
@@ -23,6 +26,10 @@ class _FeedScreenState extends State<FeedScreen> {
   bool loading = true;
   bool more = false;
   String? problem;
+  bool finding = false;
+
+  /// Changes when the feed is pulled to refresh, so the stories are read again.
+  int round = 0;
 
   @override
   void initState() {
@@ -78,35 +85,48 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  Widget prompt() {
-    final name = (Api.user['name'] ?? '').toString();
-    return Card(
-      margin: EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: create,
-        child: Padding(
-          padding: EdgeInsets.all(12),
-          child: Row(children: [
-            Initial(name),
-            SizedBox(width: 12),
-            Expanded(
-              child: Container(
-                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                    color: tint,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: inkLine)),
-                child: Text('What are you working on?',
-                    style: TextStyle(color: inkMuted)),
-              ),
-            ),
-            SizedBox(width: 8),
-            Icon(Icons.image_outlined, color: inkMuted),
-            SizedBox(width: 6),
-            Icon(Icons.videocam_outlined, color: inkMuted),
-          ]),
+  Widget prompt() => Container(
+        margin: EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+            color: surface,
+            border: Border.all(color: inkLine),
+            borderRadius: BorderRadius.circular(18)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: create,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(children: [
+              const MyAvatar(radius: 18),
+              SizedBox(width: 12),
+              Expanded(
+                  child: Text('Share what you are working on',
+                      style: TextStyle(color: inkMuted))),
+              Icon(Icons.add_photo_alternate_outlined, color: strong),
+              SizedBox(width: 14),
+              Icon(Icons.videocam_outlined, color: strong),
+            ]),
+          ),
         ),
+      );
+
+  /// A feed tab: its name, underlined when it is the one showing.
+  Widget tab(String value, String label) {
+    final on = scope == value;
+    return InkWell(
+      onTap: () => switchTo(value),
+      child: Container(
+        margin: EdgeInsets.only(right: 22),
+        padding: EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+            border: Border(
+                bottom: BorderSide(
+                    width: 2, color: on ? strong : Colors.transparent))),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: on ? FontWeight.w800 : FontWeight.w500,
+                color: on ? strong : inkMuted)),
       ),
     );
   }
@@ -117,28 +137,36 @@ class _FeedScreenState extends State<FeedScreen> {
           ? 'Nothing saved yet. Use Save on a post to keep it here.'
           : 'No posts yet. Share your work.';
 
-  @override
-  Widget build(BuildContext context) => RefreshIndicator(
-        onRefresh: () => load(true),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 720),
-            child: ListView(padding: EdgeInsets.all(12), children: [
-              PillTabs<String>(
-                value: scope,
-                options: const {
-                  'all': 'Everyone',
-                  'following': 'Following',
-                  'saved': 'Saved',
-                },
-                onChanged: switchTo,
-              ),
-              SizedBox(height: 12),
-              LiveSearch(
-                  hint: 'Search posts and people',
-                  initial: query,
-                  onQuery: (v) => setState(() => query = v)),
-              SizedBox(height: 12),
+  Widget feed() => RefreshIndicator(
+        onRefresh: () {
+          setState(() => round++);
+          return load(true);
+        },
+        child: ListView(
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            children: [
+              Stories(key: ValueKey(round)),
+              Row(children: [
+                tab('all', 'For you'),
+                tab('following', 'Following'),
+                tab('saved', 'Saved'),
+                Spacer(),
+                IconButton(
+                    tooltip: finding ? 'Close search' : 'Search posts and people',
+                    icon: Icon(finding ? Icons.close : Icons.search),
+                    onPressed: () => setState(() {
+                          finding = !finding;
+                          if (!finding) query = '';
+                        })),
+              ]),
+              SizedBox(height: 10),
+              if (finding) ...[
+                LiveSearch(
+                    hint: 'Search posts and people',
+                    initial: query,
+                    onQuery: (v) => setState(() => query = v)),
+                SizedBox(height: 12),
+              ],
               if (scope != 'saved') prompt(),
               if (problem != null)
                 EmptyState(problem!, icon: Icons.cloud_off_outlined),
@@ -168,7 +196,21 @@ class _FeedScreenState extends State<FeedScreen> {
                         onPressed: () => load(false),
                         child: Text('Load more'))),
             ]),
-          ),
-        ),
       );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final wide = box.maxWidth >= 960;
+        return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Flexible(
+              child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: 614), child: feed())),
+          if (wide)
+            SizedBox(
+                width: 340,
+                child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(28, 24, 8, 24),
+                    child: const Suggestions())),
+        ]);
+      });
 }

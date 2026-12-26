@@ -11,6 +11,7 @@ import '../../data/repositories/social_repository.dart';
 import '../screens/composer.dart';
 import '../screens/post_detail.dart';
 import '../screens/profile.dart';
+import 'post_media.dart';
 
 const reactionTypes = [
   'LIKE',
@@ -467,8 +468,34 @@ class _PostCardState extends State<PostCard> {
         merge(await SocialRepository.deletePostsLike(shown['id']));
       });
     } else {
-      await react('LIKE');
+      await react('LOVE');
     }
+  }
+
+  /// A double tap loves the post. It never takes a reaction away.
+  Future<void> loveIt() async {
+    if (shown['myReaction'] == null) await react('LOVE');
+  }
+
+  final comment = TextEditingController();
+  bool commenting = false;
+
+  @override
+  void dispose() {
+    comment.dispose();
+    super.dispose();
+  }
+
+  Future<void> addComment() async {
+    final words = comment.text.trim();
+    if (words.isEmpty || commenting) return;
+    setState(() => commenting = true);
+    await attempt(context, () async {
+      await SocialRepository.postPostsComments(shown['id'], {'text': words});
+      comment.clear();
+      await refresh();
+    });
+    if (mounted) setState(() => commenting = false);
   }
 
   Future<void> pickReaction() async {
@@ -593,71 +620,117 @@ class _PostCardState extends State<PostCard> {
         ],
       );
 
-  Widget summary() {
-    final reactions = asMap(shown['reactions']);
-    final total = (shown['likes'] as num?)?.toInt() ?? 0;
-    final comments = (shown['comments'] as num?)?.toInt() ?? 0;
-    final shares = ((shown['reposts'] as num?)?.toInt() ?? 0) +
-        ((shown['quotes'] as num?)?.toInt() ?? 0);
-    if (total == 0 && comments == 0 && shares == 0) return SizedBox.shrink();
-    final top = reactions.entries.toList()
+  int count(String key) => (shown[key] as num?)?.toInt() ?? 0;
+
+  /// How many reacted, with the reactions used most.
+  Widget reactionsLine() {
+    final total = count('likes');
+    if (total == 0) return SizedBox.shrink();
+    final top = asMap(shown['reactions']).entries.toList()
       ..sort((a, b) => (b.value as num).compareTo(a.value as num));
+    final shares = count('reposts') + count('quotes');
     return Padding(
-      padding: EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(bottom: 4),
       child: Row(children: [
-        if (total > 0) ...[
-          for (final e in top.take(3))
-            Padding(
-                padding: EdgeInsets.only(right: 2),
-                child: Icon(reactionIcons[e.key] ?? Icons.thumb_up_alt,
-                    size: 15, color: reactionColors[e.key] ?? accent)),
-          SizedBox(width: 4),
-          Text('$total', style: TextStyle(color: inkMuted, fontSize: 13)),
-        ],
-        Spacer(),
-        GestureDetector(
-          onTap: openDetail,
-          child: Text(
-              [
-                if (comments > 0)
-                  '$comments ${comments == 1 ? 'comment' : 'comments'}',
-                if (shares > 0) '$shares ${shares == 1 ? 'repost' : 'reposts'}',
-              ].join('   '),
-              style: TextStyle(color: inkMuted, fontSize: 13)),
-        ),
+        for (final e in top.take(3))
+          Padding(
+              padding: EdgeInsets.only(right: 2),
+              child: Icon(reactionIcons[e.key] ?? Icons.favorite,
+                  size: 15, color: reactionColors[e.key] ?? accent)),
+        SizedBox(width: 4),
+        Text(total == 1 ? '1 reaction' : '$total reactions',
+            style: TextStyle(
+                fontSize: 13.5, fontWeight: FontWeight.w700, color: strong)),
+        if (shares > 0)
+          Text(shares == 1 ? '   1 repost' : '   $shares reposts',
+              style: TextStyle(fontSize: 13.5, color: inkMuted)),
       ]),
     );
   }
 
-  Widget action(IconData icon, String label, VoidCallback onTap,
-      {Color? color, VoidCallback? onLong, String? tip}) {
-    final c = color ?? inkMuted;
-    return Expanded(
-      child: Tooltip(
-        message: tip ?? label,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+  Widget action(IconData icon, String tip, VoidCallback onTap,
+          {Color? color, VoidCallback? onLong}) =>
+      Tooltip(
+        message: tip,
+        child: InkResponse(
+          radius: 22,
           onTap: onTap,
           onLongPress: onLong,
           onSecondaryTap: onLong,
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 20, color: c),
-              SizedBox(width: 6),
-              Flexible(
-                  child: Text(label,
-                      overflow: TextOverflow.ellipsis,
+              padding: EdgeInsets.symmetric(horizontal: 7, vertical: 8),
+              child: Icon(icon, size: 26, color: color ?? strong)),
+        ),
+      );
+
+  /// The time in a few characters, as it sits beside the name.
+  static String short(Object? created) => ago(created)
+      .replaceAll(' min ago', 'm')
+      .replaceAll(' h ago', 'h')
+      .replaceAll(' d ago', 'd')
+      .replaceAll('just now', 'now');
+
+  Widget header(String edited) => Padding(
+        padding: EdgeInsets.fromLTRB(12, 10, 4, 10),
+        child: Row(children: [
+          Container(
+            padding: EdgeInsets.all(2),
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: accent, width: 1.6)),
+            child: Initial((shown['authorName'] ?? '').toString(),
+                size: 34, url: shown['authorAvatar']),
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: InkWell(
+              onTap: () => openProfile(context, shown['authorId'].toString()),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: (shown['authorName'] ?? 'Member').toString(),
                       style: TextStyle(
-                          color: c,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600))),
-            ]),
+                          fontWeight: FontWeight.w700, color: strong)),
+                  TextSpan(
+                      text: '   ${short(shown['createdAt'])}$edited',
+                      style: TextStyle(color: inkMuted, fontSize: 12.5)),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          menu(),
+        ]),
+      );
+
+  Widget commentBox() => Row(children: [
+        Expanded(
+          child: TextField(
+            controller: comment,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => addComment(),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'Add a comment...',
+              isDense: true,
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 10),
+            ),
           ),
         ),
-      ),
-    );
-  }
+        if (comment.text.trim().isNotEmpty)
+          TextButton(
+              onPressed: commenting ? null : addComment,
+              child: Text('Post',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700, color: accent))),
+      ]);
 
   @override
   Widget build(BuildContext context) {
@@ -669,93 +742,116 @@ class _PostCardState extends State<PostCard> {
         ? asMap(shown['original'])
         : null;
     final edited = shown['editedAt'] != null ? ' (edited)' : '';
-    return Card(
-      margin: EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 12, 8, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (isRepost)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                Icon(Icons.repeat, size: 16, color: inkMuted),
-                SizedBox(width: 6),
-                Flexible(
-                    child: GestureDetector(
-                        onTap: () =>
-                            openProfile(context, post['authorId'].toString()),
-                        child: Text(
-                            '${mine ? 'You' : (post['authorName'] ?? 'Someone')} reposted',
-                            style: TextStyle(
-                                color: inkMuted,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600)))),
-              ]),
-            ),
-          Row(children: [
-            Initial((shown['authorName'] ?? '').toString(),
-                url: shown['authorAvatar']),
-            SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                onTap: () => openProfile(context, shown['authorId'].toString()),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text((shown['authorName'] ?? 'Member').toString(),
-                          style: TextStyle(fontWeight: FontWeight.w700)),
-                      Text('${ago(shown['createdAt'])}$edited',
-                          style: TextStyle(color: inkMuted, fontSize: 12)),
-                    ]),
-              ),
-            ),
-            menu(),
-          ]),
-          SizedBox(height: 10),
+    final text = (shown['text'] ?? '').toString();
+    final background = backgroundFor(shown['background']);
+    final items = Attachments.of(shown);
+    final painted = background != null && text.isNotEmpty;
+    final pictured = items.isNotEmpty;
+    final comments = count('comments');
+    final saved = shown['bookmarked'] == true;
+
+    // Words alone, or words on a background, are the post. With pictures the words are the caption underneath.
+    Widget? centre;
+    if (painted) {
+      centre = BackgroundPost(background: background, text: text, minHeight: 360);
+    } else if (pictured) {
+      centre = PostMedia(items: items);
+    }
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 14),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+          color: surface,
+          border: Border.all(color: inkLine),
+          borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (isRepost)
           Padding(
-            padding: EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.detail ? null : openDetail,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PostBody(post: shown, full: widget.detail),
-                    if (quoted != null) ...[
-                      SizedBox(height: 10),
-                      QuotedPost(
-                          original: quoted,
-                          onTap: () => openPostById(context, quoted['id'])),
-                    ],
-                  ]),
-            ),
-          ),
-          Padding(padding: EdgeInsets.only(right: 8), child: summary()),
-          Divider(height: 14),
-          Padding(
-            padding: EdgeInsets.only(right: 8),
+            padding: EdgeInsets.fromLTRB(14, 10, 14, 0),
             child: Row(children: [
-              action(
-                  my == null ? Icons.thumb_up_alt_outlined : reactionIcons[my]!,
-                  my == null ? 'React' : reactionLabels[my]!,
-                  tapReaction,
-                  color: my == null ? null : reactionColors[my],
-                  onLong: pickReaction,
-                  tip: 'Tap to like, hold to choose a reaction'),
-              action(Icons.mode_comment_outlined, 'Comment', openDetail),
-              action(Icons.repeat, 'Repost', repostMenu,
-                  color: shown['repostedByMe'] == true ? accent : null),
-              action(
-                  shown['bookmarked'] == true
-                      ? Icons.bookmark
-                      : Icons.bookmark_border,
-                  'Save',
-                  bookmark,
-                  color: shown['bookmarked'] == true ? accent : null),
+              Icon(Icons.repeat, size: 15, color: inkMuted),
+              SizedBox(width: 6),
+              Flexible(
+                  child: GestureDetector(
+                      onTap: () =>
+                          openProfile(context, post['authorId'].toString()),
+                      child: Text(
+                          '${mine ? 'You' : (post['authorName'] ?? 'Someone')} reposted',
+                          style: TextStyle(
+                              color: inkMuted,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600)))),
             ]),
           ),
-        ]),
-      ),
+        header(edited),
+        if (!pictured && !painted && text.isNotEmpty)
+          DoubleTapLove(
+            onLove: loveIt,
+            onTap: widget.detail ? null : openDetail,
+            child: Padding(
+                padding: EdgeInsets.fromLTRB(14, 2, 14, 10),
+                child: ExpandableText(text, expanded: widget.detail)),
+          ),
+        if (centre != null)
+          DoubleTapLove(
+            onLove: loveIt,
+            onTap: painted && !widget.detail ? openDetail : null,
+            child: centre,
+          ),
+        // A painted post can carry pictures too.
+        if (painted && pictured) PostMedia(items: items),
+        if (quoted != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(12, 4, 12, 4),
+            child: QuotedPost(
+                original: quoted,
+                onTap: () => openPostById(context, quoted['id'])),
+          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(7, 4, 7, 0),
+          child: Row(children: [
+            action(
+                my == null ? Icons.favorite_border : reactionIcons[my]!,
+                my == null
+                    ? 'Love it. Hold to choose another reaction'
+                    : '${reactionLabels[my]}. Tap to remove',
+                tapReaction,
+                color: my == null ? null : reactionColors[my],
+                onLong: pickReaction),
+            action(Icons.mode_comment_outlined, 'Comment', openDetail),
+            action(Icons.repeat, 'Repost or quote', repostMenu,
+                color: shown['repostedByMe'] == true ? accent : null),
+            Spacer(),
+            action(saved ? Icons.bookmark : Icons.bookmark_border,
+                saved ? 'Remove from saved' : 'Save', bookmark),
+          ]),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, 2, 14, 8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            reactionsLine(),
+            if (pictured && !painted && text.isNotEmpty)
+              Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: ExpandableText(text, expanded: widget.detail)),
+            if (comments > 0 && !widget.detail)
+              InkWell(
+                onTap: openDetail,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                      comments == 1
+                          ? 'View 1 comment'
+                          : 'View all $comments comments',
+                      style: TextStyle(fontSize: 13.5, color: inkMuted)),
+                ),
+              ),
+            if (!widget.detail) commentBox(),
+          ]),
+        ),
+      ]),
     );
   }
 }
