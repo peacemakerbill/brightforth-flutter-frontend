@@ -3,6 +3,7 @@ import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../account/presentation/screens/protect.dart';
 import '../../../wallet/data/repositories/wallet_repository.dart';
+import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
 import 'finance_parts.dart';
 
@@ -111,6 +112,17 @@ class _WalletsTabState extends State<WalletsTab> {
                                       () async {
                                     Navigator.pop(p);
                                     await _adjust(w, 'DEBIT');
+                                  }),
+                                  bigAction('Check pending payments',
+                                      Icons.sync, () async {
+                                    await finish(
+                                        p,
+                                        c,
+                                        () => FinanceRepository
+                                            .postRunReconciliation(
+                                                userId: '${w['userId']}'),
+                                        reload,
+                                        'Pending payments of this wallet were checked');
                                   }),
                                   bigAction(
                                       frozen ? 'Unfreeze' : 'Freeze',
@@ -276,6 +288,35 @@ class ProvidersTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Loader(
+        header: (reload) => Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+                color: surface,
+                border: Border.all(color: inkLine),
+                borderRadius: BorderRadius.circular(10)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                      'Our own balance with each payment provider is checked automatically every hour and saved here. M-Pesa answers a minute or so after it is asked.',
+                      style: TextStyle(
+                          fontSize: 14, height: 1.45, color: inkMuted)),
+                  const SizedBox(height: 12),
+                  bigAction('Check all now', Icons.refresh, () async {
+                    await attempt(context, () async {
+                      await WalletRepository.getAllGatewayBalances();
+                      if (context.mounted) {
+                        toast(context,
+                            'Asked every provider. M-Pesa answers shortly');
+                      }
+                      reload();
+                    });
+                  }, primary: true),
+                ]),
+          ),
+        ),
         load: () async {
           final saved = {
             for (final s in await WalletRepository.getGatewayBalances())

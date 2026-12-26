@@ -44,6 +44,32 @@ class FinanceRepository {
       _map(await Api.get(
           '$wallet/admin/reconciliation/mpesa-operations${_query({...filters, 'page': '$page', 'size': '$size', 'sort': 'createdAt,desc'})}'));
 
+  /// Checks every pending deposit and withdrawal with its provider now, for everyone or for one person. Saved as a run.
+  static Future<Map<String, dynamic>> postRunReconciliation(
+          {String? userId}) async =>
+      _map(await Api.post(
+          '$wallet/admin/reconciliation/run${_query({'userId': userId})}',
+          {}));
+
+  /// The saved runs, newest first.
+  static Future<Map<String, dynamic>> getReconciliationRuns(
+          {int page = 0, int size = 20}) async =>
+      _map(await Api.get(
+          '$wallet/admin/reconciliation/runs?page=$page&size=$size'));
+
+  /// Every name M-Pesa gave for a phone, till or paybill that was checked, most recently checked first.
+  static Future<List<dynamic>> getAllNameChecks() async {
+    final out = <dynamic>[];
+    for (var page = 0; page < 10; page++) {
+      final r = _map(await Api.get(
+          '$wallet/admin/reconciliation/name-checks?page=$page&size=200'));
+      out.addAll((r['content'] as List?) ?? const []);
+      final pages = ((r['page'] as Map?)?['totalPages'] as num?)?.toInt() ?? 1;
+      if (page + 1 >= pages) break;
+    }
+    return out;
+  }
+
   static Future<dynamic> postCompleteReversal(Object? id) => Api.post(
       '$wallet/admin/reconciliation/mpesa-operations/$id/approve-reversal', {});
 

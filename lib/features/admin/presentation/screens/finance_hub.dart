@@ -6,6 +6,7 @@ import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
 import 'admin.dart';
 import 'finance_parts.dart';
+import 'finance_reconcile.dart';
 import 'finance_records.dart';
 import 'finance_settings.dart';
 import 'finance_tools.dart';
@@ -17,6 +18,7 @@ class FinanceScreen extends StatelessWidget {
   static const names = [
     'Overview',
     'Approvals',
+    'Reconciliation',
     'Alerts',
     'Money in',
     'Money out',
@@ -42,6 +44,11 @@ class FinanceScreen extends StatelessWidget {
         });
       case 'Approvals':
         return admin.payments();
+      case 'Reconciliation':
+        return const FinanceParts(parts: {
+          'Runs': ReconcileTab(),
+          'Name checks': NameChecksTab(),
+        });
       case 'Alerts':
         return const AlertsTab();
       case 'Money in':

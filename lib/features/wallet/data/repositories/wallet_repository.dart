@@ -217,6 +217,10 @@ class WalletRepository {
   static Future<List<dynamic>> getGatewayBalances() async =>
       _list(await Api.get('$wallet/admin/gateway-balances/saved'));
 
+  /// Asks every provider now. M-Pesa answers later, and its real balance is saved when it arrives.
+  static Future<List<dynamic>> getAllGatewayBalances() async =>
+      _list(await Api.get('$wallet/admin/gateway-balances'));
+
   /// Asks the provider now. M-Pesa answers later, so its message says so.
   static Future<Map<String, dynamic>> getGatewayBalance(
           String provider) async =>
