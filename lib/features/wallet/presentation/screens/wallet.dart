@@ -16,6 +16,10 @@ import 'history.dart';
 import 'people_picker.dart';
 import 'wallet_missing.dart';
 
+/// The card page takes on the style and the light or dark mode chosen in the app.
+String _cardPage(String url) =>
+    '$url&style=${Look.style.id}&mode=${Look.dark ? 'dark' : 'light'}';
+
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -441,7 +445,7 @@ class _BalanceState extends State<_Balance> {
             'Finish the payment in your browser, then tap it in Activity to check it');
       }
     } else if (method == 'STRIPE' && id.contains('_secret_')) {
-      await launchUrl(Uri.parse('$walletUrl/pay/stripe.html#cs=$id'),
+      await launchUrl(Uri.parse(_cardPage('$walletUrl/pay/stripe.html#cs=$id')),
           mode: LaunchMode.externalApplication);
       if (mounted) {
         toast(context,
@@ -1550,9 +1554,9 @@ class _CardsSheetState extends State<_CardsSheet> {
   Future<void> openStripe() => run(() async {
         final r = await WalletRepository.postCardCheckout();
         waitingFor = r['sessionId']?.toString();
-        await launchUrl(Uri.parse(r['url'].toString()),
+        await launchUrl(Uri.parse(_cardPage(r['url'].toString())),
             mode: LaunchMode.externalApplication);
-        return 'Enter your card on Stripe, then come back and tap "I have added it".';
+        return 'Enter your card on the page that opened, then come back and tap "I have added it".';
       });
 
   Future<void> checkStripe() => run(() async {
@@ -1567,7 +1571,7 @@ class _CardsSheetState extends State<_CardsSheet> {
             waitingFor = null;
             return 'That card page expired. Add the card again.';
           default:
-            return 'Stripe does not have the card yet. Finish the form there, then tap again.';
+            return 'The card is not saved yet. Finish the form on the card page, then tap again.';
         }
       });
 
