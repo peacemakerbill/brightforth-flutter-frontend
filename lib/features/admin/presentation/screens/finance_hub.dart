@@ -5,6 +5,7 @@ import '../../../wallet/data/repositories/wallet_repository.dart';
 import '../../data/repositories/finance_repository.dart';
 import '../widgets/admin_cards.dart';
 import 'admin.dart';
+import 'finance_drill.dart';
 import 'finance_parts.dart';
 import 'finance_reconcile.dart';
 import 'finance_records.dart';
@@ -233,6 +234,27 @@ class _FinanceOverviewState extends State<FinanceOverview> {
             ]);
   }
 
+  /// The seven days as a list, each opening its report.
+  void weekByDay(BuildContext c) {
+    openRecord(c,
+        title: 'The last 7 days',
+        subtitle: 'Choose a day for its full report',
+        icon: Icons.date_range,
+        body: (p) => [
+              for (var i = week.length - 1; i >= 0; i--)
+                listGap(AdminCard(
+                  title: isoDay(days[i]),
+                  subtitle:
+                      'In ${cur(week[i]['totalDepositAmount'])}, out ${cur(week[i]['totalDisbursementAmount'])}',
+                  lines: [
+                    '${plural(fnum(week[i]['depositCount']), 'deposit')}, ${plural(fnum(week[i]['disbursementCount']), 'withdrawal')}, ${plural(fnum(week[i]['transferCount']), 'transfer')}',
+                    'Fees ${cur(week[i]['totalCommissionRevenue'])}',
+                  ],
+                  onTap: () => day(p, i),
+                )),
+            ]);
+  }
+
   Widget legend(Color color, String text) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -261,34 +283,74 @@ class _FinanceOverviewState extends State<FinanceOverview> {
     final outs = [for (final r in week) fnum(r['totalDisbursementAmount'])];
     final weekIn = ins.fold<num>(0, (a, e) => a + e);
     final weekOut = outs.fold<num>(0, (a, e) => a + e);
-    final warned = alerts.any((a) => a is Map && a['severity'] == 'WARNING');
+    final warnings =
+        alerts.where((a) => a is Map && a['severity'] == 'WARNING').length;
+    final warned = warnings > 0;
     final frozen = fnum(b['frozenWalletCount']);
     final top = <String, num>{
       for (final e in (b['topWalletsByBalance'] as List?) ?? const [])
         '${(e as Map)['accountNumber']}': fnum(e['balance'])
     };
+    void go(String tab) => widget.onGo(context, tab);
+    final fees = [
+      for (var i = 0; i < week.length; i++)
+        (days[i], fnum(week[i]['totalCommissionRevenue']))
+    ];
+    final weekFees = fees.fold<num>(0, (a, e) => a + e.$2);
+    final highest = top.values.fold<num>(0, (a, e) => e > a ? e : a);
+    final oldest = pending.fold<num>(0, (a, e) {
+      final m = fnum((e as Map)['minutesPending']);
+      return m > a ? m : a;
+    });
     return RefreshIndicator(
       onRefresh: load,
       child: ListView(padding: const EdgeInsets.all(12), children: [
         AdminGrid(minWidth: 230, children: [
           Kpi('Held in wallets', cur(b['totalPlatformBalance']),
-              note: '${b['totalWalletCount'] ?? 0} wallets'),
+              note: plural(fnum(b['totalWalletCount']), 'wallet'),
+              onTap: () => openWallets(context,
+                  title: 'Held in wallets',
+                  subtitle: 'All customer money on the platform',
+                  keep: (w) => true,
+                  go: go)),
           Kpi('In active wallets', cur(b['activeBalance']),
-              note: '${b['activeWalletCount'] ?? 0} wallets'),
+              note: plural(fnum(b['activeWalletCount']), 'wallet'),
+              onTap: () => openWallets(context,
+                  title: 'In active wallets',
+                  subtitle: 'Money that can move',
+                  keep: (w) => w['frozen'] != true && w['isFrozen'] != true,
+                  go: go)),
           Kpi('In frozen wallets', cur(b['frozenBalance']),
               tone: frozen > 0 ? Tone.warn : null,
-              note: '${frozen.toInt()} frozen'),
-          Kpi('Average wallet', cur(b['averageBalance'])),
+              note: '${frozen.toInt()} frozen',
+              onTap: () => openWallets(context,
+                  title: 'In frozen wallets',
+                  subtitle: 'Money that cannot move until the wallet is unfrozen',
+                  keep: (w) => w['frozen'] == true || w['isFrozen'] == true,
+                  go: go)),
+          Kpi('Average wallet', cur(b['averageBalance']),
+              note: 'Highest ${cur(highest)}',
+              onTap: () => openSpread(context, go)),
           Kpi('Fees earned, all time', cur(b['totalCommissionRevenueAllTime']),
-              tone: Tone.good),
+              tone: Tone.good,
+              note: '${cur(weekFees)} in the last 7 days',
+              onTap: () => openFees(
+                  context, b['totalCommissionRevenueAllTime'], fees, go)),
           Kpi('Waiting for approval', '${pending.length}',
               tone: pending.isEmpty ? null : Tone.warn,
-              note: pending.isEmpty ? 'Nothing is waiting' : 'Open the approvals',
-              onTap: () => widget.onGo(context, 'Approvals')),
+              note: pending.isEmpty
+                  ? 'Nothing is waiting'
+                  : 'Oldest has waited ${plural(oldest, 'minute')}',
+              onTap: () => openWaiting(context, pending, go)),
           Kpi('Alerts', '${alerts.length}',
               tone: warned ? Tone.warn : null,
-              note: alerts.isEmpty ? 'Nothing needs attention' : 'See what needs attention',
-              onTap: () => widget.onGo(context, 'Alerts')),
+              note: alerts.isEmpty
+                  ? 'Nothing needs attention'
+                  : '${plural(warnings, 'warning')}, ${plural(alerts.length - warnings, 'note')}',
+              onTap: () => openAlerts(context, alerts, go)),
+          Kpi('Net this week', cur(weekIn - weekOut),
+              note: 'In ${cur(weekIn)}, out ${cur(weekOut)}',
+              onTap: () => weekByDay(context)),
         ]),
         const SizedBox(height: 12),
         AdminGrid(minWidth: 380, children: [
@@ -312,7 +374,7 @@ class _FinanceOverviewState extends State<FinanceOverview> {
                   '${cur(today['totalPaymentAmount'])}, ${today['paymentCount'] ?? 0} payments'
                 ),
                 ('Fees earned', cur(today['totalCommissionRevenue'])),
-              ])),
+              ], onTap: (i) => openToday(context, i, today, go))),
           FigureBox(
               'The last 7 days',
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -326,7 +388,10 @@ class _FinanceOverviewState extends State<FinanceOverview> {
                 ], onTap: (i) => day(context, i)),
                 Text('Tap a day for its full report.',
                     style: TextStyle(fontSize: 12.5, color: inkMuted)),
-              ])),
+              ]),
+              action: TextButton(
+                  onPressed: () => weekByDay(context),
+                  child: const Text('Day by day'))),
           FigureBox(
               'Wallets with a linked account',
               ShareBars(numbers({
@@ -335,9 +400,24 @@ class _FinanceOverviewState extends State<FinanceOverview> {
                 'PayPal': b['walletsWithPaypalLinked'],
                 'M-Pesa': b['walletsWithMpesaPhoneLinked'],
                 'Flutterwave': b['walletsWithFlutterwaveLinked'],
-              }))),
-          FigureBox('The biggest wallets',
-              ShareBars(top, format: (v) => cur(v))),
+              }),
+                  format: (v) => '${v.toInt()}',
+                  onTap: (name) => openWallets(context,
+                      title: 'Linked to $name',
+                      subtitle: 'Wallets that have linked this account',
+                      keep: (w) =>
+                          ((w['linkedAccounts'] as List?) ?? const [])
+                              .contains(name),
+                      go: go))),
+          FigureBox(
+              'The biggest wallets',
+              ShareBars(top,
+                  format: (v) => cur(v),
+                  onTap: (email) => openWallets(context,
+                      title: email,
+                      subtitle: 'Open the wallet for its details',
+                      keep: (w) => '${w['accountNumber']}' == email,
+                      go: go))),
         ]),
         if (loadedAt != null)
           Padding(

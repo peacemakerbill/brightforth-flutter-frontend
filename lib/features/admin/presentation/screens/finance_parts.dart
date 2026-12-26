@@ -82,7 +82,13 @@ class Kpi extends StatelessWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: TextStyle(fontSize: 13, color: inkMuted)),
+                  Row(children: [
+                    Expanded(
+                        child: Text(label,
+                            style: TextStyle(fontSize: 13, color: inkMuted))),
+                    if (onTap != null)
+                      Icon(Icons.chevron_right, size: 18, color: inkMuted),
+                  ]),
                   const SizedBox(height: 6),
                   Text(value,
                       style: TextStyle(
@@ -102,7 +108,10 @@ class Kpi extends StatelessWidget {
 
 /// A bordered box with a heading, for a group of related figures.
 class FigureBox extends StatelessWidget {
-  const FigureBox(this.title, this.child, {super.key});
+  const FigureBox(this.title, this.child, {super.key, this.action});
+
+  /// A small button beside the heading.
+  final Widget? action;
   final String title;
   final Widget child;
 
@@ -111,9 +120,15 @@ class FigureBox extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         decoration: ShapeDecoration(color: surface, shape: _frame()),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              style: TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: strong)),
+          Row(children: [
+            Expanded(
+                child: Text(title,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: strong))),
+            if (action != null) action!,
+          ]),
           const SizedBox(height: 12),
           child,
         ]),
@@ -122,67 +137,87 @@ class FigureBox extends StatelessWidget {
 
 /// Labels with their values, one under another, in plain text.
 class Lines extends StatelessWidget {
-  const Lines(this.rows, {super.key});
+  const Lines(this.rows, {super.key, this.onTap});
   final List<(String, String)> rows;
+  final void Function(int index)? onTap;
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        for (final r in rows)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            decoration:
-                BoxDecoration(border: Border(bottom: BorderSide(color: inkLine))),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(
-                  width: 112,
-                  child: Text(r.$1,
-                      style: TextStyle(fontSize: 13.5, color: inkMuted))),
-              Expanded(
-                  child: Text(r.$2,
-                      style: TextStyle(fontSize: 14.5, color: strong))),
-            ]),
+        for (var i = 0; i < rows.length; i++)
+          InkWell(
+            onTap: onTap == null ? null : () => onTap!(i),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: inkLine))),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                    width: 112,
+                    child: Text(rows[i].$1,
+                        style: TextStyle(fontSize: 13.5, color: inkMuted))),
+                Expanded(
+                    child: Text(rows[i].$2,
+                        style: TextStyle(fontSize: 14.5, color: strong))),
+                if (onTap != null)
+                  Icon(Icons.chevron_right, size: 18, color: inkMuted),
+              ]),
+            ),
           ),
       ]);
 }
 
 /// Each name with its share of the biggest as a bar, and its figure at the end.
 class ShareBars extends StatelessWidget {
-  const ShareBars(this.data, {super.key, this.format});
+  const ShareBars(this.data,
+      {super.key, this.format, this.onTap, this.keepOrder = false});
   final Map<String, num> data;
   final String Function(num value)? format;
+  final void Function(String key)? onTap;
+
+  /// Keeps the order given, for days and ranges. Otherwise the biggest comes first.
+  final bool keepOrder;
 
   @override
   Widget build(BuildContext context) {
     if (data.isEmpty) {
       return Text('Nothing yet', style: TextStyle(color: inkMuted));
     }
-    final rows = data.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    final top = rows.first.value <= 0 ? 1 : rows.first.value;
+    final rows = data.entries.toList();
+    if (!keepOrder) rows.sort((a, b) => b.value.compareTo(a.value));
+    var top = rows.fold<num>(0, (a, e) => e.value > a ? e.value : a);
+    if (top <= 0) top = 1;
     return Column(children: [
       for (final e in rows)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(children: [
-            SizedBox(
-                width: 112,
-                child: Text(label(e.key),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5, color: strong))),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                    value: (e.value / top).toDouble().clamp(0.0, 1.0).toDouble(),
-                    minHeight: 8,
-                    backgroundColor: tint,
-                    color: accent),
+        InkWell(
+          onTap: onTap == null ? null : () => onTap!(e.key),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              SizedBox(
+                  width: 112,
+                  child: Text(label(e.key),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, color: strong))),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                      value:
+                          (e.value / top).toDouble().clamp(0.0, 1.0).toDouble(),
+                      minHeight: 8,
+                      backgroundColor: tint,
+                      color: accent),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(format == null ? '${e.value}' : format!(e.value),
-                style: TextStyle(fontSize: 13.5, color: inkMuted)),
-          ]),
+              const SizedBox(width: 10),
+              Text(format == null ? '${e.value}' : format!(e.value),
+                  style: TextStyle(fontSize: 13.5, color: inkMuted)),
+              if (onTap != null)
+                Icon(Icons.chevron_right, size: 18, color: inkMuted),
+            ]),
+          ),
         ),
     ]);
   }
