@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/nav.dart';
 import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:flutter/services.dart';
@@ -17,7 +18,7 @@ import '../widgets/stamps.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/call_repository.dart';
 import '../../../social/presentation/widgets/person_panel.dart';
-import 'conversation.dart';
+import 'chats.dart' show ChatTarget, openConversation;
 import 'group_info.dart';
 
 Future<void> _enter(BuildContext context, dynamic joined) async {
@@ -25,9 +26,7 @@ Future<void> _enter(BuildContext context, dynamic joined) async {
     toast(context, 'They are on another call right now');
     return;
   }
-  await Navigator.push(
-      context,
-      MaterialPageRoute(
+  await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
           builder: (_) => LiveCallScreen(
               joined: Map<String, dynamic>.from(joined as Map))));
 }
@@ -1155,8 +1154,7 @@ class _CallsTabState extends State<CallsTab> {
       context, call['title']?.toString(), call['linkUrl'].toString());
 
   Future<void> openLinks() async {
-    await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => const CallLinksScreen()));
+    await openScreen(context, const CallLinksScreen());
     reload();
   }
 
@@ -1454,25 +1452,21 @@ class _CallRow extends StatelessWidget {
   void profile(BuildContext context) {
     final groupId = (chat?['groupId'] ?? call['groupId'])?.toString();
     if (group && groupId != null) {
-      Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-              builder: (_) => GroupInfoScreen(groupId: groupId)));
+      openScreen(context, GroupInfoScreen(groupId: groupId));
       return;
     }
     final id = peerId;
     if (id != null) showPerson(context, id, name: name);
   }
 
-  void message(BuildContext context, String chatId) => Navigator.push(
+  void message(BuildContext context, String chatId) => openConversation(
       context,
-      MaterialPageRoute<void>(
-          builder: (_) => ConversationScreen(
-              chatId: chatId,
-              title: name,
-              groupId: (chat?['groupId'] ?? call['groupId'])?.toString(),
-              peerId: peerId,
-              photo: photo)));
+      ChatTarget(
+          chatId: chatId,
+          title: name,
+          groupId: (chat?['groupId'] ?? call['groupId'])?.toString(),
+          peerId: peerId,
+          photo: photo));
 
   Widget action(IconData icon, String tip, VoidCallback onTap) => IconButton(
       tooltip: tip,

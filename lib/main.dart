@@ -1,3 +1,4 @@
+import 'core/ui/nav.dart';
 import 'core/intents.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -119,6 +120,7 @@ class _HomeState extends State<Home> {
     final name = openTab.value;
     if (name == null) return;
     openTab.value = null;
+    if (!closeScreens(contentNav)) return;
     setState(() => wanted = name);
   }
 
@@ -233,7 +235,13 @@ class _HomeState extends State<Home> {
       wanted = null;
     }
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    void select(int i) => setState(() => index = i);
+    void select(int i) {
+      if (closeScreens(contentNav)) setState(() => index = i);
+    }
+
+    final area = AreaNavigator(
+        nav: contentNav,
+        child: KeyedSubtree(key: ValueKey(items[index].$3), child: items[index].$4));
     return Scaffold(
       appBar: AppBar(
         title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -253,8 +261,7 @@ class _HomeState extends State<Home> {
           IconButton(
             icon: const Icon(Icons.palette_outlined),
             tooltip: 'Appearance',
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const AppearanceScreen())),
+            onPressed: () => openScreen(context, const AppearanceScreen()),
           ),
           const SizedBox(width: 4),
           _AccountMenu(
@@ -295,9 +302,9 @@ class _HomeState extends State<Home> {
                 },
               ),
               const VerticalDivider(width: 1),
-              Expanded(child: items[index].$4),
+              Expanded(child: area),
             ])
-          : items[index].$4,
+          : area,
       bottomNavigationBar: wide
           ? null
           : _BottomNav(
@@ -445,8 +452,7 @@ class _AccountMenu extends StatelessWidget {
           case 'profile':
             onProfile();
           case 'security':
-            await Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SecurityScreen()));
+            await openScreen(context, const SecurityScreen());
           case 'out':
             await confirmSignOut(context, onSignedOut);
         }

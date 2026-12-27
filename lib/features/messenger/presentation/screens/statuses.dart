@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/nav.dart';
 import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
@@ -159,9 +160,7 @@ class _StatusesTabState extends State<StatusesTab> with LiveRefresh {
 
   Future<void> view(String title, List<Map<String, dynamic>> items,
       {Object? photo}) async {
-    await Navigator.push(
-        context,
-        MaterialPageRoute(
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
             builder: (_) =>
                 StatusViewer(title: title, items: items, photo: photo)));
     load();
@@ -320,10 +319,7 @@ class _StatusesTabState extends State<StatusesTab> with LiveRefresh {
             child: PillButton('Past statuses',
                 icon: Icons.history,
                 filled: false,
-                onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const PastStatusesScreen()))),
+                onTap: () => openScreen(context, const PastStatusesScreen())),
           ),
         ),
         if (groups.isEmpty)

@@ -1,3 +1,4 @@
+import '../../../../core/ui/nav.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../screens/sound_settings.dart';
 import '../../data/repositories/chat_list_repository.dart';
@@ -206,13 +207,10 @@ Widget _row(Map<String, dynamic> x) => Card(
       ),
     );
 
-void openStarred(BuildContext context) => Navigator.push(
-    context,
-    MaterialPageRoute(
-        builder: (_) => _MessageList(
+void openStarred(BuildContext context) => openScreen(context, _MessageList(
             title: 'Starred messages',
             load: () => ChatRepository.getStarred(),
-            empty: 'Long press a message and choose Star to keep it here')));
+            empty: 'Long press a message and choose Star to keep it here'));
 
 /// Search, pinned messages, mute and disappearing messages for one chat.
 class ChatTools extends StatelessWidget {

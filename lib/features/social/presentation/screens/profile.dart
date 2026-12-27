@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/nav.dart';
 import '../../../../core/ui/live_refresh.dart';
 import '../widgets/story_or_profile.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,8 +15,8 @@ import '../widgets/stars.dart';
 import 'connections.dart';
 import 'post_detail.dart';
 
-Future<void> openProfile(BuildContext context, String userId) => Navigator.push(
-    context, MaterialPageRoute(builder: (_) => PersonScreen(userId: userId)));
+Future<void> openProfile(BuildContext context, String userId) =>
+    openScreen(context, PersonScreen(userId: userId));
 
 /// A person's page: picture, counts, follow and message buttons, their posts as a grid or a timeline, and their reviews.
 class PersonScreen extends StatefulWidget {

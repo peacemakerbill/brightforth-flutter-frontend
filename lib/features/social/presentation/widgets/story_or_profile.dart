@@ -46,9 +46,7 @@ Future<Story?> storyOf(String userId) async {
   return null;
 }
 
-Future<void> openStory(BuildContext context, Story story) => Navigator.push(
-    context,
-    MaterialPageRoute(
+Future<void> openStory(BuildContext context, Story story) => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
         builder: (_) => StatusViewer(
             title: story.name, items: story.items, photo: story.photo)));
 

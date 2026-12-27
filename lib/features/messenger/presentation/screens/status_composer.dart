@@ -12,9 +12,7 @@ class NewStatus {
 
 /// Opens the full-screen composer for a text status. Null when the person closes it.
 Future<NewStatus?> composeTextStatus(BuildContext context) =>
-    Navigator.push<NewStatus>(
-        context,
-        MaterialPageRoute(
+    Navigator.of(context, rootNavigator: true).push<NewStatus>(MaterialPageRoute(
             fullscreenDialog: true, builder: (_) => StatusComposer()));
 
 class StatusComposer extends StatefulWidget {

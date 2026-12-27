@@ -1,4 +1,5 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/ui/nav.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/ui.dart';
 import '../widgets/pills.dart';
@@ -21,10 +22,50 @@ class _MessagesHomeState extends State<MessagesHome> {
   final Set<int> opened = {0};
   ChatTarget? current;
 
-  void pick(int i) => setState(() {
-        tab = i;
-        opened.add(i);
-      });
+  final pane = GlobalKey<NavigatorState>();
+  bool wideNow = false;
+
+  void pick(int i) {
+    if (!closeScreens(pane)) return;
+    setState(() {
+      tab = i;
+      opened.add(i);
+    });
+  }
+
+  void show(ChatTarget? t) {
+    if (!closeScreens(pane)) return;
+    setState(() => current = t);
+  }
+
+  /// A chat asked for from somewhere else in the app.
+  void asked() {
+    final t = chatIntent.value;
+    if (t == null || !mounted) return;
+    chatIntent.value = null;
+    if (!closeScreens(pane)) return;
+    setState(() {
+      tab = 0;
+      current = t;
+    });
+    if (!wideNow) {
+      contentNav.currentState?.push(MaterialPageRoute<void>(
+          builder: (_) => conversation(t, onClose: null)));
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    chatIntent.addListener(asked);
+    WidgetsBinding.instance.addPostFrameCallback((_) => asked());
+  }
+
+  @override
+  void dispose() {
+    chatIntent.removeListener(asked);
+    super.dispose();
+  }
 
   Widget list(bool wide) => Container(
         color: surface,
@@ -38,13 +79,12 @@ class _MessagesHomeState extends State<MessagesHome> {
                     options: const ['Chats', 'Statuses', 'Calls'],
                     onChanged: pick),
               ),
-              IconButton(
-                  tooltip: 'Message settings',
-                  icon: Icon(Icons.settings_outlined, color: inkMuted),
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => SoundSettingsScreen()))),
+              Builder(
+                  builder: (inside) => IconButton(
+                      tooltip: 'Message settings',
+                      icon: Icon(Icons.settings_outlined, color: inkMuted),
+                      onPressed: () =>
+                          openScreen(inside, SoundSettingsScreen()))),
             ]),
           ),
           Expanded(
@@ -53,8 +93,7 @@ class _MessagesHomeState extends State<MessagesHome> {
                   enabled: tab == 0,
                   child: ChatsScreen(
                       selectedId: wide ? current?.chatId : null,
-                      onOpen:
-                          wide ? (t) => setState(() => current = t) : null)),
+                      onOpen: wide ? show : null)),
               TickerMode(
                   enabled: tab == 1,
                   child:
@@ -67,31 +106,38 @@ class _MessagesHomeState extends State<MessagesHome> {
         ]),
       );
 
-  Widget pane() {
+  Widget conversation(ChatTarget t, {required VoidCallback? onClose}) =>
+      ConversationScreen(
+        key: ValueKey(t.chatId),
+        chatId: t.chatId,
+        title: t.title,
+        groupId: t.groupId,
+        peerId: t.peerId,
+        photo: t.photo,
+        online: t.online,
+        lastSeen: t.lastSeen,
+        onClose: onClose,
+      );
+
+  Widget right() {
     final t = current;
     if (tab != 0 || t == null) return _Idle(tab: tab);
-    return ConversationScreen(
-      key: ValueKey(t.chatId),
-      chatId: t.chatId,
-      title: t.title,
-      groupId: t.groupId,
-      peerId: t.peerId,
-      photo: t.photo,
-      online: t.online,
-      lastSeen: t.lastSeen,
-      onClose: () => setState(() => current = null),
-    );
+    return conversation(t, onClose: () => show(null));
   }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= wideFrom;
+        wideNow = wide;
         if (!wide) return list(false);
-        return Row(children: [
-          SizedBox(width: 380, child: list(true)),
-          Container(width: 1, color: inkLine),
-          Expanded(child: pane()),
-        ]);
+        return PaneScope(
+          pane: pane,
+          child: Row(children: [
+            SizedBox(width: 380, child: Builder(builder: (_) => list(true))),
+            Container(width: 1, color: inkLine),
+            Expanded(child: AreaNavigator(nav: pane, child: right())),
+          ]),
+        );
       });
 }
 

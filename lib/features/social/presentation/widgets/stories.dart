@@ -69,9 +69,7 @@ class _StoriesState extends State<Stories> with LiveRefresh {
   Future<void> view(String title, List<Map<String, dynamic>> items,
       {Object? photo}) async {
     if (items.isEmpty) return;
-    await Navigator.push(
-        context,
-        MaterialPageRoute(
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(
             builder: (_) =>
                 StatusViewer(title: title, items: items, photo: photo)));
     load();

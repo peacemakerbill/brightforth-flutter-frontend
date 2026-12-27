@@ -1,4 +1,6 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import '../../../../core/intents.dart';
+import '../../../../core/ui/nav.dart';
 import '../../../../core/ui/live_refresh.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -32,15 +34,21 @@ Future<void> openPrivateChat(BuildContext context, String userId) =>
         // The chat still opens without a name in the title.
       }
       if (!context.mounted) return;
-      await Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (_) => ConversationScreen(
-                  chatId: c['id'].toString(),
-                  title: title,
-                  photo: photo,
-                  peerId: userId)));
+      openConversation(context,
+          ChatTarget(chatId: c['id'].toString(), title: title, photo: photo, peerId: userId));
     });
+
+/// The chat Messages has been asked to show.
+final chatIntent = ValueNotifier<ChatTarget?>(null);
+
+/// Takes the person to Messages with this chat open and the list beside it.
+void openConversation(BuildContext context, ChatTarget target) {
+  // A screen with unsaved work stays where it is.
+  if (!closeScreens(contentNav)) return;
+  Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
+  openTab.value = 'Messages';
+  chatIntent.value = target;
+}
 
 /// Everything the conversation needs to open from a row in the list.
 class ChatTarget {
@@ -383,22 +391,14 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
             case 'join':
               join();
             case 'blocked':
-              Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const BlockedScreen()));
+              openScreen(context, const BlockedScreen());
             case 'reports':
-              Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const ReportsScreen()));
+              openScreen(context, const ReportsScreen());
             case 'notifications':
-              Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const NotificationsScreen()))
+              openScreen(context, const NotificationsScreen())
                   .then((_) => load());
             case 'admin':
-              Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const MessengerAdminScreen()));
+              openScreen(context, const MessengerAdminScreen());
             case 'starred':
               openStarred(context);
           }
