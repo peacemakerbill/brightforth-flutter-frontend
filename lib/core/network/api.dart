@@ -1,5 +1,6 @@
 import '../services/push.dart';
 import 'changes.dart';
+import 'background.dart';
 import 'chunked.dart';
 import 'dart:convert';
 import 'dart:math';
@@ -37,6 +38,7 @@ class Api {
       receiveTimeout: const Duration(seconds: 60)))
     ..interceptors.add(InterceptorsWrapper(onRequest: (request, handler) async {
       try {
+        askForBackground(request, social);
         await splitUpload(_dio, request, const [social, messenger], newKey);
         handler.next(request);
       } on DioException catch (e) {
@@ -44,10 +46,18 @@ class Api {
       } catch (e) {
         handler.reject(DioException(requestOptions: request, error: e), true);
       }
-    }, onResponse: (res, handler) {
-      // Anything changed from this app shows on every screen straight away.
-      noteChange(res.requestOptions.method, res.requestOptions.path);
-      handler.next(res);
+    }, onResponse: (res, handler) async {
+      try {
+        final done = await awaitJob(_dio, res, social, freshToken);
+        // Anything changed from this app shows on every screen straight away.
+        noteChange(done.requestOptions.method, done.requestOptions.path);
+        handler.next(done);
+      } on DioException catch (e) {
+        handler.reject(e, true);
+      } catch (e) {
+        handler.reject(
+            DioException(requestOptions: res.requestOptions, error: e), true);
+      }
     }));
   static const _store = FlutterSecureStorage();
   static String? token;
