@@ -193,7 +193,9 @@ class PanelField {
       this.lines = 1,
       this.capitalize = TextCapitalization.none,
       this.maxLength,
-      this.dialCode});
+      this.dialCode,
+      this.pick,
+      this.preview});
   final String label;
   final String? hint;
   final TextInputType? keyboard;
@@ -208,6 +210,12 @@ class PanelField {
 
   /// For a phone box: a dialling code that cannot be changed.
   final String? dialCode;
+
+  /// Makes the box a chooser. It is given what is chosen now and returns the new value, or null to keep it.
+  final Future<String?> Function(BuildContext context, String current)? pick;
+
+  /// How a chosen value looks inside a chooser box.
+  final Widget Function(String value)? preview;
 }
 
 /// Asks for some text in a panel. Returns what was typed, in order, or null if it was closed.
@@ -257,7 +265,21 @@ class _FormBodyState extends State<_FormBody> {
               style: TextStyle(
                   fontSize: 13.5, fontWeight: FontWeight.w700, color: p.text)),
         ),
-        if (widget.fields[i].keyboard == TextInputType.phone)
+        if (widget.fields[i].pick != null)
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () async {
+              final chosen = await widget.fields[i].pick!(context, boxes[i].text);
+              if (chosen != null && mounted) setState(() => boxes[i].text = chosen);
+            },
+            child: InputDecorator(
+              decoration: InputDecoration(suffixIcon: Icon(Icons.expand_more)),
+              child: boxes[i].text.isEmpty
+                  ? Text(widget.fields[i].hint ?? 'Choose', style: TextStyle(color: p.muted))
+                  : widget.fields[i].preview?.call(boxes[i].text) ?? Text(boxes[i].text),
+            ),
+          )
+        else if (widget.fields[i].keyboard == TextInputType.phone)
           PhoneInput(
             controller: boxes[i],
             fixedCode: widget.fields[i].dialCode,

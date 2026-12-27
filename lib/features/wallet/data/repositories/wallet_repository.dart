@@ -11,6 +11,9 @@ class WalletRepository {
 
   static List<dynamic> _list(dynamic r) => (_data(r) as List?) ?? [];
 
+  static Future<List<dynamic>> getCryptoCoins() async =>
+      _list(await Api.get('$wallet/wallet/crypto/coins'));
+
   static Future<dynamic> getPrivacyExport() =>
       Api.get('$wallet/privacy/export');
 

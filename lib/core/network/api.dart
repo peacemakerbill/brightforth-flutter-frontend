@@ -24,7 +24,7 @@ const walletUrl =
 const aiUrl =
     String.fromEnvironment('AI_URL', defaultValue: 'http://$host:9106');
 const hakikishaUrl = String.fromEnvironment('HAKIKISHA_URL',
-    defaultValue: 'http://$host:9110');
+    defaultValue: 'http://$host:9107');
 const auth = '$authUrl/api/v1';
 const social = '$socialUrl/api/v1';
 const messenger = '$messengerUrl/api/v1';

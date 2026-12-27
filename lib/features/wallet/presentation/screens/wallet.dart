@@ -20,6 +20,7 @@ import 'extras.dart';
 import 'gateways.dart';
 import 'history.dart';
 import 'people_picker.dart';
+import '../widgets/crypto_picker.dart';
 import 'wallet_missing.dart';
 
 /// Every balance here is in US dollars. Amounts are typed in the currency the provider uses and converted.
@@ -422,8 +423,18 @@ class _BalanceState extends State<_Balance> with LiveRefresh {
           'Phone number, without ${network.dialCode}',
         ]);
       case 'NOWPAYMENTS':
-        v = await ask(context, 'Add money with crypto',
-            ['Amount in USD', 'Coin to pay in, e.g. usdttrc20']);
+        v = await askForm(
+            context,
+            'Add money with crypto',
+            const [
+              PanelField('Amount in USD', keyboard: TextInputType.numberWithOptions(decimal: true)),
+              PanelField('Coin to pay in', hint: 'Choose a coin', pick: pickCoin, preview: CoinLine.new),
+            ],
+            icon: Icons.currency_bitcoin);
+        if (v != null && v[1].isEmpty) {
+          if (mounted) toast(context, 'Choose a coin');
+          return;
+        }
       default:
         v = await ask(context, 'Add money', ['Amount in USD']);
     }
@@ -728,9 +739,21 @@ class _BalanceState extends State<_Balance> with LiveRefresh {
           body.addAll(knownCoin.details);
           break;
         }
-        final w4 = await ask(context, 'Withdraw to crypto',
-            ['Amount in USD', 'Coin, e.g. usdttrc20', 'Wallet address']);
-        if (w4 == null) return;
+        final w4 = await askForm(
+            context,
+            'Withdraw to crypto',
+            const [
+              PanelField('Amount in USD', keyboard: TextInputType.numberWithOptions(decimal: true)),
+              PanelField('Coin', hint: 'Choose a coin', pick: pickCoin, preview: CoinLine.new),
+              PanelField('Wallet address'),
+            ],
+            subtitle: 'Check the address twice. Crypto sent to a wrong address cannot be brought back.',
+            icon: Icons.currency_bitcoin);
+        if (w4 == null || !mounted) return;
+        if (w4[1].isEmpty || w4[2].isEmpty) {
+          toast(context, 'Choose a coin and enter the wallet address');
+          return;
+        }
         body['amount'] = _number(w4[0]);
         body['nowPaymentsCurrency'] = w4[1];
         body['destination'] = w4[2];

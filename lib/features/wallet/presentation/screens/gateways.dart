@@ -9,6 +9,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/phone_input.dart';
 import '../../data/repositories/wallet_repository.dart';
 import 'business_form.dart';
+import '../widgets/crypto_picker.dart';
 import 'wallet_missing.dart';
 
 const _green = Color(0xFF1B8F5A);
@@ -422,7 +423,7 @@ class _GatewaysTabState extends State<GatewaysTab> with LiveRefresh {
         [
           PanelField('Name for this address',
               hint: 'e.g. My exchange', capitalize: TextCapitalization.words),
-          PanelField('Coin', hint: 'e.g. usdttrc20'),
+          PanelField('Coin', hint: 'Choose a coin', pick: pickCoin, preview: CoinLine.new),
           PanelField('Wallet address'),
         ],
         subtitle:

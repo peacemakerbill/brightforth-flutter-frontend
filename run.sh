@@ -363,7 +363,7 @@ if [ "$PLATFORM" = android ] && [ -z "$API_HOST" ]; then
   adb_bin="$(command -v adb || true)"
   [ -z "$adb_bin" ] && [ -x "${ANDROID_HOME:-}/platform-tools/adb" ] && adb_bin="$ANDROID_HOME/platform-tools/adb"
   if [ -n "$adb_bin" ]; then
-    for p in 9101 9102 9103 9104 9105 9106 9107 9108; do "$adb_bin" -s "$DEVICE" reverse "tcp:$p" "tcp:$p" >/dev/null 2>&1; done
+    for p in 9100 9101 9102 9103 9104 9105 9106 9107 9108; do "$adb_bin" -s "$DEVICE" reverse "tcp:$p" "tcp:$p" >/dev/null 2>&1; done
     info "Forwarded the backend ports to $DEVICE with adb reverse"
   else
     info "adb was not found. If the app cannot reach the backend, run: ./run.sh -p android --host YOUR_LAN_IP"

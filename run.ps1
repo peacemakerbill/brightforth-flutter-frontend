@@ -306,7 +306,7 @@ if ($folder -and -not (Test-Path $folder)) {
 
 if ($Platform -eq 'android' -and -not $ApiHost) {
   if (Get-Command adb -ErrorAction SilentlyContinue) {
-    foreach ($p in 9101..9108) { & adb -s $Device reverse "tcp:$p" "tcp:$p" | Out-Null }
+    foreach ($p in 9100..9108) { & adb -s $Device reverse "tcp:$p" "tcp:$p" | Out-Null }
     Info "Forwarded the backend ports to $Device with adb reverse"
   } else {
     Info 'adb was not found. If the app cannot reach the backend, run: .\run.ps1 -Platform android -ApiHost YOUR_LAN_IP'
