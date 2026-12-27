@@ -1,3 +1,4 @@
+import '../../../messenger/data/repositories/chat_list_repository.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/ui/live_refresh.dart';
 import '../../../../core/ui/ui.dart';
@@ -784,9 +785,37 @@ class _SettingsTabState extends State<SettingsTab> with LiveRefresh {
 
   List items = [];
 
+  /// How many chats one person may pin. The messenger keeps this one.
+  int? maxPins;
+
+  Future<void> loadPins() async {
+    try {
+      final n = await ChatListRepository.maxPins();
+      if (mounted) setState(() => maxPins = n);
+    } catch (_) {
+      // The messenger may be down. The other settings still work.
+    }
+  }
+
+  Future<void> editPins() async {
+    final v = await ask(context, 'Pinned chats per person', ['From 0 to 50']);
+    if (v == null || !mounted) return;
+    final n = int.tryParse(v[0]);
+    if (n == null || n < 0 || n > 50) {
+      toast(context, 'Enter a number from 0 to 50');
+      return;
+    }
+    await attempt(context, () async {
+      await ChatListRepository.setMaxPins(n);
+      await loadPins();
+      if (mounted) toast(context, 'Saved');
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    loadPins();
     attempt(
         context, () async => show(await AdminRepository.getAdminSettings()));
   }
@@ -832,6 +861,13 @@ class _SettingsTabState extends State<SettingsTab> with LiveRefresh {
           padding: const EdgeInsets.all(12),
           children: [
             AdminGrid(minWidth: 420, children: [
+              AdminCard(
+                leading: const IconBadge(Icons.push_pin_outlined),
+                title: 'Most chats a person can pin',
+                subtitle: 'Messages',
+                trailing: AdminTag('${maxPins ?? '...'}', tone: Tone.quiet),
+                onTap: editPins,
+              ),
               for (final s in items)
                 AdminCard(
                   leading: const IconBadge(Icons.tune),

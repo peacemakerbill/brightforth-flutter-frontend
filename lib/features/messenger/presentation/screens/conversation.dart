@@ -1313,7 +1313,17 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
           RoundIcon(Icons.videocam_outlined,
               tooltip: 'Video call',
               onTap: () => startCall(context, widget.chatId, video: true)),
-          ChatTools(chatId: widget.chatId),
+          ChatTools(
+              chatId: widget.chatId,
+              isGroup: widget.groupId != null,
+              onGone: () {
+                final close = widget.onClose;
+                if (close != null) {
+                  close();
+                } else {
+                  Navigator.pop(context);
+                }
+              }),
           if (widget.groupId == null) ChatSafetyMenu(chatId: widget.chatId),
           if (widget.groupId != null)
             RoundIcon(Icons.info_outline, tooltip: 'Group info',

@@ -9,6 +9,8 @@ import 'conversation.dart';
 import 'extras.dart';
 import '../../data/services/live.dart';
 import '../widgets/group_form.dart';
+import '../widgets/hover_actions.dart';
+import '../../data/repositories/chat_list_repository.dart';
 import '../widgets/people.dart';
 import '../widgets/pills.dart';
 import '../widgets/rich.dart';
@@ -80,6 +82,7 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
   String search = '';
   String kind = 'all';
   int unread = 0;
+  ChatFlags flags = const ChatFlags();
   late final Live live = Live(
     queues: const ['messages', 'groups'],
     onEvent: (_) => soon(),
@@ -100,6 +103,12 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
   }
 
   Future<void> load() async {
+    try {
+      final f = await ChatListRepository.get();
+      if (mounted) setState(() => flags = f);
+    } catch (_) {
+      // Pins and archive are extras. The list works without them.
+    }
     try {
       final rows = await ChatRepository.getChats() as List;
       final list = [for (final r in rows) Map<String, dynamic>.from(r)];
@@ -214,32 +223,83 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
   }
 
   Future<void> chatMenu(Map<String, dynamic> c) async {
+    final id = c['id'].toString();
+    final pinned = flags.pins.contains(id);
+    final archived = flags.archived.contains(id);
+    Widget choice(BuildContext s, String value, IconData icon, String text,
+            {bool danger = false}) =>
+        ListTile(
+            leading: Icon(icon, color: danger ? const Color(0xFFE5484D) : null),
+            title: Text(text,
+                style: danger
+                    ? const TextStyle(color: Color(0xFFE5484D))
+                    : null),
+            onTap: () => Navigator.pop(s, value));
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (s) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-              leading: const Icon(Icons.mark_chat_unread_outlined),
-              title: const Text('Mark as unread'),
-              onTap: () => Navigator.pop(s, 'unread')),
-          ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Delete chat'),
-              onTap: () => Navigator.pop(s, 'delete')),
+          if (!archived)
+            choice(s, 'pin', Icons.push_pin_outlined,
+                pinned ? 'Unpin chat' : 'Pin chat'),
+          choice(
+              s,
+              'archive',
+              archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+              archived ? 'Unarchive chat' : 'Archive chat'),
+          choice(s, 'unread', Icons.mark_chat_unread_outlined, 'Mark as unread'),
+          if (!isGroup(c))
+            choice(s, 'delete', Icons.delete_outline, 'Delete chat',
+                danger: true),
         ]),
       ),
     );
     if (action == null || !mounted) return;
+    if (action == 'delete') {
+      final yes = await confirmPanel(context,
+          title: 'Delete this chat?',
+          message:
+              'It is removed from your list. The other person keeps their copy.',
+          confirm: 'Delete');
+      if (yes != true || !mounted) return;
+    }
     await attempt(context, () async {
-      if (action == 'unread') {
-        await ChatRepository.postChatsUnread(c['id'], {});
-      } else {
-        await ChatRepository.deleteChatsById(c['id']);
+      switch (action) {
+        case 'pin':
+          await ChatListRepository.setPinned(id, !pinned);
+        case 'archive':
+          await ChatListRepository.setArchived(id, !archived);
+          if (mounted) {
+            toast(context, archived ? 'Chat unarchived' : 'Chat archived');
+          }
+        case 'unread':
+          await ChatRepository.postChatsUnread(c['id'], {});
+        case 'delete':
+          await ChatRepository.deleteChatsById(c['id']);
+          if (mounted) toast(context, 'Chat deleted');
       }
       await load();
     });
   }
+
+  /// The row that opens the archive, or leads back from it.
+  Widget archiveRow(int waiting) => ListTile(
+        leading: Icon(
+            kind == 'archived' ? Icons.arrow_back : Icons.archive_outlined,
+            color: accent),
+        title: Text(kind == 'archived' ? 'Back to chats' : 'Archived',
+            style: TextStyle(color: strong, fontWeight: FontWeight.w600)),
+        trailing: kind == 'archived'
+            ? null
+            : Text(
+                waiting > 0
+                    ? '$waiting unread'
+                    : '${flags.archived.length}',
+                style: TextStyle(color: waiting > 0 ? accent : inkMuted)),
+        onTap: () =>
+            setState(() => kind = kind == 'archived' ? 'all' : 'archived'),
+      );
 
   Future<void> newChat() async {
     final picked = await pickPeople(context, title: 'New chat');
@@ -387,7 +447,12 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
     final chosen =
         widget.selectedId != null && widget.selectedId == c['id'].toString();
     final name = title(c);
-    return Material(
+    final pinned = flags.pins.contains(c['id'].toString());
+    return HoverActions(
+      fg: strong,
+      tint: tint,
+      onMore: (_) => chatMenu(c),
+      child: Material(
       color: chosen ? accent.withValues(alpha: 0.10) : Colors.transparent,
       child: InkWell(
         onTap: () => open(target(c)),
@@ -435,6 +500,10 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
                                 color: strong)),
                       ),
                       SizedBox(width: 8),
+                      if (pinned) ...[
+                        Icon(Icons.push_pin, size: 14, color: inkMuted),
+                        SizedBox(width: 4),
+                      ],
                       Text(chatListStamp(c['lastMessageAt']),
                           style: TextStyle(
                               fontSize: 12,
@@ -479,6 +548,7 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
           ]),
         ),
       ),
+    ),
     );
   }
 
@@ -535,11 +605,17 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
                 ]));
     }
     final q = search.trim().toLowerCase();
-    final waiting = all.where(hasUnread).length;
-    final groups = all.where(isGroup).length;
-    final rows = [
+    bool away(Map<String, dynamic> c) =>
+        flags.archived.contains(c['id'].toString());
+    final here = all.where((c) => !away(c)).toList();
+    final waiting = here.where(hasUnread).length;
+    final groups = here.where(isGroup).length;
+    final found = [
       for (final c in all)
-        if ((kind == 'all' ||
+        // A search looks in the archive too.
+        if ((kind == 'archived' ? away(c) : (!away(c) || q.isNotEmpty)) &&
+            (kind == 'all' ||
+                kind == 'archived' ||
                 (kind == 'unread' && hasUnread(c)) ||
                 (kind == 'groups' && isGroup(c)) ||
                 (kind == 'people' && !isGroup(c))) &&
@@ -548,6 +624,14 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
                 preview(c).toLowerCase().contains(q)))
           c
     ];
+    // Pinned chats come first, the latest pin at the top.
+    final rows = [
+      for (final id in flags.pins)
+        ...found.where((c) => c['id'].toString() == id),
+      ...found.where((c) => !flags.pins.contains(c['id'].toString())),
+    ];
+    final lead = kind == 'archived' ||
+        (kind == 'all' && q.isEmpty && all.any(away));
     return Column(children: [
       Padding(
         padding: EdgeInsets.fromLTRB(16, 10, 16, 6),
@@ -588,20 +672,28 @@ class _ChatsScreenState extends State<ChatsScreen> with LiveRefresh {
       Expanded(
         child: RefreshIndicator(
           onRefresh: load,
-          child: rows.isEmpty
+          child: rows.isEmpty && !lead
               ? ListView(
                   physics: AlwaysScrollableScrollPhysics(),
                   children: [empty(all.isEmpty)])
               : ListView.builder(
                   physics: AlwaysScrollableScrollPhysics(),
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => Column(children: [
-                    row(rows[i]),
-                    Padding(
-                      padding: EdgeInsets.only(left: 86),
-                      child: Divider(height: 1, thickness: 1, color: inkLine),
-                    ),
-                  ]),
+                  itemCount: rows.length + (lead ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (lead && i == 0) {
+                      return archiveRow(
+                          all.where((c) => away(c) && hasUnread(c)).length);
+                    }
+                    final c = rows[i - (lead ? 1 : 0)];
+                    return Column(children: [
+                      row(c),
+                      Padding(
+                        padding: EdgeInsets.only(left: 86),
+                        child:
+                            Divider(height: 1, thickness: 1, color: inkLine),
+                      ),
+                    ]);
+                  },
                 ),
         ),
       ),

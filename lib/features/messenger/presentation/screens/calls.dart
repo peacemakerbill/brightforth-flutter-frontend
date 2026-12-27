@@ -16,6 +16,9 @@ import '../widgets/pills.dart';
 import '../widgets/stamps.dart';
 import '../../data/repositories/chat_repository.dart';
 import '../../data/repositories/call_repository.dart';
+import '../../../social/presentation/widgets/person_panel.dart';
+import 'conversation.dart';
+import 'group_info.dart';
 
 Future<void> _enter(BuildContext context, dynamic joined) async {
   if (joined['reason'] == 'BUSY') {
@@ -1105,6 +1108,7 @@ class CallsTab extends StatefulWidget {
 
 class _CallsTabState extends State<CallsTab> {
   int version = 0;
+  Map<String, Map<String, dynamic>> chats = {};
 
   void reload() {
     if (mounted) setState(() => version++);
@@ -1351,7 +1355,16 @@ class _CallsTabState extends State<CallsTab> {
   Widget build(BuildContext context) => Loader(
         key: ValueKey(version),
         searchHint: 'Search calls',
-        load: () async => await CallRepository.getCalls() as List,
+        load: () async {
+          // The chats give each call its picture. The history works without them.
+          try {
+            chats = {
+              for (final c in await ChatRepository.getChats() as List)
+                '${c['id']}': Map<String, dynamic>.from(c as Map)
+            };
+          } catch (_) {}
+          return await CallRepository.getCalls() as List;
+        },
         empty: 'No calls yet. Start one above.',
         header: (_) => Padding(
           padding: const EdgeInsets.only(bottom: 6),
@@ -1370,117 +1383,230 @@ class _CallsTabState extends State<CallsTab> {
                         color: strong)),
               ),
               TextButton(
-                  onPressed: () => attempt(context, () async {
-                        await CallRepository.deleteCalls();
-                        reload();
-                      }),
+                  onPressed: () async {
+                    final yes = await confirmPanel(context,
+                        title: 'Clear your call history?',
+                        message: 'Every call is removed from your history only.',
+                        confirm: 'Clear');
+                    if (!yes || !context.mounted) return;
+                    await attempt(context, () async {
+                      await CallRepository.deleteCalls();
+                      reload();
+                    });
+                  },
                   child:
                       Text('Clear history', style: TextStyle(color: inkMuted))),
             ]),
           ]),
         ),
         item: (c, x, _) {
-          final open = ['RINGING', 'ACTIVE', 'WAITING'].contains(x['status']);
-          final video = x['type'] == 'VIDEO';
-          final link = x['kind'] == 'LINK';
-          final out = x['initiatorId'] == Api.user['id'];
-          final status = x['status'].toString().toLowerCase();
-          final stamp = ago(x['createdAt'] ?? x['startedAt'] ?? x['endedAt']);
-          final length = _spoken(((x['durationSeconds'] ?? 0) as num).toInt());
-          final chat = x['chatId']?.toString();
-          return Column(children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: open ? accent.withValues(alpha: 0.16) : tint),
-                  child: Icon(
-                      link
-                          ? Icons.link
-                          : video
-                              ? Icons.videocam_outlined
-                              : Icons.call_outlined,
-                      color: open ? accent : strong,
-                      size: 22),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(label(x),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
-                                color: strong)),
-                        const SizedBox(height: 2),
-                        Text(
-                            [
-                              if (!link) out ? 'Outgoing' : 'Incoming',
-                              status,
-                              if (length.isNotEmpty) length,
-                              if (stamp.isNotEmpty) stamp
-                            ].join(', '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 13.5, color: inkMuted)),
-                      ]),
-                ),
-                if (open)
-                  PillButton('Join',
-                      onTap: () => attempt(c, () async {
-                            final r =
-                                await CallRepository.postCallsJoin(x['id'], {});
-                            if (c.mounted) await _enter(c, r);
-                            reload();
-                          }))
-                else
-                  PopupMenuButton<String>(
-                    tooltip: 'More',
-                    icon: Icon(Icons.more_horiz, color: inkMuted),
-                    onSelected: (v) async {
-                      switch (v) {
-                        case 'voice':
-                          await startCall(c, chat!, video: false);
-                          reload();
-                        case 'video':
-                          await startCall(c, chat!, video: true);
-                          reload();
-                        case 'link':
-                          await showLink(Map<String, dynamic>.from(x));
-                        case 'remove':
-                          await attempt(c, () async {
-                            await CallRepository.deleteCallsById(x['id']);
-                            reload();
-                          });
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      if (chat != null && !link) ...[
-                        PopupMenuItem(
-                            value: 'voice', child: Text('Call back by voice')),
-                        PopupMenuItem(
-                            value: 'video', child: Text('Call back by video')),
-                      ],
-                      if (link && x['linkUrl'] != null)
-                        PopupMenuItem(
-                            value: 'link', child: Text('Share the link')),
-                      PopupMenuItem(
-                          value: 'remove', child: Text('Remove from history')),
-                    ],
-                  ),
-              ]),
-            ),
-            Divider(height: 1, thickness: 1, color: inkLine),
-          ]);
+          final call = Map<String, dynamic>.from(x as Map);
+          return _CallRow(
+              call: call,
+              name: label(call),
+              chat: chats[call['chatId']?.toString()],
+              onReload: reload,
+              onShare: () => showLink(call));
         },
       );
+}
+
+/// One call in the history: who it was with, how it went, and one tap to message or call again.
+class _CallRow extends StatelessWidget {
+  const _CallRow(
+      {required this.call,
+      required this.name,
+      required this.chat,
+      required this.onReload,
+      required this.onShare});
+  final Map<String, dynamic> call;
+  final String name;
+
+  /// The chat the call was made in, when it is known.
+  final Map<String, dynamic>? chat;
+  final VoidCallback onReload, onShare;
+
+  bool get link => call['kind'] == 'LINK';
+  bool get group => chat?['chatType'] == 'GROUP' || call['groupId'] != null;
+
+  /// The other person in a call between two.
+  Map<dynamic, dynamic>? get other {
+    if (group || link) return null;
+    for (final p in (call['participants'] as List? ?? [])) {
+      if (p is Map && p['userId'] != Api.user['id']) return p;
+    }
+    return null;
+  }
+
+  String? get peerId {
+    final o = chat?['otherUser'];
+    if (!group && o is Map) return o['id']?.toString();
+    return other?['userId']?.toString();
+  }
+
+  Object? get photo {
+    if (group) return chat?['groupPhotoUrl'];
+    final o = chat?['otherUser'];
+    return (o is Map ? o['profilePictureUrl'] : null) ??
+        other?['profilePictureUrl'];
+  }
+
+  void profile(BuildContext context) {
+    final groupId = (chat?['groupId'] ?? call['groupId'])?.toString();
+    if (group && groupId != null) {
+      Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+              builder: (_) => GroupInfoScreen(groupId: groupId)));
+      return;
+    }
+    final id = peerId;
+    if (id != null) showPerson(context, id, name: name);
+  }
+
+  void message(BuildContext context, String chatId) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+          builder: (_) => ConversationScreen(
+              chatId: chatId,
+              title: name,
+              groupId: (chat?['groupId'] ?? call['groupId'])?.toString(),
+              peerId: peerId,
+              photo: photo)));
+
+  Widget action(IconData icon, String tip, VoidCallback onTap) => IconButton(
+      tooltip: tip,
+      icon: Icon(icon, color: accent, size: 21),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      onPressed: onTap);
+
+  Future<void> remove(BuildContext context) async {
+    final yes = await confirmPanel(context,
+        title: 'Remove this call?',
+        message: 'It is removed from your history only.',
+        confirm: 'Remove');
+    if (!yes || !context.mounted) return;
+    await attempt(context, () async {
+      await CallRepository.deleteCallsById(call['id']);
+      onReload();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = ['RINGING', 'ACTIVE', 'WAITING'].contains(call['status']);
+    final video = call['type'] == 'VIDEO';
+    final out = call['initiatorId'] == Api.user['id'];
+    final status = call['status'].toString().toLowerCase();
+    final bad = const ['missed', 'declined', 'cancelled'].contains(status);
+    final stamp = ago(call['createdAt'] ?? call['startedAt'] ?? call['endedAt']);
+    final length = _spoken(((call['durationSeconds'] ?? 0) as num).toInt());
+    final chatId = call['chatId']?.toString();
+    final detail = [
+      if (bad) (out ? 'No answer' : 'Missed') else if (length.isNotEmpty) length,
+      if (stamp.isNotEmpty) stamp
+    ].join(', ');
+    return Column(children: [
+      InkWell(
+        onTap: chatId == null || link ? null : () => message(context, chatId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => profile(context),
+              child: link
+                  ? CircleAvatar(
+                      radius: 23,
+                      backgroundColor: tint,
+                      child: Icon(Icons.link, color: strong))
+                  : avatar(name, group: group, radius: 23, url: photo),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: bad && !out
+                                ? const Color(0xFFE5484D)
+                                : strong)),
+                    const SizedBox(height: 2),
+                    Row(children: [
+                      Icon(
+                          bad && !out
+                              ? Icons.call_missed
+                              : (out ? Icons.call_made : Icons.call_received),
+                          size: 14,
+                          color: bad
+                              ? const Color(0xFFE5484D)
+                              : const Color(0xFF2DA44E)),
+                      const SizedBox(width: 4),
+                      Icon(video ? Icons.videocam_outlined : Icons.call_outlined,
+                          size: 14, color: inkMuted),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: inkMuted)),
+                      ),
+                    ]),
+                  ]),
+            ),
+            if (open)
+              PillButton('Join',
+                  onTap: () => attempt(context, () async {
+                        final r = await CallRepository.postCallsJoin(
+                            call['id'], {});
+                        if (context.mounted) await _enter(context, r);
+                        onReload();
+                      }))
+            else if (chatId != null && !link) ...[
+              action(Icons.chat_bubble_outline, 'Message',
+                  () => message(context, chatId)),
+              action(Icons.call_outlined, 'Voice call', () async {
+                await startCall(context, chatId, video: false);
+                onReload();
+              }),
+              action(Icons.videocam_outlined, 'Video call', () async {
+                await startCall(context, chatId, video: true);
+                onReload();
+              }),
+            ] else if (link && call['linkUrl'] != null)
+              action(Icons.ios_share, 'Share the link', onShare),
+            SizedBox(
+              width: 28,
+              child: PopupMenuButton<String>(
+                tooltip: 'More',
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.more_vert, color: inkMuted, size: 19),
+                onSelected: (v) {
+                  if (v == 'profile') profile(context);
+                  if (v == 'remove') remove(context);
+                },
+                itemBuilder: (_) => [
+                  if (!link)
+                    PopupMenuItem(
+                        value: 'profile',
+                        child: Text(group ? 'Group info' : 'View profile')),
+                  const PopupMenuItem(
+                      value: 'remove', child: Text('Remove from history')),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+      Divider(height: 1, thickness: 1, color: inkLine),
+    ]);
+  }
 }
 
 /// Picks one of your chats and returns its id.

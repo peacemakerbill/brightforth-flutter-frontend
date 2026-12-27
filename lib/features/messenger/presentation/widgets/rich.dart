@@ -1,5 +1,6 @@
 import 'package:audioplayers/audioplayers.dart';
 import '../screens/sound_settings.dart';
+import '../../data/repositories/chat_list_repository.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -215,8 +216,16 @@ void openStarred(BuildContext context) => Navigator.push(
 
 /// Search, pinned messages, mute and disappearing messages for one chat.
 class ChatTools extends StatelessWidget {
-  const ChatTools({super.key, required this.chatId});
+  const ChatTools(
+      {super.key,
+      required this.chatId,
+      required this.isGroup,
+      required this.onGone});
   final String chatId;
+  final bool isGroup;
+
+  /// Closes the conversation once it has left the list.
+  final VoidCallback onGone;
 
   Future<void> run(BuildContext context, String action) =>
       attempt(context, () async {
@@ -248,6 +257,33 @@ class ChatTools extends StatelessWidget {
                 context,
                 MaterialPageRoute(
                     builder: (_) => SoundSettingsScreen(chatId: chatId)));
+          case 'pin':
+            final on =
+                !(await ChatListRepository.get()).pins.contains(chatId);
+            await ChatListRepository.setPinned(chatId, on);
+            if (context.mounted) {
+              toast(context, on ? 'Chat pinned' : 'Chat unpinned');
+            }
+          case 'archive':
+            final on =
+                !(await ChatListRepository.get()).archived.contains(chatId);
+            await ChatListRepository.setArchived(chatId, on);
+            if (context.mounted) {
+              toast(context, on ? 'Chat archived' : 'Chat unarchived');
+              if (on) onGone();
+            }
+          case 'delete':
+            final yes = await confirmPanel(context,
+                title: 'Delete this chat?',
+                message:
+                    'It is removed from your list. The other person keeps their copy.',
+                confirm: 'Delete');
+            if (yes != true) return;
+            await ChatRepository.deleteChatsById(chatId);
+            if (context.mounted) {
+              toast(context, 'Chat deleted');
+              onGone();
+            }
           case 'disappearing':
             final seconds = await pickOne<int>(
                 context,
@@ -271,13 +307,18 @@ class ChatTools extends StatelessWidget {
         tooltip: 'Chat tools',
         icon: const Icon(Icons.tune),
         onSelected: (v) => run(context, v),
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'search', child: Text('Search messages')),
-          PopupMenuItem(value: 'pins', child: Text('Pinned messages')),
-          PopupMenuItem(value: 'mute', child: Text('Mute or unmute')),
-          PopupMenuItem(value: 'sound', child: Text('Chat settings')),
-          PopupMenuItem(
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'search', child: Text('Search messages')),
+          const PopupMenuItem(value: 'pins', child: Text('Pinned messages')),
+          const PopupMenuItem(value: 'mute', child: Text('Mute or unmute')),
+          const PopupMenuItem(value: 'sound', child: Text('Chat settings')),
+          const PopupMenuItem(
               value: 'disappearing', child: Text('Disappearing messages')),
+          const PopupMenuItem(value: 'pin', child: Text('Pin or unpin chat')),
+          const PopupMenuItem(
+              value: 'archive', child: Text('Archive or unarchive')),
+          if (!isGroup)
+            const PopupMenuItem(value: 'delete', child: Text('Delete chat')),
         ],
       );
 }
