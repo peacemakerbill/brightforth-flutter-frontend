@@ -148,7 +148,7 @@ Future<String?> _pick(
     for (final e in options.entries)
       PickOption<String>(e.key, e.value,
           icon: _gatewayIcons[e.key],
-          leading: payKey(e.key) == null ? null : PayLogo(e.key, width: 46),
+          leading: payKey(e.key) == null ? null : PayLogo(e.key, width: 52),
           enabled: !unavailable.contains(e.key),
           note: unavailable.contains(e.key) ? 'Not set up yet' : null),
   ]);
@@ -1156,11 +1156,11 @@ class _BalanceState extends State<_Balance> with LiveRefresh {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         const Wrap(spacing: 8, runSpacing: 8, children: [
-                          PayLogo('mpesa', width: 56),
-                          PayLogo('paypal', width: 56),
-                          PayLogo('stripe', width: 56),
-                          PayLogo('flutterwave', width: 56),
-                          PayLogo('nowpayments', width: 56),
+                          PayLogo('mpesa', width: 60),
+                          PayLogo('paypal', width: 60),
+                          PayLogo('stripe', width: 60),
+                          PayLogo('flutterwave', width: 60),
+                          PayLogo('nowpayments', width: 60),
                         ]),
                         const SizedBox(height: 12),
                         Text('Connect your accounts',
@@ -1426,7 +1426,7 @@ class _ActivityState extends State<_Activity> with LiveRefresh {
           waiting: waiting,
           onTap: () => showActivityDetail(context, r, onChanged: load)));
       children
-          .add(Divider(height: 1, thickness: 1, indent: 74, color: inkLine));
+          .add(Divider(height: 1, thickness: 1, indent: 90, color: inkLine));
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -1682,7 +1682,7 @@ class _CardsSheetState extends State<_CardsSheet> with LiveRefresh {
               const ListTile(title: Text('No card saved yet')),
             for (final c in cards)
               ListTile(
-                leading: PayLogo(c['brand'], fallback: Icons.credit_card),
+                leading: PayLogo(c['brand'], width: 52, fallback: Icons.credit_card),
                 title: Text('${_brandName(c['brand'])} ending ${c['last4']}'),
                 subtitle:
                     _isDefault(c) ? const Text('Used for adding money') : null,

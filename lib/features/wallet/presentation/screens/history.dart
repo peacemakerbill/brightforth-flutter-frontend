@@ -139,9 +139,9 @@ class _HistoryRow extends StatelessWidget {
             PayBadge(said.provider, incoming: incoming)
           else
             SizedBox(
-              width: 52,
+              width: 60,
               child: CircleAvatar(
-                  radius: 20,
+                  radius: 24,
                   backgroundColor: tint,
                   child: Icon(incoming ? Icons.south_west : Icons.north_east, size: 18, color: strong)),
             ),
@@ -453,7 +453,7 @@ class _HistoryTabState extends State<HistoryTab> with LiveRefresh {
               type: MaterialType.transparency,
               child: Column(children: [
                 for (var i = 0; i < group.$2.length; i++) ...[
-                  if (i > 0) Divider(height: 1, thickness: 1, indent: 78, color: inkLine),
+                  if (i > 0) Divider(height: 1, thickness: 1, indent: 86, color: inkLine),
                   _HistoryRow(group.$2[i], onTap: () => _show(group.$2[i])),
                 ],
               ]),

@@ -155,7 +155,7 @@ class _DetailState extends State<_Detail> {
     final provider = _text(widget.row['provider']);
     if (kind == 'deposit') {
       return _Side(label, provider, _text(raw['source']),
-          picture: PayLogo(provider, width: 46, fallback: Icons.account_balance_outlined));
+          picture: PayLogo(provider, width: 56, fallback: Icons.account_balance_outlined));
     }
     final holder = _text(raw['receiverName']).isNotEmpty
         ? _text(raw['receiverName'])

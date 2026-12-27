@@ -709,7 +709,7 @@ class _Gateway extends StatelessWidget {
             border: Border.all(color: inkLine)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            PayLogo(name, width: 62, fallback: icon),
+            PayLogo(name, width: 68, fallback: icon),
             SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -779,7 +779,7 @@ class _Line extends StatelessWidget {
                 padding: EdgeInsets.only(top: 8),
                 child: Wrap(spacing: 6, children: [
                   for (final l in logos)
-                    if (payKey(l) != null) PayLogo(l, width: 40),
+                    if (payKey(l) != null) PayLogo(l, width: 46),
                 ]),
               ),
             if (note != null)

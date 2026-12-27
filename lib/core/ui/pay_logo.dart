@@ -21,10 +21,12 @@ String? payKey(Object? name) {
   return null;
 }
 
-/// A payment logo on a white tile, so it reads the same in the light and the dark themes.
+/// A round payment mark. The drawing fills the circle, so the name inside stays large and sharp.
 class PayLogo extends StatelessWidget {
-  const PayLogo(this.name, {super.key, this.width = 48, this.fallback = Icons.account_balance_wallet_outlined});
+  const PayLogo(this.name, {super.key, this.width = 56, this.fallback = Icons.account_balance_wallet_outlined});
   final Object? name;
+
+  /// How wide and tall the circle is.
   final double width;
 
   /// Shown when there is no logo for the name.
@@ -33,24 +35,27 @@ class PayLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = payKey(name);
-    final height = width * 0.72;
-    final spare = Icon(fallback, size: height * 0.6, color: const Color(0xFF1F2937));
+    final spare = ColoredBox(
+        color: Colors.white, child: Icon(fallback, size: width * 0.45, color: const Color(0xFF1F2937)));
     return Container(
       width: width,
-      height: height,
-      padding: EdgeInsets.all(width * 0.1),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(width * 0.2), border: Border.all(color: inkLine)),
-      child: key == null
-          ? spare
-          : SvgPicture.asset('$_logos/$key.svg',
-              fit: BoxFit.contain, semanticsLabel: '$name', errorBuilder: (context, error, stack) => spare),
+      height: width,
+      foregroundDecoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: inkLine)),
+      child: ClipOval(
+        child: key == null
+            ? spare
+            : SvgPicture.asset('$_logos/$key.svg',
+                width: width,
+                height: width,
+                fit: BoxFit.cover,
+                semanticsLabel: '$name',
+                errorBuilder: (context, error, stack) => spare),
+      ),
     );
   }
 }
 
-/// A provider's logo with a small arrow that says whether the money came in or went out.
+/// A provider's mark with a small arrow that says whether the money came in or went out.
 class PayBadge extends StatelessWidget {
   const PayBadge(this.name, {super.key, required this.incoming});
   final Object? name;
@@ -58,21 +63,21 @@ class PayBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 52,
-        height: 44,
+        width: 60,
+        height: 58,
         child: Stack(children: [
-          Positioned(left: 0, top: 2, child: PayLogo(name, width: 48)),
+          Positioned(left: 0, top: 0, child: PayLogo(name, width: 56)),
           Positioned(
             right: 0,
             bottom: 0,
             child: Container(
-              width: 18,
-              height: 18,
+              width: 19,
+              height: 19,
               decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: incoming ? const Color(0xFF1B8F5A) : const Color(0xFF334155),
                   border: Border.all(color: surface, width: 2)),
-              child: Icon(incoming ? Icons.south_west : Icons.north_east, size: 10, color: Colors.white),
+              child: Icon(incoming ? Icons.south_west : Icons.north_east, size: 11, color: Colors.white),
             ),
           ),
         ]),
