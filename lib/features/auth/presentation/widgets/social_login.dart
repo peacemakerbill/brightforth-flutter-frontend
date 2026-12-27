@@ -1,13 +1,16 @@
 // ignore_for_file: prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/ui.dart';
+import '../../data/browser_return.dart';
 import '../../data/repositories/auth_repository.dart';
 
 const _store = FlutterSecureStorage();
@@ -47,35 +50,92 @@ String? returnedError() => kIsWeb ? Uri.base.queryParameters['bf_error'] : null;
 typedef NeedDetails = Future<Map<String, dynamic>?> Function(
     Map<String, dynamic> known);
 
-/// Sends the person to the provider. On the web the page is replaced and comes back with a ticket.
-/// On a phone or desktop the browser shows an 8 digit code, which is asked for here.
+/// Sends the person to the provider and finishes by itself. On the web the page is replaced and comes back with a
+/// ticket. On a phone or desktop the app waits on this device for the browser to bring the ticket back.
 Future<void> startSocial(BuildContext context, String provider,
     {required NeedDetails details, required VoidCallback signedIn}) async {
   final verifier = '${Api.newKey()}${Api.newKey()}';
   await _store.write(key: 'socialVerifier', value: verifier);
   final challenge = sha256.convert(utf8.encode(verifier)).toString();
-  final query = {
-    'challenge': challenge,
-    if (kIsWeb)
-      'returnTo': Uri(
-              scheme: Uri.base.scheme,
-              host: Uri.base.host,
-              port: Uri.base.port,
-              path: Uri.base.path)
-          .toString(),
-  };
-  final url = Uri.parse('$auth/auth/social/$provider/start')
-      .replace(queryParameters: query);
-  await launchUrl(url,
-      mode: LaunchMode.externalApplication, webOnlyWindowName: '_self');
-  if (kIsWeb || !context.mounted) return;
-  final v = await ask(
-      context,
-      'Finish in your browser, then type the code it shows you',
-      ['8-digit code']);
-  if (v == null || !context.mounted) return;
-  await finishSocial(context, {'verifier': verifier, 'code': v[0]},
+  Uri address(String returnTo) => Uri.parse('$auth/auth/social/$provider/start')
+          .replace(queryParameters: {
+        'challenge': challenge,
+        'returnTo': returnTo
+      });
+
+  if (kIsWeb) {
+    final here = Uri(
+        scheme: Uri.base.scheme,
+        host: Uri.base.host,
+        port: Uri.base.port,
+        path: Uri.base.path);
+    await launchUrl(address(here.toString()), webOnlyWindowName: '_self');
+    return;
+  }
+
+  final phone = defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+  final back = await BrowserReturn.open(appLink: phone);
+  Map<String, String>? result;
+  try {
+    // A phone keeps the app awake when the browser opens inside it.
+    final opened = await launchUrl(address(back.address),
+        mode: phone
+            ? LaunchMode.inAppBrowserView
+            : LaunchMode.externalApplication);
+    if (!context.mounted) return;
+    if (!opened) {
+      toast(context, 'Could not open your browser');
+      return;
+    }
+    result = await _waitForBrowser(context, back);
+  } finally {
+    await back.close();
+  }
+  if (result == null) return;
+  if (phone && await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
+    await closeInAppWebView();
+  }
+  if (!context.mounted) return;
+  final error = result['bf_error'];
+  if (error != null) {
+    toast(context, error);
+    return;
+  }
+  await finishSocial(
+      context, {'verifier': verifier, 'ticket': result['bf_ticket']},
       details: details, signedIn: signedIn);
+}
+
+/// Shown while the person is in the browser. It closes by itself when they are done.
+Future<Map<String, String>?> _waitForBrowser(
+    BuildContext context, BrowserReturn back) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final waiting = DialogRoute<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: const Text('Finish in your browser'),
+        content: const Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5)),
+          SizedBox(width: 16),
+          Flexible(child: Text('This screen continues by itself.')),
+        ]),
+        actions: [
+          TextButton(onPressed: back.close, child: const Text('Cancel'))
+        ],
+      ),
+    ),
+  );
+  unawaited(navigator.push(waiting));
+  final result = await back.wait();
+  if (waiting.isActive) navigator.removeRoute(waiting);
+  return result;
 }
 
 /// The last step: trade the ticket or code for a session, asking for more details or a security code when the server needs them.
