@@ -6,7 +6,7 @@ import '../ui/ui.dart';
 Future<void> confirmSignOut(
     BuildContext context, VoidCallback onSignedOut) async {
   final yes = await confirmPanel(context,
-      title: 'Sign out of Brightforth?',
+      title: 'Sign out of BrightSist?',
       message:
           'You will need to sign in again to use your account on this device.',
       confirm: 'Sign out',

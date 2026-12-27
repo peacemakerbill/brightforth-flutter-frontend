@@ -184,7 +184,7 @@ class OwnerLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = (campaign['ownerName'] ?? 'Brightforth member').toString();
+    final name = (campaign['ownerName'] ?? 'BrightSist member').toString();
     return Row(children: [
       Initial(name, size: size),
       SizedBox(width: 8),
@@ -498,7 +498,7 @@ class CardGrid extends StatelessWidget {
       });
 }
 
-/// Brightforth's own tone for an empty result with one clear next step.
+/// BrightSist's own tone for an empty result with one clear next step.
 class Nothing extends StatelessWidget {
   const Nothing(
       {super.key,

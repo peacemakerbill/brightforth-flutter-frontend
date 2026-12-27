@@ -210,7 +210,7 @@ class Sounds {
     var path = _files[id];
     if (path == null) {
       final dir = await getTemporaryDirectory();
-      path = '${dir.path}/brightforth-tone-$id.${type.split('/').last}';
+      path = '${dir.path}/brightsist-tone-$id.${type.split('/').last}';
       await XFile.fromData(bytes, mimeType: type).saveTo(path);
       _files[id] = path;
     }

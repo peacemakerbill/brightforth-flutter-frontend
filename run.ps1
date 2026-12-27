@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Brightforth launcher for Windows. Works in Windows PowerShell 5.1 and PowerShell 7.
+  BrightSist launcher for Windows. Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
   .\run.bat                                 double click or type it, pick from menus
@@ -15,7 +15,7 @@ param(
   [string]$Mode = '',
   [string]$EnvName = $env:APP_ENV,
   [int]$Port = 2000,
-  [string]$ApiHost = $env:BRIGHTFORTH_HOST,
+  [string]$ApiHost = $env:BRIGHTSIST_HOST,
   [switch]$Yes,
   [switch]$Quick,
   [switch]$Devices,
@@ -38,14 +38,14 @@ if (-not [Console]::IsOutputRedirected -and -not $env:NO_COLOR) {
   else {
     # Windows PowerShell 5.1 has to ask the console to understand colour codes.
     try {
-      Add-Type -Namespace Brightforth -Name Native -MemberDefinition @'
+      Add-Type -Namespace BrightSist -Name Native -MemberDefinition @'
 [DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int handle);
 [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr handle, out int mode);
 [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr handle, int mode);
 '@
-      $h = [Brightforth.Native]::GetStdHandle(-11)
+      $h = [BrightSist.Native]::GetStdHandle(-11)
       $m = 0
-      if ([Brightforth.Native]::GetConsoleMode($h, [ref]$m)) { $script:Vt = [Brightforth.Native]::SetConsoleMode($h, ($m -bor 4)) }
+      if ([BrightSist.Native]::GetConsoleMode($h, [ref]$m)) { $script:Vt = [BrightSist.Native]::SetConsoleMode($h, ($m -bor 4)) }
     } catch { $script:Vt = $false }
   }
 }
@@ -132,7 +132,7 @@ function Banner {
     Panel-Rule
     Panel-Text '' 0
   } else {
-    Say "  ${CO}${B}>>${R} ${B}${WH}bright${CO}forth${R}"
+    Say "  ${CO}${B}>>${R} ${B}${WH}bright${CO}sist${R}"
     Say "  ${MU}${Tagline}${R}"
   }
   Say ''
@@ -236,7 +236,7 @@ if (-not (Test-Path $envFile)) { Fail "There is no $envFile. Available: $($envs 
 if ($ApiHost) {
   New-Item -ItemType Directory -Force '.dart_tool' | Out-Null
   $text = (Get-Content $envFile -Raw) -replace '://(localhost|127\.0\.0\.1)', ('://' + $ApiHost)
-  $envFile = '.dart_tool/brightforth-env.json'
+  $envFile = '.dart_tool/brightsist-env.json'
   [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot $envFile), $text)
 }
 try { $cfg = Get-Content $envFile -Raw | ConvertFrom-Json } catch { Fail "$envFile is not valid JSON"; exit 1 }
@@ -259,14 +259,14 @@ foreach ($s in 'auth', 'social', 'messenger', 'funding', 'wallet', 'ai') {
   $port0++
 }
 Box-Bottom
-if ($down) { Say "  ${MU}Some services are not answering. To start the local backend: cd ..\brightforth; bash dev.sh start${R}" }
+if ($down) { Say "  ${MU}Some services are not answering. To start the local backend: cd ..\brightsist; bash dev.sh start${R}" }
 Say ''
 
 $platformLabel = ''
 if (-not $Platform -and -not $Device) {
   $ids = @('windows', 'chrome', 'web-server', 'android')
   $labels = @('Windows desktop app', 'Web, in Chrome', 'Web, open in any browser', 'Android phone or emulator')
-  $pick = Menu 'Where do you want to run Brightforth?' $labels
+  $pick = Menu 'Where do you want to run BrightSist?' $labels
   $Platform = $ids[$pick]; $platformLabel = $labels[$pick]
   if (-not $Mode) {
     $Mode = @('debug', 'profile', 'release')[(Menu 'Which mode?' @('Debug, with hot reload', 'Profile, for measuring performance', 'Release, as users get it'))]
@@ -299,7 +299,7 @@ else {
 if ($folder -and -not (Test-Path $folder)) {
   Info "Adding the $folder platform folder (first time only)"
   $hadTest = Test-Path 'test/widget_test.dart'
-  & flutter create . "--platforms=$folder" --project-name brightforth_frontend --org com.brightforth
+  & flutter create . "--platforms=$folder" --project-name brightsist_frontend --org com.brightsist
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   if (-not $hadTest) { Remove-Item 'test/widget_test.dart' -ErrorAction SilentlyContinue }
 }

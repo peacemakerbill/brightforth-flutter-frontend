@@ -367,7 +367,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget signInView() => Form(
         key: signInKey,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          title('Welcome back', 'Sign in to continue to Brightforth.'),
+          title('Welcome back', 'Sign in to continue to BrightSist.'),
           if (note != null) banner(note!),
           Field(email, 'Email or username', Icons.mail_outline,
               keyboard: TextInputType.emailAddress,

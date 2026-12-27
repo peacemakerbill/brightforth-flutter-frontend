@@ -154,7 +154,7 @@ class _RecipientsSheetState extends _SheetState<RecipientsSheet> {
   }
 
   static String _kind(String provider) => switch (provider) {
-        'WALLET' => 'Brightforth wallet',
+        'WALLET' => 'BrightSist wallet',
         'FLUTTERWAVE' => 'Bank or mobile money',
         'NOWPAYMENTS' => 'Crypto',
         _ => provider,

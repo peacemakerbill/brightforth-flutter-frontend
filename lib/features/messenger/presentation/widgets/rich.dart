@@ -30,7 +30,7 @@ class _VoiceButtonState extends State<VoiceButton> {
   Future<void> toggle() => attempt(context, () async {
         if (!recording) {
           if (!await recorder.hasPermission()) {
-            throw Exception('Brightforth is not allowed to use the microphone');
+            throw Exception('BrightSist is not allowed to use the microphone');
           }
           var path = '';
           if (!kIsWeb) {

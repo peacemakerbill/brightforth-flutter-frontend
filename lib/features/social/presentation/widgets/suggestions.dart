@@ -263,7 +263,7 @@ class _ClosingSoonState extends State<ClosingSoon> with LiveRefresh {
   }
 }
 
-/// People on Brightforth, the ones you do not follow yet first.
+/// People on BrightSist, the ones you do not follow yet first.
 class Suggestions extends StatefulWidget {
   const Suggestions({super.key});
   @override
@@ -358,7 +358,7 @@ class _SuggestionsState extends State<Suggestions> with LiveRefresh {
     final list = people;
     if (list == null || list.isEmpty) return SizedBox.shrink();
     return SideCard(
-        title: 'People on Brightforth',
+        title: 'People on BrightSist',
         more: 'See all',
         onMore: () => openTab.value = 'Social',
         children: [for (final p in list) person(p)]);

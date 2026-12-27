@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../ui/ui.dart';
 
-/// The Brightforth logo. The chevrons draw in, then the name rises into place.
+/// The BrightSist logo. The chevrons draw in, then the name rises into place.
 class BrandLogo extends StatefulWidget {
   const BrandLogo(
       {super.key, this.height = 56, this.onDark = true, this.animate = true});
@@ -46,7 +46,7 @@ class _BrandLogoState extends State<BrandLogo>
     final still = !widget.animate || MediaQuery.of(context).disableAnimations;
     final name = widget.onDark ? 'dark' : 'light';
     return Semantics(
-      label: 'Brightforth',
+      label: 'BrightSist',
       image: true,
       child: FittedBox(
         fit: BoxFit.scaleDown,

@@ -1,4 +1,4 @@
-<img src="../docs/assets/banner.svg" width="100%" alt="Brightforth">
+<img src="../docs/assets/banner.svg" width="100%" alt="BrightSist">
 
 # App assets
 
@@ -6,7 +6,7 @@
 
 | Folder | What goes in it |
 |---|---|
-| `branding/` | The Brightforth wordmarks and app icon |
+| `branding/` | The BrightSist wordmarks and app icon |
 | `logos/payments/` | Payment gateway and card logos, one SVG each, named after the provider |
 | `logos/social/` | Sign-in provider logos |
 | `illustrations/` | Drawings for empty screens |

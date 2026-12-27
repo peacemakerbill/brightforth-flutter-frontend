@@ -142,7 +142,7 @@ class _CampaignDetailScreenState extends State<CampaignDetailScreen> with LiveRe
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-                '${c['ownerName'] ?? 'Brightforth member'}${owner ? ' (you)' : ''}',
+                '${c['ownerName'] ?? 'BrightSist member'}${owner ? ' (you)' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontWeight: FontWeight.w700, color: strong)),

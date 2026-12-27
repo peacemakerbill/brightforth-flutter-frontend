@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copies the Brightforth icons into whichever platform folders exist. Safe to run any time.
+# Copies the BrightSist icons into whichever platform folders exist. Safe to run any time.
 cd "$(dirname "$0")/.." || exit 1
 for p in android web ios macos windows; do
   [ -d "$p" ] || continue

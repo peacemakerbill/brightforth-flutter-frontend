@@ -147,7 +147,7 @@ class LocationSharing {
     }
     if (p == LocationPermission.denied ||
         p == LocationPermission.deniedForever) {
-      throw Exception('Brightforth is not allowed to use your location');
+      throw Exception('BrightSist is not allowed to use your location');
     }
     return Geolocator.getCurrentPosition();
   }

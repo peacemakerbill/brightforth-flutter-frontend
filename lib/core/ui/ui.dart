@@ -15,7 +15,7 @@ export 'currencies.dart';
 export 'toasts.dart' show ToastKind, ToastLayer;
 export 'frame.dart';
 
-// The three colours of the Brightforth brand. They never change with the style, so the logo and the dark panels stay as designed.
+// The three colours of the BrightSist brand. They never change with the style, so the logo and the dark panels stay as designed.
 const paper = Color(0xFFF7F7F8);
 const ink = Color(0xFF101014);
 const coral = Color(0xFFFF5A36);
@@ -35,7 +35,7 @@ RoundedRectangleBorder softShape(double radius, {bool line = true}) =>
         borderRadius: BorderRadius.circular(radius),
         side: line ? BorderSide(color: Look.p.line) : BorderSide.none);
 
-ThemeData brightforthTheme() {
+ThemeData brightsistTheme() {
   final s = Look.style;
   final p = Look.p;
   final dark = Look.dark;

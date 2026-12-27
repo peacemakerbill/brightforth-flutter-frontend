@@ -9,7 +9,7 @@ String friendly(String raw) {
   }
   if (has(const ['notallowederror', 'permission denied', 'permissiondenied']) && !has(const ['play()', "didn't interact"])) {
     return media || low.contains('permission')
-        ? 'Brightforth is not allowed to use your microphone or camera. Allow it in your browser or device settings, then try again.'
+        ? 'BrightSist is not allowed to use your microphone or camera. Allow it in your browser or device settings, then try again.'
         : 'That was blocked by your browser or device. Check its permissions and try again.';
   }
   if (has(const ['notreadableerror', 'trackstarterror', 'could not start audio source', 'could not start video source'])) {

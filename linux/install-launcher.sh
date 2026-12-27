@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Adds Brightforth to the application menu with its icon, so the taskbar and the
+# Adds BrightSist to the application menu with its icon, so the taskbar and the
 # launcher show the mark on every Linux desktop, Wayland included. ./run.sh does this
 # by itself before it starts the desktop app.
 #
@@ -11,8 +11,8 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 quiet=0
 if [ "${1:-}" = "--quiet" ]; then quiet=1; shift; fi
 bundle=${1:-$here/build/linux/x64/release/bundle}
-id=com.brightforth.brightforth_frontend
-if [ "$quiet" = 0 ] && [ ! -x "$bundle/brightforth_frontend" ]; then
+id=com.brightsist.brightsist_frontend
+if [ "$quiet" = 0 ] && [ ! -x "$bundle/brightsist_frontend" ]; then
   echo "No built app in $bundle. Run flutter build linux first, or pass the folder." >&2
   exit 1
 fi
@@ -32,13 +32,13 @@ icon=$data/icons/hicolor/256x256/apps/$id.png
 [ -f "$icon" ] || icon=$data/icons/hicolor/512x512/apps/$id.png
 entry="[Desktop Entry]
 Type=Application
-Name=Brightforth
+Name=BrightSist
 Comment=Get your ideas funded, clear a debt and build your network
-Exec=\"$bundle/brightforth_frontend\" %u
+Exec=\"$bundle/brightsist_frontend\" %u
 Icon=$icon
 Terminal=false
 Categories=Network;Finance;
-MimeType=x-scheme-handler/brightforth;
+MimeType=x-scheme-handler/brightsist;
 StartupWMClass=$id"
 if [ "$(cat "$apps/$id.desktop" 2>/dev/null || true)" != "$entry" ]; then
   printf '%s\n' "$entry" > "$apps/$id.desktop"
@@ -46,7 +46,7 @@ if [ "$(cat "$apps/$id.desktop" 2>/dev/null || true)" != "$entry" ]; then
 fi
 if [ "$changed" = 1 ]; then
   update-desktop-database "$apps" 2>/dev/null || true
-  xdg-mime default "$id.desktop" x-scheme-handler/brightforth 2>/dev/null || true
+  xdg-mime default "$id.desktop" x-scheme-handler/brightsist 2>/dev/null || true
   gtk-update-icon-cache -f -t "$data/icons/hicolor" 2>/dev/null || true
 fi
-[ "$quiet" = 1 ] || echo "Brightforth is in your application menu."
+[ "$quiet" = 1 ] || echo "BrightSist is in your application menu."

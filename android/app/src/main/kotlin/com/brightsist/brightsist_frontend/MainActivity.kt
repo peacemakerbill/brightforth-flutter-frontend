@@ -1,4 +1,4 @@
-package com.brightforth.brightforth_frontend
+package com.brightsist.brightsist_frontend
 
 import io.flutter.embedding.android.FlutterActivity
 

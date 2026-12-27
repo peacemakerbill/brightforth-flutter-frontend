@@ -77,7 +77,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         'Send my codes by',
         [
           PickOption('', 'Default',
-              subtitle: 'Brightforth chooses the best way for you',
+              subtitle: 'BrightSist chooses the best way for you',
               icon: Icons.auto_awesome_outlined),
           PickOption('EMAIL', 'Email',
               subtitle: 'To the address on your account',
@@ -96,7 +96,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
         final s = await AuthRepository.postSecurity2faSetup({});
         if (!mounted) return;
         final added = await showPanel<bool>(context,
-            title: 'Add Brightforth to your authenticator app',
+            title: 'Add BrightSist to your authenticator app',
             subtitle:
                 'Use Google Authenticator, Authy, 1Password or any app that makes sign-in codes.',
             icon: Icons.phonelink_lock,
@@ -442,7 +442,7 @@ class _SetupKey extends StatelessWidget {
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(
             _onPhone
-                ? 'Tap the button to add Brightforth to your authenticator app. On another device, scan the code instead.'
+                ? 'Tap the button to add BrightSist to your authenticator app. On another device, scan the code instead.'
                 : 'Open your authenticator app, choose to add an account, and scan this code with its camera.',
             style: TextStyle(fontSize: 15, height: 1.45, color: strong)),
         SizedBox(height: 16),

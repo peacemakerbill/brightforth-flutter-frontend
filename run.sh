@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brightforth launcher for Linux, macOS, WSL and Git Bash. Works with bash 3.2 and newer.
+# BrightSist launcher for Linux, macOS, WSL and Git Bash. Works with bash 3.2 and newer.
 #
 #   ./run.sh                          pick a platform, environment and mode from menus
 #   ./run.sh -p chrome                skip the platform menu
@@ -8,11 +8,11 @@
 set -u
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1
 
-PLATFORM=""; DEVICE=""; MODE=""; ENV_NAME="${APP_ENV:-}"; ENV_DIR=config/env; PORT="${PORT:-2000}"; API_HOST="${BRIGHTFORTH_HOST:-}"
+PLATFORM=""; DEVICE=""; MODE=""; ENV_NAME="${APP_ENV:-}"; ENV_DIR=config/env; PORT="${PORT:-2000}"; API_HOST="${BRIGHTSIST_HOST:-}"
 YES=0; QUICK=0; ACTION=""; EXTRA=()
 usage() {
   cat <<'TXT'
-Brightforth launcher
+BrightSist launcher
 
 Usage: ./run.sh [options] [-- extra flutter run arguments]
 
@@ -137,9 +137,9 @@ video() {
   [ -f tool/intro.mp4 ] && [ -z "${SSH_CONNECTION:-}" ] && [ -z "${BF_NO_VIDEO:-}" ] || return 1
   [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || [ "$(uname -s)" = Darwin ] || return 1
   if command -v ffplay >/dev/null 2>&1; then
-    ffplay -hide_banner -loglevel quiet -autoexit -noborder -an -window_title Brightforth tool/intro.mp4 </dev/null >/dev/null 2>&1
+    ffplay -hide_banner -loglevel quiet -autoexit -noborder -an -window_title BrightSist tool/intro.mp4 </dev/null >/dev/null 2>&1
   elif command -v mpv >/dev/null 2>&1; then
-    mpv --no-terminal --no-border --no-osc --title=Brightforth tool/intro.mp4 </dev/null >/dev/null 2>&1
+    mpv --no-terminal --no-border --no-osc --title=BrightSist tool/intro.mp4 </dev/null >/dev/null 2>&1
   else
     return 1
   fi
@@ -177,7 +177,7 @@ banner() {
     panel_rule
     panel_text "" 0
   else
-    say "  ${CO}${B}>>${R} ${B}${WH}bright${CO}forth${R}"
+    say "  ${CO}${B}>>${R} ${B}${WH}bright${CO}sist${R}"
     say "  ${MU}${TAGLINE}${R}"
   fi
   say ""
@@ -224,7 +224,7 @@ SPIN_LOG=""
 spin() {
   local msg="$1" pid f=0 a b rc
   shift
-  [ -n "$SPIN_LOG" ] || SPIN_LOG="$(mktemp 2>/dev/null || echo /tmp/brightforth-run.$$)"
+  [ -n "$SPIN_LOG" ] || SPIN_LOG="$(mktemp 2>/dev/null || echo /tmp/brightsist-run.$$)"
   "$@" >"$SPIN_LOG" 2>&1 &
   pid=$!
   if [ "$TTY" = 1 ] && [ "$COLORS" = 1 ]; then
@@ -279,8 +279,8 @@ ENV_FILE="$ENV_DIR/$ENV_NAME.json"
 if [ -n "$API_HOST" ]; then
   mkdir -p .dart_tool
   safe_host="$(printf '%s' "$API_HOST" | sed 's/[&|\\]/\\&/g')"
-  sed -E "s|://(localhost\|127\.0\.0\.1)|://$safe_host|g" "$ENV_FILE" > .dart_tool/brightforth-env.json || exit 1
-  ENV_FILE=.dart_tool/brightforth-env.json
+  sed -E "s|://(localhost\|127\.0\.0\.1)|://$safe_host|g" "$ENV_FILE" > .dart_tool/brightsist-env.json || exit 1
+  ENV_FILE=.dart_tool/brightsist-env.json
 fi
 
 if command -v curl >/dev/null 2>&1; then
@@ -300,7 +300,7 @@ if command -v curl >/dev/null 2>&1; then
     port=$((port + 1))
   done
   box_bottom
-  if [ "$down" = 1 ]; then say "  ${MU}Some services are not answering. To start the local backend: cd ../brightforth && ./dev.sh start${R}"; fi
+  if [ "$down" = 1 ]; then say "  ${MU}Some services are not answering. To start the local backend: cd ../brightsist && ./dev.sh start${R}"; fi
   say ""
 fi
 
@@ -314,7 +314,7 @@ if [ -z "$PLATFORM" ] && [ -z "$DEVICE" ]; then
   ids+=(chrome web-server); labels+=("Web, in Chrome" "Web, open in any browser")
   case "$(uname -s)" in Darwin) ids+=(ios); labels+=("iPhone or iOS simulator") ;; esac
   ids+=(android); labels+=("Android phone or emulator")
-  menu "Where do you want to run Brightforth?" "${labels[@]}"
+  menu "Where do you want to run BrightSist?" "${labels[@]}"
   PLATFORM="${ids[$CHOICE]}"; PLATFORM_LABEL="${labels[$CHOICE]}"
   if [ -z "$MODE" ]; then
     modes=(debug profile release)
@@ -355,7 +355,7 @@ fi
 if [ -n "$folder" ] && [ ! -d "$folder" ]; then
   info "Adding the $folder platform folder (first time only)"
   had_test=0; [ -f test/widget_test.dart ] && had_test=1
-  flutter create . --platforms="$folder" --project-name brightforth_frontend --org com.brightforth || exit 1
+  flutter create . --platforms="$folder" --project-name brightsist_frontend --org com.brightsist || exit 1
   [ "$had_test" = 0 ] && rm -f test/widget_test.dart
 fi
 
@@ -393,7 +393,7 @@ say ""
 say "  ${CO}r${R} hot reload     ${CO}R${R} hot restart     ${CO}q${R} quit"
 say ""
 rm -f "$SPIN_LOG" 2>/dev/null
-# The desktop app needs a launcher entry so the taskbar shows the Brightforth icon.
+# The desktop app needs a launcher entry so the taskbar shows the BrightSist icon.
 if [ "$PLATFORM" = linux ] && [ "$(uname -s)" = Linux ] && [ -f linux/install-launcher.sh ]; then
   case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=x64 ;; esac
   bash linux/install-launcher.sh --quiet "$PWD/build/linux/$arch/$MODE/bundle" >/dev/null 2>&1 || true

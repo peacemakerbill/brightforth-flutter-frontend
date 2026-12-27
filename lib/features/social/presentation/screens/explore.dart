@@ -16,7 +16,7 @@ import '../widgets/person_card.dart';
 import '../widgets/person_panel.dart';
 import 'profile.dart';
 
-/// Find people, follow them and keep in touch: everyone on Brightforth, friends, who you follow and who follows you.
+/// Find people, follow them and keep in touch: everyone on BrightSist, friends, who you follow and who follows you.
 class SocialScreen extends StatefulWidget {
   const SocialScreen({super.key});
   @override
@@ -353,7 +353,7 @@ class _SocialScreenState extends State<SocialScreen> with LiveRefresh {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       heading(suggested.any((p) => p['place'] != null)
           ? 'People near you first'
-          : 'People on Brightforth'),
+          : 'People on BrightSist'),
       grid(suggested),
       if (more)
         Padding(

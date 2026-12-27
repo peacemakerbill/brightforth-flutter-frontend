@@ -234,7 +234,7 @@ class _DetailState extends State<_Detail> {
   }
 
   String get receipt => [
-        'Brightforth receipt',
+        'BrightSist receipt',
         widget.row['title'].toString(),
         'Status: $status',
         'Amount: ${_money(widget.row['amount'])}',

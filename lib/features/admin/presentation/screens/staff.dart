@@ -443,7 +443,7 @@ class _UserSheetState extends State<UserSheet> with LiveRefresh {
     final r = await choose(context, 'New role for $name', roles);
     if (r == null || !mounted) return;
     if (!await go('Change role to ${nice(r)}?',
-        message: 'This changes what $name can see and do in Brightforth.',
+        message: 'This changes what $name can see and do in BrightSist.',
         confirm: 'Change role')) {
       return;
     }

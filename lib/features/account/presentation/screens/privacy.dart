@@ -45,7 +45,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
       if (!mounted) return;
       await showPanel<void>(context,
           title: 'Your data',
-          subtitle: 'Everything Brightforth holds about you, as text.',
+          subtitle: 'Everything BrightSist holds about you, as text.',
           icon: Icons.download_outlined,
           maxWidth: 640,
           builder: (c) =>

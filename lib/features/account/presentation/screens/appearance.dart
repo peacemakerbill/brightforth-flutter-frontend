@@ -196,7 +196,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               fontSize: 17,
               fontWeight: FontWeight.w600,
               color: strong)),
-      subtitle: Text('${font.note}. Brightforth connects people and projects.',
+      subtitle: Text('${font.note}. BrightSist connects people and projects.',
           style: TextStyle(
               fontFamily: font.family, color: inkMuted, fontSize: 13.5)),
       trailing: chosen

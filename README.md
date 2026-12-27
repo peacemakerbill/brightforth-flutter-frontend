@@ -1,10 +1,10 @@
-<img src="docs/assets/banner.svg" width="100%" alt="Brightforth Flutter app">
+<img src="docs/assets/banner.svg" width="100%" alt="BrightSist Flutter app">
 
-# <img src="docs/assets/icons/target.svg" width="28" height="28" alt="">&nbsp;Brightforth Flutter app
+# <img src="docs/assets/icons/target.svg" width="28" height="28" alt="">&nbsp;BrightSist Flutter app
 
-[![CI](https://github.com/peacemakerbill/brightforth-flutter-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightforth-flutter-frontend/actions/workflows/ci.yml) ![Flutter app](https://img.shields.io/badge/Flutter-app-2563EB?labelColor=101014) ![Dart language](https://img.shields.io/badge/Dart-language-2563EB?labelColor=101014) ![Platforms mobile, web, desktop](https://img.shields.io/badge/Platforms-mobile,%20web,%20desktop-4B4B57?labelColor=101014)
+[![CI](https://github.com/peacemakerbill/brightsist-flutter-frontend/actions/workflows/ci.yml/badge.svg)](https://github.com/peacemakerbill/brightsist-flutter-frontend/actions/workflows/ci.yml) ![Flutter app](https://img.shields.io/badge/Flutter-app-2563EB?labelColor=101014) ![Dart language](https://img.shields.io/badge/Dart-language-2563EB?labelColor=101014) ![Platforms mobile, web, desktop](https://img.shields.io/badge/Platforms-mobile,%20web,%20desktop-4B4B57?labelColor=101014)
 
-The client for Brightforth: accounts and security settings, campaigns, wallet, social feed, chat, and voice and video calls. It talks to the six backend services and builds for web, Android, iOS, Linux, macOS and Windows from one codebase.
+The client for BrightSist: accounts and security settings, campaigns, wallet, social feed, chat, and voice and video calls. It talks to the six backend services and builds for web, Android, iOS, Linux, macOS and Windows from one codebase.
 
 ## <img src="docs/assets/icons/bolt.svg" width="22" height="22" alt="">&nbsp;Contents
 
@@ -28,13 +28,13 @@ Run `flutter doctor` and fix anything it flags for the platform you care about.
 
 ### 2. Start the backend
 
-The app needs the services running. Follow the [root repository](https://github.com/peacemakerbill/brightforth#running-it-locally), then check `curl http://localhost:9101/health`.
+The app needs the services running. Follow the [root repository](https://github.com/peacemakerbill/brightsist#running-it-locally), then check `curl http://localhost:9101/health`.
 
 ### 3. Run the app
 
 ```bash
-git clone https://github.com/peacemakerbill/brightforth-flutter-frontend.git
-cd brightforth-flutter-frontend
+git clone https://github.com/peacemakerbill/brightsist-flutter-frontend.git
+cd brightsist-flutter-frontend
 ./run.sh
 ```
 
@@ -80,7 +80,7 @@ Everything in these files is compiled into the app and can be read by users. Nev
 
 ## <img src="docs/assets/icons/map.svg" width="22" height="22" alt="">&nbsp;How it works
 
-<img src="docs/assets/screens.svg" width="100%" alt="The Brightforth app on four screens">
+<img src="docs/assets/screens.svg" width="100%" alt="The BrightSist app on four screens">
 
 ### Starting up
 
@@ -113,7 +113,7 @@ flowchart TD
 
 ### The launcher
 
-`run.sh` (and `run.bat` on Windows) opens with the Brightforth logo, shows which backend services answer, then asks for a platform and a mode with a menu (the desktop app of your computer is listed first, then Chrome, other browsers and phones) you can drive with the arrow keys or the number keys. It keeps working when a terminal is plain: with `NO_COLOR` set, or in a terminal without colour or Unicode, it falls back to simple text.
+`run.sh` (and `run.bat` on Windows) opens with the BrightSist logo, shows which backend services answer, then asks for a platform and a mode with a menu (the desktop app of your computer is listed first, then Chrome, other browsers and phones) you can drive with the arrow keys or the number keys. It keeps working when a terminal is plain: with `NO_COLOR` set, or in a terminal without colour or Unicode, it falls back to simple text.
 
 | Option | Use |
 |---|---|
@@ -191,14 +191,14 @@ The site is the contents of `build/web/`. Any static host works. With Caddy on y
 
 ```text
 app.example.com {
-    root * /var/www/brightforth
+    root * /var/www/brightsist
     try_files {path} /index.html
     file_server
 }
 ```
 
 ```bash
-rsync -av build/web/ you@your-server:/var/www/brightforth/
+rsync -av build/web/ you@your-server:/var/www/brightsist/
 ```
 
 Add the site's origin to `ALLOWED_ORIGINS` on all six services, or the browser will block its requests.
@@ -275,11 +275,11 @@ Under **Appearance** (the palette button at the top right, or Profile) a person 
 
 Every button in the app is a pill, in every style. Dialogs, sheets, menus, chips, switches and messages share the same rounded shapes.
 
-The choice is kept on the device. The colours and shapes live in `lib/core/ui/look.dart` as one `UiStyle` per style, with a palette for light and one for dark, and `brightforthTheme()` in `core/ui/ui.dart` turns the chosen one into the app theme. Screens read colours through `accent`, `strong`, `inkMuted`, `inkLine`, `surface` and `tint` from `core/ui/ui.dart`, and should never hold a colour of their own except over photos and video. `paper`, `ink` and `coral` are the brand colours and never change, so the logo and the dark panels stay as designed. To add a style, add a `UiStyle` to `uiStyles`. To add a font, put its files in `assets/fonts`, list them in `pubspec.yaml` and add an `AppFont` to `fonts`. The font licences are in `assets/fonts/LICENSES.txt`.
+The choice is kept on the device. The colours and shapes live in `lib/core/ui/look.dart` as one `UiStyle` per style, with a palette for light and one for dark, and `brightsistTheme()` in `core/ui/ui.dart` turns the chosen one into the app theme. Screens read colours through `accent`, `strong`, `inkMuted`, `inkLine`, `surface` and `tint` from `core/ui/ui.dart`, and should never hold a colour of their own except over photos and video. `paper`, `ink` and `coral` are the brand colours and never change, so the logo and the dark panels stay as designed. To add a style, add a `UiStyle` to `uiStyles`. To add a font, put its files in `assets/fonts`, list them in `pubspec.yaml` and add an `AppFont` to `fonts`. The font licences are in `assets/fonts/LICENSES.txt`.
 
 ## <img src="docs/assets/icons/monitor.svg" width="22" height="22" alt="">&nbsp;Icons and splash screens
 
-The icon is the Brightforth mark: the white and coral chevrons on an ink tile.
+The icon is the BrightSist mark: the white and coral chevrons on an ink tile.
 
 | Platform | Where it lives |
 |---|---|
@@ -292,7 +292,7 @@ The icon is the Brightforth mark: the white and coral chevrons on an ink tile.
 
 `tool/icons` keeps the same icon files, and `run.sh` copies them over the platform folders, so they survive a regenerated platform folder.
 
-On Linux the title bar and taskbar take the icon from the window. To add Brightforth to the application menu as well (needed for the taskbar icon on Wayland), build the app and run `bash linux/install-launcher.sh`.
+On Linux the title bar and taskbar take the icon from the window. To add BrightSist to the application menu as well (needed for the taskbar icon on Wayland), build the app and run `bash linux/install-launcher.sh`.
 
 Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loading indicator for whole screens and lists. Both stand still when the system asks for reduced motion.
 
@@ -317,14 +317,14 @@ Inside the app, `BrandLogo` is the animated splash and `BrandSpinner` is the loa
 
 | Repository | Contents |
 |---|---|
-| [brightforth](https://github.com/peacemakerbill/brightforth) | Start here: architecture, local setup, production deployment |
-| [brightforth-auth-service](https://github.com/peacemakerbill/brightforth-auth-service) | Accounts, sign-in, 2FA, passkeys, KYC, roles |
-| [brightforth-social-service](https://github.com/peacemakerbill/brightforth-social-service) | Profiles, feed, follows, reviews, reports |
-| [brightforth-messenger-service](https://github.com/peacemakerbill/brightforth-messenger-service) | Chats, groups, statuses, files, voice and video calls |
-| [brightforth-funding-service](https://github.com/peacemakerbill/brightforth-funding-service) | Campaigns, contributions, milestone releases, refunds |
-| [brightforth-wallet-service](https://github.com/peacemakerbill/brightforth-wallet-service) | Double-entry ledger, M-Pesa deposits, withdrawals |
-| [brightforth-ai-service](https://github.com/peacemakerbill/brightforth-ai-service) | Campaign coach, translation, scam screening |
-| **brightforth-flutter-frontend** (this repository) | The app, for web, Android, iOS and desktop |
+| [brightsist](https://github.com/peacemakerbill/brightsist) | Start here: architecture, local setup, production deployment |
+| [brightsist-auth-service](https://github.com/peacemakerbill/brightsist-auth-service) | Accounts, sign-in, 2FA, passkeys, KYC, roles |
+| [brightsist-social-service](https://github.com/peacemakerbill/brightsist-social-service) | Profiles, feed, follows, reviews, reports |
+| [brightsist-messenger-service](https://github.com/peacemakerbill/brightsist-messenger-service) | Chats, groups, statuses, files, voice and video calls |
+| [brightsist-funding-service](https://github.com/peacemakerbill/brightsist-funding-service) | Campaigns, contributions, milestone releases, refunds |
+| [brightsist-wallet-service](https://github.com/peacemakerbill/brightsist-wallet-service) | Double-entry ledger, M-Pesa deposits, withdrawals |
+| [brightsist-ai-service](https://github.com/peacemakerbill/brightsist-ai-service) | Campaign coach, translation, scam screening |
+| **brightsist-flutter-frontend** (this repository) | The app, for web, Android, iOS and desktop |
 
 ---
 

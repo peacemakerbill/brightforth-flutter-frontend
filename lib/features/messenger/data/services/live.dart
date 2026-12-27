@@ -51,7 +51,7 @@ class Live {
     }
     _frame('CONNECT', {
       'accept-version': '1.2',
-      'host': 'brightforth',
+      'host': 'brightsist',
       'heart-beat': '0,0',
       'Authorization': 'Bearer $token',
     });

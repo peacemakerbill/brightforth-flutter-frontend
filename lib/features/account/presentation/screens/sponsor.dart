@@ -316,7 +316,7 @@ class _SponsorScreenState extends State<SponsorScreen> with LiveRefresh {
 
     final about =
         box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Backing people on Brightforth',
+      Text('Backing people on BrightSist',
           style: TextStyle(
               fontSize: 16, fontWeight: FontWeight.w800, color: strong)),
       const SizedBox(height: 6),

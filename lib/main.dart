@@ -28,16 +28,16 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   Launch.read(args);
   await appearance.load();
-  runApp(const Brightforth());
+  runApp(const BrightSist());
 }
 
-class Brightforth extends StatefulWidget {
-  const Brightforth({super.key});
+class BrightSist extends StatefulWidget {
+  const BrightSist({super.key});
   @override
-  State<Brightforth> createState() => _BrightforthState();
+  State<BrightSist> createState() => _BrightSistState();
 }
 
-class _BrightforthState extends State<Brightforth> with WidgetsBindingObserver {
+class _BrightSistState extends State<BrightSist> with WidgetsBindingObserver {
   late Future<bool> session = Api.restore();
 
   @override
@@ -71,9 +71,9 @@ class _BrightforthState extends State<Brightforth> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => MaterialApp(
         key: ValueKey(Api.token != null),
-        title: 'Brightforth',
+        title: 'BrightSist',
         debugShowCheckedModeBanner: false,
-        theme: brightforthTheme(),
+        theme: brightsistTheme(),
         builder: (context, child) {
           final media = MediaQuery.of(context);
           return MediaQuery(
@@ -142,7 +142,7 @@ class _HomeState extends State<Home> {
     'Fund': 'Browse campaigns, back them or start your own',
     'Social': 'Find people and follow what they share',
     'Messages': 'Chats, groups, statuses and calls',
-    'AI': 'Ask the Brightforth assistant',
+    'AI': 'Ask the BrightSist assistant',
     'Wallet': 'Balance, deposits, transfers and withdrawals',
     'Finance': 'Money in and out, approvals, gateways, rates and finance settings',
     'Profile': 'Your profile, posts and details',

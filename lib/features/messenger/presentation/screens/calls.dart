@@ -1055,7 +1055,7 @@ class _NewLinkState extends State<_NewLink> {
                         color: strong)),
                 const SizedBox(height: 6),
                 Text(
-                    'Anyone signed in to Brightforth can join with the link. Share it in a chat, by email or copy it.',
+                    'Anyone signed in to BrightSist can join with the link. Share it in a chat, by email or copy it.',
                     style: TextStyle(color: inkMuted, height: 1.4)),
                 label('Name (optional)'),
                 TextField(
@@ -1721,7 +1721,7 @@ Future<void> copyLinkText(BuildContext context, String url) async {
 
 Future<void> emailLinkTo(
     BuildContext context, String? title, String url) async {
-  final name = (title == null || title.isEmpty) ? 'Brightforth call' : title;
+  final name = (title == null || title.isEmpty) ? 'BrightSist call' : title;
   final subject = Uri.encodeComponent('Join my call: $name');
   final body = Uri.encodeComponent('Join the call here:\n$url');
   final ok = await launchUrl(Uri.parse('mailto:?subject=$subject&body=$body'));

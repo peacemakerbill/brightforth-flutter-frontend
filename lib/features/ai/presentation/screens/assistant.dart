@@ -64,7 +64,7 @@ String? _openChat;
 String? _openRun;
 String? _keptFor;
 
-/// Brightforth AI: saved chats, answers that appear as they are written, documents, charts and more.
+/// BrightSist AI: saved chats, answers that appear as they are written, documents, charts and more.
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
   @override
@@ -563,7 +563,7 @@ class _AssistantScreenState extends State<AssistantScreen> with LiveRefresh {
                 }),
           const SizedBox(width: 4),
           Expanded(
-              child: Text('Brightforth AI',
+              child: Text('BrightSist AI',
                   style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -634,7 +634,7 @@ class _AssistantScreenState extends State<AssistantScreen> with LiveRefresh {
     final off = state == 'off';
     final more = off
         ? (staff
-            ? 'Add AI_API_KEY to brightforth-ai-service/.env, then restart the services.'
+            ? 'Add AI_API_KEY to brightsist-ai-service/.env, then restart the services.'
             : 'It will be available soon.')
         : (staff && problem.isNotEmpty
             ? problem
@@ -900,7 +900,7 @@ class _AssistantScreenState extends State<AssistantScreen> with LiveRefresh {
                   maxLength: 8000,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
-                    hintText: 'Ask Brightforth AI',
+                    hintText: 'Ask BrightSist AI',
                     counterText: '',
                     filled: false,
                     border: InputBorder.none,

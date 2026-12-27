@@ -16,7 +16,7 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// Puts the Brightforth mark in the title bar and the taskbar. The icon ships
+// Puts the BrightSist mark in the title bar and the taskbar. The icon ships
 // with the app's assets, next to the executable. Panels pick the size that fits
 // their buttons, so the window offers several sizes, not only the large one.
 static void set_window_icon(GtkWindow* window) {
@@ -65,7 +65,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "Brightforth");
+  gtk_window_set_title(window, "BrightSist");
   set_window_icon(window);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();

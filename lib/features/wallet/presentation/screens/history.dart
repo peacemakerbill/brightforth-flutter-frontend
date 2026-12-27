@@ -73,7 +73,7 @@ List<(String, List<Map<String, dynamic>>)> _byDay(List<Map<String, dynamic>> row
 /// The receipt of one row, as plain text that can be pasted anywhere.
 String _receipt(Map<String, dynamic> e) {
   final lines = <String>[
-    'Brightforth receipt',
+    'BrightSist receipt',
     'Transaction: ${e['id']}',
     'Type: ${_kindName(e['type'])}',
     'Status: ${e['status']}',
