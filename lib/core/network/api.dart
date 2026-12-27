@@ -1,5 +1,6 @@
 import '../services/push.dart';
 import 'changes.dart';
+import 'chunked.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
@@ -31,10 +32,19 @@ const ai = '$aiUrl/api/v1';
 const hakikisha = '$hakikishaUrl/api/v1';
 
 class Api {
-  static final _dio = Dio(BaseOptions(
+  static final Dio _dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 60)))
-    ..interceptors.add(InterceptorsWrapper(onResponse: (res, handler) {
+    ..interceptors.add(InterceptorsWrapper(onRequest: (request, handler) async {
+      try {
+        await splitUpload(_dio, request, const [social, messenger], newKey);
+        handler.next(request);
+      } on DioException catch (e) {
+        handler.reject(e, true);
+      } catch (e) {
+        handler.reject(DioException(requestOptions: request, error: e), true);
+      }
+    }, onResponse: (res, handler) {
       // Anything changed from this app shows on every screen straight away.
       noteChange(res.requestOptions.method, res.requestOptions.path);
       handler.next(res);
