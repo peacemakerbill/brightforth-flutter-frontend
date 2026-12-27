@@ -22,7 +22,7 @@ mkdir -p "$apps"
 changed=0
 for size in 32 48 64 128 256 512; do
   src=$here/linux/icons/$size.png
-  [ "$size" = 512 ] && src=$here/assets/brand/app-icon.png
+  [ "$size" = 512 ] && src=$here/assets/branding/app-icon.png
   [ -f "$src" ] || continue
   dir=$data/icons/hicolor/${size}x${size}/apps
   mkdir -p "$dir"

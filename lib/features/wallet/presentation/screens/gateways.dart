@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/pay_logo.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/phone_input.dart';
 import '../../data/repositories/wallet_repository.dart';
@@ -599,6 +600,7 @@ class _GatewaysTabState extends State<GatewaysTab> with LiveRefresh {
                         ok: me['hasSavedCard'] == true || _bankLinked)),
             children: [
               _Line('Card for deposits', cardLine,
+                  logos: me['hasSavedCard'] == true ? [_text('cardBrand').toLowerCase()] : const ['visa', 'mastercard', 'amex'],
                   note:
                       'The default card is charged straight away when you add money.',
                   actions: [
@@ -707,10 +709,7 @@ class _Gateway extends StatelessWidget {
             border: Border.all(color: inkLine)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            CircleAvatar(
-                radius: 22,
-                backgroundColor: tint,
-                child: Icon(icon, color: strong, size: 22)),
+            PayLogo(name, width: 62, fallback: icon),
             SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -758,34 +757,49 @@ class _Tag extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.title, this.value, {this.note, this.actions = const []});
+  const _Line(this.title, this.value, {this.note, this.actions = const [], this.logos = const []});
   final String title;
   final String value;
   final String? note;
   final List<Widget> actions;
 
+  /// Card brands to show beside the value.
+  final List<String> logos;
+
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.symmetric(vertical: 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              style: TextStyle(
-                  fontSize: 14.5, fontWeight: FontWeight.w700, color: strong)),
-          SizedBox(height: 3),
-          Text(value, style: TextStyle(fontSize: 14.5, color: strong)),
-          if (note != null)
-            Padding(
-              padding: EdgeInsets.only(top: 3),
-              child: Text(note!,
-                  style:
-                      TextStyle(fontSize: 13, height: 1.35, color: inkMuted)),
-            ),
-          if (actions.isNotEmpty)
-            Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: Wrap(spacing: 8, runSpacing: 8, children: actions),
-            ),
-        ]),
+        child: LayoutBuilder(builder: (context, box) {
+          final words = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: strong)),
+            SizedBox(height: 3),
+            Text(value, style: TextStyle(fontSize: 14.5, color: strong)),
+            if (logos.any((l) => payKey(l) != null))
+              Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Wrap(spacing: 6, children: [
+                  for (final l in logos)
+                    if (payKey(l) != null) PayLogo(l, width: 40),
+                ]),
+              ),
+            if (note != null)
+              Padding(
+                padding: EdgeInsets.only(top: 3),
+                child: Text(note!, style: TextStyle(fontSize: 13, height: 1.35, color: inkMuted)),
+              ),
+          ]);
+          final buttons = Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.end, children: actions);
+          if (actions.isEmpty) return words;
+          // Buttons sit beside the words when there is room, and under them on a phone.
+          if (box.maxWidth < 520) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, SizedBox(height: 10), buttons]);
+          }
+          return Row(children: [
+            Expanded(child: words),
+            SizedBox(width: 16),
+            ConstrainedBox(constraints: BoxConstraints(maxWidth: 260), child: buttons),
+          ]);
+        }),
       );
 }
 

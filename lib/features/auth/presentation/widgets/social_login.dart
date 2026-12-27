@@ -144,7 +144,7 @@ class _Mark extends StatelessWidget {
       'github' => dark ? 'social_github_white' : 'social_github',
       _ => 'social_$id',
     };
-    return Image.asset('assets/brand/$file.png',
+    return Image.asset('assets/logos/social/$file.png',
         width: 24, height: 24, filterQuality: FilterQuality.medium);
   }
 }

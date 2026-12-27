@@ -287,7 +287,7 @@ The icon is the Brightforth mark: the white and coral chevrons on an ink tile.
 | iOS | `AppIcon.appiconset`, and `LaunchScreen.storyboard` for the launch screen |
 | macOS | `AppIcon.appiconset` |
 | Windows | `windows/runner/resources/app_icon.ico` |
-| Linux | `assets/brand/app-icon.png`, set as the window icon in `linux/runner/my_application.cc` |
+| Linux | `assets/branding/app-icon.png`, set as the window icon in `linux/runner/my_application.cc` |
 | Web | `web/favicon.svg`, `web/icons` and `web/index.html`, where the animated logo plays until the app draws |
 
 `tool/icons` keeps the same icon files, and `run.sh` copies them over the platform folders, so they survive a regenerated platform folder.

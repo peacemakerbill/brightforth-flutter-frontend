@@ -3,6 +3,7 @@ import '../../../../core/ui/live_refresh.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/ui/pay_logo.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/repositories/wallet_repository.dart';
 
@@ -54,6 +55,21 @@ String _kindName(Object? type) => switch ('$type') {
       final other => other,
     };
 
+/// Rows kept in their order and split where the day changes.
+List<(String, List<Map<String, dynamic>>)> _byDay(List<Map<String, dynamic>> rows) {
+  final out = <(String, List<Map<String, dynamic>>)>[];
+  final today = _day(DateTime.now());
+  final yesterday = _day(DateTime.now().subtract(const Duration(days: 1)));
+  for (final e in rows) {
+    final at = DateTime.tryParse('${e['createdAt']}')?.toLocal();
+    final d = at == null ? '' : _day(at);
+    final label = d == today ? 'Today' : (d == yesterday ? 'Yesterday' : (d.isEmpty ? 'Earlier' : d));
+    if (out.isEmpty || out.last.$1 != label) out.add((label, []));
+    out.last.$2.add(e);
+  }
+  return out;
+}
+
 /// The receipt of one row, as plain text that can be pasted anywhere.
 String _receipt(Map<String, dynamic> e) {
   final lines = <String>[
@@ -71,6 +87,102 @@ String _receipt(Map<String, dynamic> e) {
       'Balance after: ${usd(e['balanceAfter'] as num)}',
   ];
   return lines.join('\n');
+}
+
+/// What a row was, told from its description: "Deposit via STRIPE" reads "Deposit with Stripe".
+({String title, String? provider, String? to}) _described(Map<String, dynamic> e) {
+  final text = '${e['description'] ?? ''}'.trim();
+  final m = RegExp(r'^(Deposit|Disbursement|Withdrawal) via ([A-Za-z_]+)(?: to (.+))?$').firstMatch(text);
+  if (m == null) return (title: text.isEmpty ? _kindName(e['type']) : text, provider: null, to: null);
+  final code = m.group(2)!.toUpperCase();
+  final name = switch (code) {
+    'MPESA' => 'M-Pesa',
+    'STRIPE' => 'Stripe',
+    'PAYPAL' => 'PayPal',
+    'FLUTTERWAVE' => 'Flutterwave',
+    'NOWPAYMENTS' => 'NOWPayments',
+    _ => m.group(2)!,
+  };
+  final deposit = m.group(1) == 'Deposit';
+  var to = m.group(3);
+  // Stripe's account ids mean nothing to the person who owns the account.
+  if (to != null && to.startsWith('acct_')) to = 'your bank account';
+  if (to != null && to.startsWith('MPS-')) to = to.substring(4);
+  return (title: deposit ? 'Deposit with $name' : 'Withdrawal to $name', provider: code, to: to);
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow(this.e, {required this.onTap});
+  final Map<String, dynamic> e;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = _described(e);
+    final amount = (e['amount'] as num?) ?? 0;
+    final incoming = amount >= 0;
+    final status = '${e['status'] ?? ''}'.toUpperCase();
+    final done = status == 'COMPLETED';
+    final failed = status == 'FAILED';
+    final at = DateTime.tryParse('${e['createdAt']}')?.toLocal();
+    final line = [
+      if (at != null) '${_two(at.hour)}:${_two(at.minute)}',
+      if (said.to != null) 'to ${said.to}',
+    ].join(', ');
+    final tone = failed ? const Color(0xFFC53030) : const Color(0xFFB7791F);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(children: [
+          if (said.provider != null)
+            PayBadge(said.provider, incoming: incoming)
+          else
+            SizedBox(
+              width: 52,
+              child: CircleAvatar(
+                  radius: 20,
+                  backgroundColor: tint,
+                  child: Icon(incoming ? Icons.south_west : Icons.north_east, size: 18, color: strong)),
+            ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(said.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: strong)),
+              const SizedBox(height: 2),
+              Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: inkMuted)),
+              if (!done && status.isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(color: tone.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                  child: Text('${status[0]}${status.substring(1).toLowerCase()}',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: tone)),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(_signed(e['amount']),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    decoration: failed ? TextDecoration.lineThrough : null,
+                    color: failed ? inkMuted : (incoming ? const Color(0xFF1B8F5A) : strong))),
+            if (e['balanceAfter'] != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('Balance ${usd(e['balanceAfter'] as num)}',
+                    style: TextStyle(fontSize: 12, color: inkMuted)),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Every movement on the wallet, newest first, with filters, a search box, a receipt for each row and statements.
@@ -328,24 +440,26 @@ class _HistoryTabState extends State<HistoryTab> with LiveRefresh {
           EmptyState(problem!, icon: Icons.cloud_off_outlined),
         if (!loading && problem == null && rows.isEmpty)
           const EmptyState('Nothing matches these filters'),
-        for (final e in rows)
-          ListTile(
-            title: Text(
-                '${e['description'] ?? ''}'.isEmpty
-                    ? _kindName(e['type'])
-                    : '${e['description']}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis),
-            subtitle: Text(
-                '${_when(e['createdAt'])}  ${_kindName(e['type'])}  ${e['status']}'
-                '${e['balanceAfter'] == null ? '' : '\nBalance after ${usd(e['balanceAfter'] as num)}'}'),
-            isThreeLine: e['balanceAfter'] != null,
-            trailing: Text(_signed(e['amount']),
-                style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: ((e['amount'] as num?) ?? 0) < 0 ? strong : accent)),
-            onTap: () => _show(e),
+        for (final group in _byDay(rows)) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+            child: Text(group.$1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: inkMuted)),
           ),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+                color: surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: inkLine)),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(children: [
+                for (var i = 0; i < group.$2.length; i++) ...[
+                  if (i > 0) Divider(height: 1, thickness: 1, indent: 78, color: inkLine),
+                  _HistoryRow(group.$2[i], onTap: () => _show(group.$2[i])),
+                ],
+              ]),
+            ),
+          ),
+        ],
         if (loading)
           const Padding(
               padding: EdgeInsets.all(16),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
+import '../../../../core/ui/pay_logo.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../messenger/presentation/widgets/people.dart';
@@ -154,7 +155,7 @@ class _DetailState extends State<_Detail> {
     final provider = _text(widget.row['provider']);
     if (kind == 'deposit') {
       return _Side(label, provider, _text(raw['source']),
-          picture: _badge(Icons.account_balance_outlined));
+          picture: PayLogo(provider, width: 46, fallback: Icons.account_balance_outlined));
     }
     final holder = _text(raw['receiverName']).isNotEmpty
         ? _text(raw['receiverName'])

@@ -68,7 +68,7 @@ class _BrandLogoState extends State<BrandLogo>
                 opacity: text,
                 child: Transform.translate(
                   offset: Offset(0, (1 - text) * h * 0.25),
-                  child: Image.asset('assets/brand/wordmark-$name.png',
+                  child: Image.asset('assets/branding/wordmark-$name.png',
                       height: h * 0.77, excludeFromSemantics: true),
                 ),
               ),

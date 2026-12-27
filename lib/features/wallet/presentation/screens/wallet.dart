@@ -2,6 +2,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../../core/ui/live_refresh.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../account/presentation/screens/protect.dart';
@@ -9,6 +10,7 @@ import '../../../../core/constants/dial_codes.dart';
 import '../../../../core/intents.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/ui/format.dart';
+import '../../../../core/ui/pay_logo.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../messenger/presentation/widgets/pills.dart';
 import '../../data/repositories/wallet_repository.dart';
@@ -146,6 +148,7 @@ Future<String?> _pick(
     for (final e in options.entries)
       PickOption<String>(e.key, e.value,
           icon: _gatewayIcons[e.key],
+          leading: payKey(e.key) == null ? null : PayLogo(e.key, width: 46),
           enabled: !unavailable.contains(e.key),
           note: unavailable.contains(e.key) ? 'Not set up yet' : null),
   ]);
@@ -1145,9 +1148,31 @@ class _BalanceState extends State<_Balance> with LiveRefresh {
             _Recent(key: ValueKey('$tick-$balance'), onChanged: refresh),
             _heading('Payment gateways'),
             _Group([
-              _Row(Icons.link, 'Connect your accounts', _gatewaySummary,
-                  onTap: widget.onGateways,
-                  trailing: Icon(Icons.chevron_right, color: inkMuted)),
+              InkWell(
+                onTap: widget.onGateways,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Wrap(spacing: 8, runSpacing: 8, children: [
+                          PayLogo('mpesa', width: 56),
+                          PayLogo('paypal', width: 56),
+                          PayLogo('stripe', width: 56),
+                          PayLogo('flutterwave', width: 56),
+                          PayLogo('nowpayments', width: 56),
+                        ]),
+                        const SizedBox(height: 12),
+                        Text('Connect your accounts',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: strong)),
+                        const SizedBox(height: 2),
+                        Text(_gatewaySummary, style: TextStyle(fontSize: 13, color: inkMuted)),
+                      ]),
+                    ),
+                    Icon(Icons.chevron_right, color: inkMuted),
+                  ]),
+                ),
+              ),
             ]),
             _heading('Manage'),
             _Group([
@@ -1465,6 +1490,11 @@ class _ActivityState extends State<_Activity> with LiveRefresh {
                       ])
                     : items.isEmpty
                         ? ListView(children: [
+                            if (rows.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 40),
+                                child: SvgPicture.asset('assets/illustrations/no-activity.svg', height: 120),
+                              ),
                             EmptyState(
                                 rows.isEmpty
                                     ? 'No money has moved yet'
@@ -1652,7 +1682,7 @@ class _CardsSheetState extends State<_CardsSheet> with LiveRefresh {
               const ListTile(title: Text('No card saved yet')),
             for (final c in cards)
               ListTile(
-                leading: const Icon(Icons.credit_card),
+                leading: PayLogo(c['brand'], fallback: Icons.credit_card),
                 title: Text('${_brandName(c['brand'])} ending ${c['last4']}'),
                 subtitle:
                     _isDefault(c) ? const Text('Used for adding money') : null,
@@ -1854,7 +1884,7 @@ class _ActivityTile extends StatelessWidget {
     final detail = [
       ago(r['at']),
       if (!done) status.toLowerCase(),
-      if (failed && note.isNotEmpty) note,
+      if (failed && note.isNotEmpty) friendlyReason(note),
       if (waiting) 'tap to check',
     ].where((s) => s.isNotEmpty).join(', ');
     final tone = failed ? inkMuted : (incoming ? _positive : strong);
@@ -1863,7 +1893,10 @@ class _ActivityTile extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         child: Row(children: [
-          Container(
+          if (payKey(r['provider']) != null)
+            PayBadge(r['provider'], incoming: incoming)
+          else
+            Container(
             width: 44,
             height: 44,
             decoration: BoxDecoration(

@@ -24,7 +24,7 @@ static void set_window_icon(GtkWindow* window) {
   if (exe != nullptr) {
     g_autofree gchar* dir = g_path_get_dirname(exe);
     g_autofree gchar* icon = g_build_filename(
-        dir, "data", "flutter_assets", "assets", "brand", "app-icon.png",
+        dir, "data", "flutter_assets", "assets", "branding", "app-icon.png",
         nullptr);
     g_autoptr(GError) error = nullptr;
     GdkPixbuf* full = gdk_pixbuf_new_from_file(icon, &error);
