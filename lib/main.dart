@@ -23,6 +23,7 @@ import 'features/account/presentation/screens/profile.dart';
 import 'features/wallet/presentation/screens/wallet.dart';
 import 'features/account/presentation/screens/sponsor.dart';
 import 'core/launch.dart';
+import 'core/ui/scrolling.dart';
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -73,6 +74,7 @@ class _BrightSistState extends State<BrightSist> with WidgetsBindingObserver {
         key: ValueKey(Api.token != null),
         title: 'BrightSist',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScroll(),
         theme: brightsistTheme(),
         builder: (context, child) {
           final media = MediaQuery.of(context);

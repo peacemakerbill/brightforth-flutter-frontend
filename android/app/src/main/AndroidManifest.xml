@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- For video calls and for taking a photo in the assistant. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Saving a picture or video to the gallery on Android 10 and older. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:label="BrightSist"

@@ -3,6 +3,7 @@ import 'person_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/network/media.dart';
+import '../../../../core/services/save_media.dart';
 import '../../../../core/ui/backgrounds.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/soft_card.dart';
@@ -106,7 +107,9 @@ class Attachments extends StatelessWidget {
         for (final a in (post['attachments'] as List?) ?? const []) asMap(a),
       ];
 
-  void open(BuildContext context, int first) => showDialog<void>(
+  void open(BuildContext context, int first) {
+    final pages = PageController(initialPage: first);
+    showDialog<void>(
         context: context,
         builder: (c) => Dialog(
           backgroundColor: Colors.black,
@@ -115,7 +118,7 @@ class Attachments extends StatelessWidget {
             height: MediaQuery.of(c).size.height * 0.8,
             child: Stack(children: [
               PageView(
-                  controller: PageController(initialPage: first),
+                  controller: pages,
                   children: [
                     for (final a in items)
                       InteractiveViewer(
@@ -127,6 +130,14 @@ class Attachments extends StatelessWidget {
                   ]),
               Positioned(
                   top: 4,
+                  left: 4,
+                  child: IconButton(
+                      tooltip: 'Download',
+                      icon: Icon(Icons.download_outlined, color: Colors.white),
+                      onPressed: () => saveMedia(
+                          c, [items[pages.page?.round() ?? first]]))),
+              Positioned(
+                  top: 4,
                   right: 4,
                   child: IconButton(
                       tooltip: 'Close',
@@ -135,7 +146,8 @@ class Attachments extends StatelessWidget {
             ]),
           ),
         ),
-      );
+      ).whenComplete(pages.dispose);
+  }
 
   Widget tile(BuildContext context, int i, {double? height}) {
     final a = items[i];
@@ -481,6 +493,30 @@ class _PostCardState extends State<PostCard> {
 
   final comment = TextEditingController();
   bool commenting = false;
+  final painting = GlobalKey();
+  bool saving = false;
+
+  /// Keeps the post on the device: its pictures or video, or a picture of its words.
+  Future<void> download() async {
+    if (saving) return;
+    saving = true;
+    final items = Attachments.of(shown);
+    try {
+      if (items.isNotEmpty) {
+        await saveMedia(context, items);
+      } else {
+        final png = backgroundFor(shown['background']) != null
+            ? await widgetAsPicture(painting)
+            : await wordsAsPicture((shown['text'] ?? '').toString(),
+                (shown['authorName'] ?? 'Member').toString());
+        if (png != null && mounted) {
+          await savePicture(context, png, shown['id']);
+        }
+      }
+    } finally {
+      saving = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -759,7 +795,10 @@ class _PostCardState extends State<PostCard> {
     // Words alone, or words on a background, are the post. With pictures the words are the caption underneath.
     Widget? centre;
     if (painted) {
-      centre = BackgroundPost(background: background, text: text, minHeight: 360);
+      centre = RepaintBoundary(
+          key: painting,
+          child: BackgroundPost(
+              background: background, text: text, minHeight: 360));
     } else if (pictured) {
       centre = PostMedia(items: items);
     }
@@ -826,6 +865,7 @@ class _PostCardState extends State<PostCard> {
             action(Icons.repeat, 'Repost or quote', repostMenu,
                 color: shown['repostedByMe'] == true ? accent : null),
             Spacer(),
+            action(Icons.download_outlined, 'Download', download),
             action(saved ? Icons.bookmark : Icons.bookmark_border,
                 saved ? 'Remove from saved' : 'Save', bookmark),
           ]),
