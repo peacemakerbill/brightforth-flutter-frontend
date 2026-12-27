@@ -5,6 +5,7 @@ import '../widgets/pills.dart';
 import 'calls.dart';
 import 'chats.dart';
 import 'conversation.dart';
+import 'sound_settings.dart';
 import 'statuses.dart';
 
 /// The Messages section: chats, statuses and calls. On a wide window the chat list sits beside the open conversation.
@@ -30,10 +31,22 @@ class _MessagesHomeState extends State<MessagesHome> {
         child: Column(children: [
           Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: SegmentedPills(
-                value: tab,
-                options: const ['Chats', 'Statuses', 'Calls'],
-                onChanged: pick),
+            child: Row(children: [
+              Expanded(
+                child: SegmentedPills(
+                    value: tab,
+                    options: const ['Chats', 'Statuses', 'Calls'],
+                    onChanged: pick),
+              ),
+              IconButton(
+                  tooltip: 'Sounds and chat style',
+                  icon: Icon(Icons.notifications_active_outlined,
+                      color: inkMuted),
+                  onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => SoundSettingsScreen()))),
+            ]),
           ),
           Expanded(
             child: IndexedStack(index: tab, children: [

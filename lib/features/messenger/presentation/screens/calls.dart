@@ -6,6 +6,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/services/sounds.dart';
 import '../../../../core/ui/format.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/services/live.dart';
@@ -74,8 +75,29 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
     connect();
   }
 
+  /// The caller hears a tone until somebody else is in the call.
+  bool waitingTone = false;
+
+  void waitTone() {
+    final alone = !gone &&
+        status.isEmpty &&
+        room.remoteParticipants.isEmpty &&
+        call['initiatorId'] == Api.user['id'];
+    if (alone == waitingTone) return;
+    waitingTone = alone;
+    alone ? Sounds.startWaiting() : Sounds.stopRinging();
+  }
+
   void update() {
+    waitTone();
     if (mounted) setState(() {});
+  }
+
+  @override
+  void deactivate() {
+    if (waitingTone) Sounds.stopRinging();
+    waitingTone = false;
+    super.deactivate();
   }
 
   void close() {
@@ -117,20 +139,23 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
       status = '';
     } catch (e) {
       status =
-          'Could not reach the call server. Is LiveKit running?\n\n${Api.message(e)}';
+          'The call could not connect. Check your connection and try again.';
+      debugPrint('call: $e');
       update();
       return;
     }
     try {
       await room.localParticipant?.setMicrophoneEnabled(true);
-    } catch (_) {
+    } catch (e) {
       mic = false;
+      if (mounted) toast(context, Api.message(e));
     }
     if (camera) {
       try {
         await room.localParticipant?.setCameraEnabled(true);
-      } catch (_) {
+      } catch (e) {
         camera = false;
+        if (mounted) toast(context, Api.message(e));
       }
     }
     update();
@@ -468,15 +493,41 @@ class IncomingCalls extends StatefulWidget {
 }
 
 class _IncomingCallsState extends State<IncomingCalls> {
-  late final Live live =
-      Live(queues: const ['calls'], onEvent: onLive, onConnected: () {});
+  late final Live live = Live(
+      queues: const ['calls', 'messages'], onEvent: onLive, onConnected: () {});
   String? ringing;
+
+  /// Messages already announced, and what is known about each chat.
+  final Set<String> heard = {};
+  final Map<String, bool> groups = {};
+
+  Future<void> announce(Map<dynamic, dynamic> m) async {
+    final id = '${m['id']}', chat = '${m['chatId']}';
+    if (m['senderId'] == Api.user['id'] ||
+        m['messageType'] == 'CALL' ||
+        m['editedAt'] != null ||
+        m['deletedForEveryone'] == true ||
+        !heard.add(id)) {
+      return;
+    }
+    try {
+      final preferences = await ChatRepository.getChatsPreferences(chat);
+      if (preferences['muted'] == true) return;
+      if (!groups.containsKey(chat)) {
+        for (final c in await ChatRepository.getChats() as List) {
+          groups['${c['id']}'] = c['chatType'] == 'GROUP';
+        }
+      }
+    } catch (_) {}
+    if (mounted) Sounds.message(chat, group: groups[chat] ?? false);
+  }
   Route<void>? dialog;
   static bool linkHandled = false;
 
   @override
   void initState() {
     super.initState();
+    Sounds.load();
     live.start();
     WidgetsBinding.instance.addPostFrameCallback((_) => openLink());
   }
@@ -504,12 +555,17 @@ class _IncomingCallsState extends State<IncomingCalls> {
     final d = dialog;
     dialog = null;
     ringing = null;
+    Sounds.stopRinging();
     if (d != null && d.isActive) d.navigator?.removeRoute(d);
   }
 
   void onLive(LiveEvent e) {
     final b = e.body;
     if (b is! Map || !mounted) return;
+    if (e.queue == 'messages') {
+      announce(b);
+      return;
+    }
     final type = b['type'];
     if (type == 'INCOMING' ||
         (type == 'PARTICIPANT_INVITED' && b['userId'] == Api.user['id'])) {
@@ -530,34 +586,25 @@ class _IncomingCallsState extends State<IncomingCalls> {
     ringing = id;
     final from = call is Map ? (call['initiatorName'] ?? 'Someone') : 'Someone';
     final video = call is Map && call['type'] == 'VIDEO';
-    SystemSound.play(SystemSoundType.alert);
+    Sounds.startRinging();
     final route = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        icon:
-            Icon(video ? Icons.videocam : Icons.call, color: accent, size: 40),
-        title: Text('$from is calling'),
-        content: Text(video ? 'Video call' : 'Voice call',
-            textAlign: TextAlign.center),
-        actions: [
-          OutlinedButton(
-              onPressed: () {
-                dismiss();
-                CallRepository.postCallsDecline(id, {})
-                    .then((_) {}, onError: (_) {});
-              },
-              child: const Text('Decline')),
-          FilledButton(
-              onPressed: () {
-                dismiss();
-                attempt(context, () async {
-                  final r = await CallRepository.postCallsJoin(id, {});
-                  if (mounted) await _enter(context, r);
-                });
-              },
-              child: const Text('Accept')),
-        ],
+      builder: (c) => IncomingCallCard(
+        name: '$from',
+        video: video,
+        onDecline: () {
+          dismiss();
+          CallRepository.postCallsDecline(id, {})
+              .then((_) {}, onError: (_) {});
+        },
+        onAccept: () {
+          dismiss();
+          attempt(context, () async {
+            final r = await CallRepository.postCallsJoin(id, {});
+            if (mounted) await _enter(context, r);
+          });
+        },
       ),
     );
     dialog = route;
@@ -566,12 +613,117 @@ class _IncomingCallsState extends State<IncomingCalls> {
 
   @override
   void dispose() {
+    Sounds.stopRinging();
     live.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// The ringing screen: who is calling, with rings spreading from their picture, and two large buttons.
+class IncomingCallCard extends StatefulWidget {
+  const IncomingCallCard(
+      {super.key,
+      required this.name,
+      required this.video,
+      required this.onDecline,
+      required this.onAccept});
+  final String name;
+  final bool video;
+  final VoidCallback onDecline, onAccept;
+  @override
+  State<IncomingCallCard> createState() => _IncomingCallCardState();
+}
+
+class _IncomingCallCardState extends State<IncomingCallCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController pulse = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1600))
+    ..repeat();
+
+  @override
+  void dispose() {
+    pulse.dispose();
+    super.dispose();
+  }
+
+  Widget answer(IconData icon, String label, Color color, VoidCallback onTap) =>
+      Column(mainAxisSize: MainAxisSize.min, children: [
+        Material(
+          color: color,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+                width: 68,
+                height: 68,
+                child: Icon(icon, color: Colors.white, size: 30)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(label,
+            style: const TextStyle(color: Colors.white, fontSize: 13)),
+      ]);
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: const Color(0xFF111B21),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 32, 28, 28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(widget.video ? 'Incoming video call' : 'Incoming voice call',
+                  style: const TextStyle(color: Color(0xFF8696A0), fontSize: 14)),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 170,
+                height: 170,
+                child: AnimatedBuilder(
+                  animation: pulse,
+                  builder: (context, child) =>
+                      Stack(alignment: Alignment.center, children: [
+                    for (final shift in const [0.0, 0.5])
+                      Builder(builder: (context) {
+                        final at = (pulse.value + shift) % 1;
+                        return Container(
+                          width: 100 + 70 * at,
+                          height: 100 + 70 * at,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                  color: Colors.white
+                                      .withValues(alpha: 0.35 * (1 - at)),
+                                  width: 2)),
+                        );
+                      }),
+                    child!,
+                  ]),
+                  child: avatar(widget.name, radius: 50),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(widget.name,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700)),
+              const SizedBox(height: 30),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                answer(Icons.call_end, 'Decline', const Color(0xFFE5484D),
+                    widget.onDecline),
+                answer(widget.video ? Icons.videocam : Icons.call, 'Accept',
+                    const Color(0xFF2DA44E), widget.onAccept),
+              ]),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// Call history, plus making and joining call links.

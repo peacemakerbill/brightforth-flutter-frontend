@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/emoji/emoji.dart';
 import '../../../../core/network/api.dart';
+import '../../../../core/services/sounds.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/my_picture.dart';
 import '../../../social/presentation/widgets/person_panel.dart';
@@ -22,6 +23,7 @@ import 'calls.dart';
 import 'extras.dart';
 import 'group_info.dart';
 import '../../data/services/live.dart';
+import '../widgets/chat_look.dart';
 import '../widgets/forward.dart';
 import '../widgets/hover_actions.dart';
 import '../widgets/mention_rules.dart';
@@ -107,6 +109,11 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
     load();
     loadPeople();
     live.start();
+    Sounds.prefs.addListener(restyle);
+  }
+
+  void restyle() {
+    if (mounted) setState(() {});
   }
 
   void watch() {
@@ -195,6 +202,7 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
         await ChatRepository.postMessages(
             {'chatId': widget.chatId, 'content': text, ...tags});
       }
+      if (edit == null) Sounds.sent();
       if (!mounted) return;
       input.clear();
       setState(() {
@@ -618,10 +626,13 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
           margin: const EdgeInsets.symmetric(vertical: 12),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
-              color: tint, borderRadius: BorderRadius.circular(20)),
+              color: chatColors().theirs.withValues(alpha: 0.94),
+              borderRadius: BorderRadius.circular(9)),
           child: Text(label,
               style: TextStyle(
-                  fontSize: 12, fontWeight: FontWeight.w600, color: inkMuted)),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: chatColors().ink.withValues(alpha: 0.65))),
         ),
       );
 
@@ -680,12 +691,81 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
     return t != null && DateTime.now().difference(t).inSeconds.abs() < 10;
   }
 
+  /// The line a call leaves in the chat, with a way to call straight back.
+  Widget callCard(Map<String, dynamic> m, bool mine, ChatColors c) {
+    final said = (m['content'] ?? '').toString();
+    final call = m['call'];
+    final video = (call is Map && call['type'] == 'VIDEO') ||
+        said.toLowerCase().contains('video');
+    final missed = said.startsWith('Missed');
+    final declined = said.endsWith('declined');
+    final live = said.startsWith('Calling') || said.startsWith('Ongoing');
+    final bad = missed || declined;
+    final title = missed && mine
+        ? 'No answer'
+        : (bad || live
+            ? said
+            : '${mine ? 'Outgoing' : 'Incoming'} ${video ? 'video' : 'voice'} call');
+    final length = !bad && !live && said.contains(', ')
+        ? said.split(', ').last
+        : (video ? 'Video' : 'Voice');
+    final color = bad ? const Color(0xFFE5484D) : c.accent;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: color.withValues(alpha: 0.14)),
+            child: Icon(
+                missed && !mine
+                    ? Icons.call_missed
+                    : (mine ? Icons.call_made : Icons.call_received),
+                color: color,
+                size: 20),
+          ),
+          const SizedBox(width: 10),
+          Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title,
+                    style: TextStyle(
+                        color: c.ink,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600)),
+                Text(length,
+                    style: TextStyle(
+                        color: c.ink.withValues(alpha: 0.6), fontSize: 12)),
+              ]),
+        ]),
+        const SizedBox(height: 8),
+        TextButton.icon(
+          onPressed: () => startCall(context, widget.chatId, video: video),
+          style: TextButton.styleFrom(
+              foregroundColor: c.accent,
+              backgroundColor: c.accent.withValues(alpha: 0.12),
+              shape: const StadiumBorder(),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10)),
+          icon: Icon(video ? Icons.videocam_outlined : Icons.call_outlined,
+              size: 18),
+          label: Text(live ? 'Join' : (mine ? 'Call again' : 'Call back')),
+        ),
+      ]),
+    );
+  }
+
   Widget bubble(Map<String, dynamic> m,
       {bool starts = true, bool ends = true}) {
     final mine = m['senderId'] == Api.user['id'];
     final gone = m['deletedForEveryone'] == true;
     final group = widget.groupId != null;
-    final fg = mine ? paper : strong;
+    final c = chatColors();
+    final fg = c.ink;
+    final soft = fg.withValues(alpha: 0.55);
     final text = (m['content'] ?? '').toString();
     final url = m['mediaUrl']?.toString();
     final place = m['location'];
@@ -694,21 +774,36 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
     final readers = m['readBy'];
     final read = readers is List && readers.any((id) => id != Api.user['id']);
     final sender = (m['senderName'] ?? '').toString();
-    final handle = (m['senderUsername'] ?? '').toString();
     final who = (m['senderId'] ?? '').toString();
-    final shown =
-        sender.isNotEmpty ? sender : (mine ? myDisplayName() : 'Member');
-    final picture =
-        m['senderProfilePic'] ?? (mine ? MyPicture.url.value : null);
-    final radius = BorderRadius.only(
-      topLeft: Radius.circular(mine || starts ? 18 : 5),
-      topRight: Radius.circular(!mine || starts ? 18 : 5),
-      bottomLeft: Radius.circular(mine ? 18 : 5),
-      bottomRight: Radius.circular(mine ? 5 : 18),
+    final shown = sender.isNotEmpty ? sender : 'Member';
+    final isCall = m['messageType'] == 'CALL' && !gone;
+    final words = !gone &&
+        !isCall &&
+        text.isNotEmpty &&
+        place is! Map &&
+        url == null &&
+        !isEmojiOnly(text);
+    final meta = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+            '${m['editedAt'] != null && !gone ? 'edited  ' : ''}${clock(m['createdAt'])}',
+            style: TextStyle(color: soft, fontSize: 11)),
+        if (mine && !gone && !isCall) ...[
+          const SizedBox(width: 3),
+          Icon(read ? Icons.done_all : Icons.done,
+              size: 15, color: read ? const Color(0xFF34B7F1) : soft),
+        ],
+      ]),
     );
+    final body = messageText(context, text, people,
+        style: TextStyle(color: fg, fontSize: 15, height: 1.32),
+        mine: false,
+        group: group,
+        onOpen: (id, name) => showPerson(context, id, name: name));
     final core = HoverActions(
       fg: fg,
-      tint: mine ? mineBubble : tint,
+      tint: mine ? c.mine : c.theirs,
       onMore: (at) {
         pointer = at;
         menu(m);
@@ -722,27 +817,62 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
           pointer = d.globalPosition;
           menu(m);
         },
+        // Swiping a message to the right replies to it.
+        onHorizontalDragEnd: (d) {
+          if (!gone && (d.primaryVelocity ?? 0) > 250) {
+            setState(() {
+              editing = null;
+              replyTo = m;
+            });
+          }
+        },
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          constraints: const BoxConstraints(maxWidth: 520),
-          decoration: BoxDecoration(
-              color: mine ? mineBubble : tint, borderRadius: radius),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (m['forwarded'] == true && !gone)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.shortcut,
-                      size: 14, color: fg.withValues(alpha: 0.7)),
-                  const SizedBox(width: 4),
-                  Text('Forwarded',
-                      style: TextStyle(
-                          color: fg.withValues(alpha: 0.7),
-                          fontSize: 12,
-                          fontStyle: FontStyle.italic)),
-                ]),
-              ),
+          padding: EdgeInsets.fromLTRB(mine ? 10 : 10 + BubbleShape.reach, 7,
+              mine ? 10 + BubbleShape.reach : 10, 6),
+          constraints: const BoxConstraints(maxWidth: 500),
+          decoration: ShapeDecoration(
+              color: mine ? c.mine : c.theirs,
+              shape: BubbleShape(mine: mine, tail: starts),
+              shadows: const [
+                BoxShadow(
+                    color: Color(0x1A000000),
+                    blurRadius: 1.5,
+                    offset: Offset(0, 1))
+              ]),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment:
+                  words ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+              children: [
+                if (group && !mine && starts)
+                  GestureDetector(
+                    onTap: who.isEmpty
+                        ? null
+                        : () => showPerson(context, who, name: shown),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(shown,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: nameColor(shown),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                if (m['forwarded'] == true && !gone)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.shortcut, size: 14, color: soft),
+                      const SizedBox(width: 4),
+                      Text('Forwarded',
+                          style: TextStyle(
+                              color: soft,
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic)),
+                    ]),
+                  ),
             if (preview is Map && !gone)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -752,13 +882,12 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                     color: fg.withValues(alpha: 0.1),
                     child: IntrinsicHeight(
                       child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Container(
                                 width: 3.5,
-                                color: mine
-                                    ? paper.withValues(alpha: 0.85)
-                                    : accent),
+                                color: c.accent),
                             Flexible(
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
@@ -790,12 +919,13 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                   ),
                 ),
               ),
-            if (gone)
-              Text('This message was deleted',
-                  style: TextStyle(
-                      color: fg.withValues(alpha: 0.6),
-                      fontStyle: FontStyle.italic))
-            else ...[
+                if (gone)
+                  Text('This message was deleted',
+                      style: TextStyle(
+                          color: soft, fontStyle: FontStyle.italic))
+                else if (isCall)
+                  callCard(m, mine, c)
+                else ...[
               if (url != null && m['messageType'] == 'IMAGE')
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -852,31 +982,21 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                   url == null &&
                   isEmojiOnly(text))
                 BigEmoji(text, autoplay: justSent(m))
-              else if (text.isNotEmpty && place is! Map)
-                messageText(context, text, people,
-                    style: TextStyle(color: fg, fontSize: 15, height: 1.3),
-                    mine: mine,
-                    group: group,
-                    onOpen: (id, name) => showPerson(context, id, name: name)),
-            ],
-            const SizedBox(height: 3),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(
-                    '${m['editedAt'] != null && !gone ? 'edited  ' : ''}${clock(m['createdAt'])}',
-                    style: TextStyle(
-                        color: fg.withValues(alpha: 0.6), fontSize: 11)),
-                if (mine && !gone) ...[
-                  const SizedBox(width: 4),
-                  Icon(read ? Icons.done_all : Icons.done,
-                      size: 15,
-                      color: read
-                          ? Colors.lightBlueAccent
-                          : fg.withValues(alpha: 0.6)),
+              else if (text.isNotEmpty && place is! Map && url != null)
+                Align(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 1,
+                    child: body),
                 ],
-              ]),
-            ),
+                // The time sits on the last line of the words when there is room for it.
+                if (words)
+                  Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 10,
+                      children: [body, meta])
+                else
+                  meta,
             if (reactions is Map && reactions.isNotEmpty && !gone)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -894,11 +1014,11 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                               horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                               color: chosen
-                                  ? accent.withValues(alpha: 0.28)
+                                  ? c.accent.withValues(alpha: 0.28)
                                   : fg.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                  color: chosen ? accent : Colors.transparent)),
+                                  color: chosen ? c.accent : Colors.transparent)),
                           child: TweenAnimationBuilder<double>(
                             key: ValueKey('${m['id']}${e.key}${people.length}'),
                             tween: Tween(begin: 0.55, end: 1.0),
@@ -924,68 +1044,37 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                     }),
                 ]),
               ),
-          ]),
+              ]),
         ),
       ),
     );
-    final head = starts
-        ? Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 3),
-            child: GestureDetector(
-              onTap: who.isEmpty
-                  ? null
-                  : () => showPerson(context, who, name: shown),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(
-                  child: Text(shown,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: nameColor(shown),
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700)),
-                ),
-                if (handle.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text('@$handle',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: inkMuted, fontSize: 12)),
-                  ),
-                ],
-              ]),
-            ),
-          )
+    final face = group && !mine
+        ? (starts
+            ? GestureDetector(
+                onTap: who.isEmpty
+                    ? null
+                    : () => showPerson(context, who, name: shown),
+                child:
+                    avatar(shown, radius: 16, url: m['senderProfilePic']))
+            : const SizedBox(width: 32))
         : null;
-    final face = starts
-        ? GestureDetector(
-            onTap: who.isEmpty
-                ? null
-                : () => showPerson(context, who, name: shown),
-            child: avatar(shown, radius: 17, url: picture))
-        : const SizedBox(width: 34);
-    final stack = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment:
-            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [if (head != null) head, core]);
-    final Widget line = Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: mine
-            ? [Flexible(child: stack), const SizedBox(width: 8), face]
-            : [face, const SizedBox(width: 8), Flexible(child: stack)]);
     return Padding(
-      padding: EdgeInsets.only(top: starts ? 8 : 2, bottom: 2),
+      padding: EdgeInsets.only(top: starts ? 9 : 2),
       child: Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: line),
+          child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (face != null) ...[face, const SizedBox(width: 4)],
+                Flexible(child: core),
+              ])),
     );
   }
 
   @override
   void dispose() {
+    Sounds.prefs.removeListener(restyle);
     pending?.cancel();
     typingOff?.cancel();
     live.close();
@@ -1114,7 +1203,7 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
             ),
             const SizedBox(width: 8),
             Material(
-              color: mineBubble,
+              color: chatColors().accent,
               shape: const CircleBorder(),
               clipBehavior: Clip.antiAlias,
               child: SizedBox(
@@ -1161,7 +1250,7 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
     final sub = presence();
     final embedded = widget.onClose != null;
     return Scaffold(
-      backgroundColor: Look.p.bg,
+      backgroundColor: chatColors().page,
       appBar: AppBar(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
@@ -1235,6 +1324,9 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
       body: Column(children: [
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
+            if (Sounds.prefs.value.wallpaper)
+              RepaintBoundary(
+                  child: CustomPaint(painter: Wallpaper(chatColors().doodle))),
             if (loading)
               const Center(child: BrandSpinner())
             else if (rows.isEmpty)

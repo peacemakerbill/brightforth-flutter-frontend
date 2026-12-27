@@ -1,4 +1,5 @@
 import '../services/push.dart';
+import '../ui/friendly.dart';
 import 'changes.dart';
 import 'background.dart';
 import 'chunked.dart';
@@ -258,7 +259,7 @@ class Api {
 
   static String message(Object e) {
     final text = _say(e);
-    lastText = text;
+    lastText = e is DioException ? text : null;
     lastStatus = e is DioException ? e.response?.statusCode : null;
     return text;
   }
@@ -280,21 +281,21 @@ class Api {
         'internal server error',
         'no message available',
       };
-      if (!bare.contains(sent.toLowerCase())) return sent;
+      if (!bare.contains(sent.toLowerCase())) return friendly(sent);
       switch (e.type) {
         case DioExceptionType.connectionTimeout:
         case DioExceptionType.sendTimeout:
         case DioExceptionType.receiveTimeout:
           return 'The server took too long to answer. Check your connection and try again.';
         case DioExceptionType.connectionError:
-          return 'Cannot reach the server. Check your internet connection, and that the Brightforth services are running.';
+          return 'We could not connect. Check your internet connection and try again.';
         case DioExceptionType.cancel:
           return 'That was cancelled.';
         default:
           break;
       }
       if (code == null) {
-        return 'Cannot reach the server. Check your internet connection, and that the Brightforth services are running.';
+        return 'We could not connect. Check your internet connection and try again.';
       }
       return switch (code) {
         400 =>
@@ -302,7 +303,7 @@ class Api {
         401 => 'Your session has ended. Please sign in again.',
         403 => 'You do not have permission to do that.',
         404 =>
-          'That could not be found. It may have been removed, or the server has not been updated yet.',
+          'That could not be found. It may have been removed.',
         408 => 'The server took too long to answer. Try again.',
         409 =>
           'That clashes with something that already exists or has just changed. Refresh and try again.',
@@ -320,7 +321,7 @@ class Api {
         _ => 'Something went wrong (code $code). Please try again.',
       };
     }
-    return e.toString();
+    return friendly(e.toString());
   }
 }
 

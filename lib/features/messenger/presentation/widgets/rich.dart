@@ -1,4 +1,5 @@
 import 'package:audioplayers/audioplayers.dart';
+import '../screens/sound_settings.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -242,6 +243,11 @@ class ChatTools extends StatelessWidget {
                       ? 'Notifications muted for this chat'
                       : 'Notifications on');
             }
+          case 'sound':
+            await Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => SoundSettingsScreen(chatId: chatId)));
           case 'disappearing':
             final seconds = await pickOne<int>(
                 context,
@@ -269,6 +275,7 @@ class ChatTools extends StatelessWidget {
           PopupMenuItem(value: 'search', child: Text('Search messages')),
           PopupMenuItem(value: 'pins', child: Text('Pinned messages')),
           PopupMenuItem(value: 'mute', child: Text('Mute or unmute')),
+          PopupMenuItem(value: 'sound', child: Text('Sound and chat style')),
           PopupMenuItem(
               value: 'disappearing', child: Text('Disappearing messages')),
         ],

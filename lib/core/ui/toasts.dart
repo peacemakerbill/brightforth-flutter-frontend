@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../network/api.dart';
+import 'friendly.dart';
 
 /// What a message is about, which decides its colour: green for done, red for a refusal or a failure, amber for something to check, blue for a note.
 enum ToastKind { success, error, warning, info }
@@ -20,7 +21,7 @@ class Toasts {
 
   /// Newest first, at most five at once, and the same message is not shown twice at the same time.
   static void show(String text, {ToastKind? kind, String? title}) {
-    final said = text.trim();
+    final said = friendly(text);
     if (said.isEmpty) return;
     final (k, t) = kind == null ? _classify(said) : (kind, title ?? _name(kind));
     // After the current work, so a message asked for while a screen is being built cannot disturb it.
