@@ -21,7 +21,7 @@ class Toasts {
 
   /// Newest first, at most five at once, and the same message is not shown twice at the same time.
   static void show(String text, {ToastKind? kind, String? title}) {
-    final said = friendly(text);
+    final said = kind == ToastKind.info ? text.trim() : friendly(text);
     if (said.isEmpty) return;
     final (k, t) = kind == null ? _classify(said) : (kind, title ?? _name(kind));
     // After the current work, so a message asked for while a screen is being built cannot disturb it.

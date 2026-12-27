@@ -3,8 +3,11 @@ import '../../../../core/services/sounds.dart';
 import '../../../../core/services/tones.dart';
 import '../../../../core/ui/ui.dart';
 import '../widgets/chat_look.dart';
+import '../widgets/rich.dart';
+import 'extras.dart';
+import 'safety.dart';
 
-/// Ringtones, notification sounds and the look of conversations. With a [chatId] it also sets a sound for that chat.
+/// Message settings, grouped by what they are about. With a [chatId] the sound for that chat comes first.
 class SoundSettingsScreen extends StatelessWidget {
   const SoundSettingsScreen({super.key, this.chatId, this.chatName});
   final String? chatId, chatName;
@@ -21,93 +24,220 @@ class SoundSettingsScreen extends StatelessWidget {
               calls: calls,
               standard: standard));
 
-  Widget head(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 6),
-        child: Text(text,
-            style: TextStyle(
-                color: accent, fontSize: 13, fontWeight: FontWeight.w700)),
+  void change(BuildContext context, void Function(SoundPrefs) edit) =>
+      attempt(context, () => Sounds.save(edit));
+
+  Widget card(IconData icon, String title, String about, List<Widget> rows) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: inkLine)),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(11)),
+                  child: Icon(icon, color: accent, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: TextStyle(
+                                color: strong,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700)),
+                        Text(about,
+                            style: TextStyle(color: inkMuted, fontSize: 12.5)),
+                      ]),
+                ),
+              ]),
+            ),
+            ...rows,
+            const SizedBox(height: 6),
+          ]),
+        ),
       );
 
-  Widget row(BuildContext context, IconData icon, String title, String value,
-          VoidCallback onTap) =>
-      ListTile(
-        leading: Icon(icon, color: inkMuted),
+  Widget row(String title, String value, VoidCallback onTap) => ListTile(
         title: Text(title),
         subtitle: Text(value, style: TextStyle(color: inkMuted)),
         trailing: Icon(Icons.chevron_right, color: inkMuted),
         onTap: onTap,
       );
 
+  Widget toggle(BuildContext context, String title, String? about, bool value,
+          void Function(SoundPrefs, bool) set) =>
+      SwitchListTile(
+        title: Text(title),
+        subtitle: about == null
+            ? null
+            : Text(about, style: TextStyle(color: inkMuted, fontSize: 12.5)),
+        value: value,
+        onChanged: (v) => change(context, (n) => set(n, v)),
+      );
+
+  String clockOf(BuildContext context, int minutes) =>
+      TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60).format(context);
+
+  Future<void> pickTime(BuildContext context, int minutes,
+      void Function(SoundPrefs, int) set) async {
+    final picked = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60));
+    if (picked == null || !context.mounted) return;
+    change(context, (n) => set(n, picked.hour * 60 + picked.minute));
+  }
+
+  void open(BuildContext context, Widget screen) => Navigator.push(
+      context, MaterialPageRoute<void>(builder: (_) => screen));
+
+  List<Widget> cards(BuildContext context, SoundPrefs p) => [
+        if (chatId != null)
+          card(Icons.person_outline, chatName ?? 'This chat', 'Only for this conversation', [
+            row(
+                'Message sound',
+                p.chatTones[chatId] == null
+                    ? 'Same as other chats'
+                    : p.nameOf(p.chatTones[chatId]!),
+                () => choose(context, 'Sound for this chat', p.chatTones[chatId] ?? '',
+                        (n, id) {
+                      n.chatTones = {...n.chatTones};
+                      if (id == null) {
+                        n.chatTones.remove(chatId);
+                      } else {
+                        n.chatTones[chatId!] = id;
+                      }
+                    }, standard: true)),
+          ]),
+        card(Icons.notifications_none, 'Notifications', 'What tells you a message has arrived', [
+          toggle(context, 'Message sounds', null, p.playInApp, (n, v) => n.playInApp = v),
+          toggle(context, 'Pop-ups for new messages', 'Shown when you are not in that chat', p.popups, (n, v) => n.popups = v),
+          if (p.popups)
+            toggle(context, 'Show the message in the pop-up', 'Turn off to keep messages private on your screen', p.popupText, (n, v) => n.popupText = v),
+          row('All notifications', 'Missed calls, mentions and more', () => open(context, const NotificationsScreen())),
+        ]),
+        card(Icons.do_not_disturb_on_outlined, 'Quiet hours', 'No message sounds or pop-ups at the times you choose', [
+          toggle(context, 'Use quiet hours', null, p.quiet, (n, v) => n.quiet = v),
+          if (p.quiet) ...[
+            row('From', clockOf(context, p.quietFrom), () => pickTime(context, p.quietFrom, (n, v) => n.quietFrom = v)),
+            row('Until', clockOf(context, p.quietTo), () => pickTime(context, p.quietTo, (n, v) => n.quietTo = v)),
+            toggle(context, 'Still ring for calls', null, p.ringWhenQuiet, (n, v) => n.ringWhenQuiet = v),
+          ],
+        ]),
+        card(Icons.music_note_outlined, 'Tones', 'Pick a built-in sound or add your own', [
+          row('Ringtone', p.nameOf(p.ringtone), () => choose(context, 'Ringtone', p.ringtone, (n, id) => n.ringtone = id!, calls: true)),
+          row('While I wait for an answer', p.nameOf(p.waitingTone), () => choose(context, 'Waiting tone', p.waitingTone, (n, id) => n.waitingTone = id!, calls: true)),
+          row('Message', p.nameOf(p.messageTone), () => choose(context, 'Message sound', p.messageTone, (n, id) => n.messageTone = id!)),
+          row('Group message', p.nameOf(p.groupTone), () => choose(context, 'Group message sound', p.groupTone, (n, id) => n.groupTone = id!)),
+          row('Sent', p.nameOf(p.sentTone), () => choose(context, 'Sent sound', p.sentTone, (n, id) => n.sentTone = id!)),
+          toggle(context, 'Play a sound when I send', null, p.playSent, (n, v) => n.playSent = v),
+          ListTile(
+            title: const Text('Volume'),
+            subtitle: _Volume(value: p.volume, tone: p.messageTone),
+          ),
+        ]),
+        card(Icons.call_outlined, 'Calls', 'How your calls start', [
+          toggle(context, 'Ask before calling', 'Avoids calling someone by mistake', p.confirmCall, (n, v) => n.confirmCall = v),
+          toggle(context, 'Join with microphone off', null, p.startMuted, (n, v) => n.startMuted = v),
+          toggle(context, 'Join video calls with camera off', null, p.cameraOff, (n, v) => n.cameraOff = v),
+        ]),
+        card(Icons.chat_bubble_outline, 'Chats', 'Writing and reading messages', [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Row(children: [
+              const Expanded(child: Text('Text size')),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('Small')),
+                  ButtonSegment(value: 1, label: Text('Medium')),
+                  ButtonSegment(value: 2, label: Text('Large')),
+                ],
+                selected: {p.textSize},
+                onSelectionChanged: (v) => change(context, (n) => n.textSize = v.first),
+              ),
+            ]),
+          ),
+          toggle(context, 'Enter key sends', 'Turn off to start a new line with Enter', p.enterSends, (n, v) => n.enterSends = v),
+          toggle(context, 'Swipe a message to reply', null, p.swipeReply, (n, v) => n.swipeReply = v),
+          toggle(context, 'Large animated emoji', 'For messages that are only emoji', p.bigEmoji, (n, v) => n.bigEmoji = v),
+          toggle(context, '24-hour clock', null, p.clock24, (n, v) => n.clock24 = v),
+        ]),
+        card(Icons.palette_outlined, 'Appearance', 'Colours and background of conversations', [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Wrap(spacing: 12, runSpacing: 12, children: [
+              for (final s in chatStyles)
+                _StyleCard(style: s, chosen: s.id == p.chatStyle),
+            ]),
+          ),
+          toggle(context, 'Pattern behind messages', null, p.wallpaper, (n, v) => n.wallpaper = v),
+        ]),
+        card(Icons.shield_outlined, 'Privacy and saved items', 'People you blocked and things you kept', [
+          row('Blocked people', 'See and unblock', () => open(context, const BlockedScreen())),
+          row('Starred messages', 'Messages you marked to find again', () => openStarred(context)),
+          row('Past statuses', 'Statuses you posted before', () => open(context, const PastStatusesScreen())),
+        ]),
+        card(Icons.restart_alt, 'Reset', 'Go back to how these settings started', [
+          ListTile(
+            title: const Text('Reset message settings'),
+            subtitle: Text('Sounds you added are kept', style: TextStyle(color: inkMuted)),
+            onTap: () async {
+              final yes = await confirmPanel(context,
+                  title: 'Reset message settings?',
+                  message: 'Tones, notifications, calls, chats and appearance go back to standard.',
+                  confirm: 'Reset');
+              if (yes != true || !context.mounted) return;
+              await attempt(context, () async {
+                await Sounds.reset();
+                if (context.mounted) toast(context, 'Settings reset');
+              });
+            },
+          ),
+        ]),
+      ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: Look.p.bg,
-        appBar: AppBar(title: const Text('Sounds and chat style')),
+        appBar: AppBar(title: const Text('Message settings')),
         body: ValueListenableBuilder<SoundPrefs>(
           valueListenable: Sounds.prefs,
-          builder: (context, p, _) => Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-                if (chatId != null) ...[
-                  head(chatName ?? 'This chat'),
-                  row(
-                      context,
-                      Icons.person_outline,
-                      'Message sound for this chat',
-                      p.chatTones[chatId] == null
-                          ? 'Same as other chats'
-                          : p.nameOf(p.chatTones[chatId]!),
-                      () => choose(context, 'Sound for this chat',
-                              p.chatTones[chatId] ?? '', (n, id) {
-                            n.chatTones = {...n.chatTones};
-                            if (id == null) {
-                              n.chatTones.remove(chatId);
-                            } else {
-                              n.chatTones[chatId!] = id;
-                            }
-                          }, standard: true)),
-                ],
-                head('Calls'),
-                row(context, Icons.ring_volume_outlined, 'Ringtone',
-                    p.nameOf(p.ringtone), () => choose(context, 'Ringtone', p.ringtone, (n, id) => n.ringtone = id!, calls: true)),
-                head('Messages'),
-                row(context, Icons.chat_bubble_outline, 'Message sound',
-                    p.nameOf(p.messageTone), () => choose(context, 'Message sound', p.messageTone, (n, id) => n.messageTone = id!)),
-                row(context, Icons.group_outlined, 'Group message sound',
-                    p.nameOf(p.groupTone), () => choose(context, 'Group message sound', p.groupTone, (n, id) => n.groupTone = id!)),
-                row(context, Icons.send_outlined, 'Sent sound', p.nameOf(p.sentTone),
-                    () => choose(context, 'Sent sound', p.sentTone, (n, id) => n.sentTone = id!)),
-                SwitchListTile(
-                  title: const Text('Play message sounds'),
-                  value: p.playInApp,
-                  onChanged: (v) => attempt(context, () => Sounds.save((n) => n.playInApp = v)),
+          builder: (context, p, _) => LayoutBuilder(builder: (context, box) {
+            final all = cards(context, p);
+            final wide = box.maxWidth >= 900;
+            // Two columns on a wide window, filled in turn so related groups stay near each other.
+            final left = [for (var i = 0; i < all.length; i += 2) all[i]];
+            final right = [for (var i = 1; i < all.length; i += 2) all[i]];
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 1040 : 620),
+                  child: wide
+                      ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: Column(children: left)),
+                          const SizedBox(width: 16),
+                          Expanded(child: Column(children: right)),
+                        ])
+                      : Column(children: all),
                 ),
-                SwitchListTile(
-                  title: const Text('Play a sound when I send'),
-                  value: p.playSent,
-                  onChanged: (v) => attempt(context, () => Sounds.save((n) => n.playSent = v)),
-                ),
-                ListTile(
-                  leading: Icon(Icons.volume_up_outlined, color: inkMuted),
-                  title: const Text('Volume'),
-                  subtitle: _Volume(value: p.volume, tone: p.messageTone),
-                ),
-                head('Chat style'),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(spacing: 12, runSpacing: 12, children: [
-                    for (final s in chatStyles)
-                      _StyleCard(style: s, chosen: s.id == p.chatStyle),
-                  ]),
-                ),
-                SwitchListTile(
-                  title: const Text('Pattern behind messages'),
-                  value: p.wallpaper,
-                  onChanged: (v) => attempt(context, () => Sounds.save((n) => n.wallpaper = v)),
-                ),
-              ]),
-            ),
-          ),
+              ),
+            );
+          }),
         ),
       );
 }

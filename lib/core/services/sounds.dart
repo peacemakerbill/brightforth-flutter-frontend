@@ -17,6 +17,21 @@ class SoundPrefs {
       chatStyle = 'fresh';
   bool playInApp = true, playSent = true, wallpaper = true;
   int volume = 80;
+  String waitingTone = 'pulse';
+  bool popups = true;
+  bool popupText = true;
+  bool quiet = false;
+  bool ringWhenQuiet = true;
+  bool enterSends = true;
+  bool clock24 = true;
+  bool bigEmoji = true;
+  bool swipeReply = true;
+  bool confirmCall = false;
+  bool startMuted = false;
+  bool cameraOff = false;
+  int quietFrom = 1320;
+  int quietTo = 420;
+  int textSize = 1;
   Map<String, String> chatTones = {};
 
   /// Uploaded sounds: id and name.
@@ -35,6 +50,21 @@ class SoundPrefs {
     p.playSent = m['playSent'] != false;
     p.wallpaper = m['wallpaper'] != false;
     p.volume = m['volume'] is num ? (m['volume'] as num).round() : p.volume;
+    p.waitingTone = text('waitingTone', p.waitingTone);
+    p.popups = m['popups'] is bool ? m['popups'] as bool : p.popups;
+    p.popupText = m['popupText'] is bool ? m['popupText'] as bool : p.popupText;
+    p.quiet = m['quiet'] is bool ? m['quiet'] as bool : p.quiet;
+    p.ringWhenQuiet = m['ringWhenQuiet'] is bool ? m['ringWhenQuiet'] as bool : p.ringWhenQuiet;
+    p.enterSends = m['enterSends'] is bool ? m['enterSends'] as bool : p.enterSends;
+    p.clock24 = m['clock24'] is bool ? m['clock24'] as bool : p.clock24;
+    p.bigEmoji = m['bigEmoji'] is bool ? m['bigEmoji'] as bool : p.bigEmoji;
+    p.swipeReply = m['swipeReply'] is bool ? m['swipeReply'] as bool : p.swipeReply;
+    p.confirmCall = m['confirmCall'] is bool ? m['confirmCall'] as bool : p.confirmCall;
+    p.startMuted = m['startMuted'] is bool ? m['startMuted'] as bool : p.startMuted;
+    p.cameraOff = m['cameraOff'] is bool ? m['cameraOff'] as bool : p.cameraOff;
+    p.quietFrom = m['quietFrom'] is num ? (m['quietFrom'] as num).round() : p.quietFrom;
+    p.quietTo = m['quietTo'] is num ? (m['quietTo'] as num).round() : p.quietTo;
+    p.textSize = m['textSize'] is num ? (m['textSize'] as num).round() : p.textSize;
     final chats = m['chatTones'];
     if (chats is Map) {
       p.chatTones = {
@@ -61,8 +91,32 @@ class SoundPrefs {
         'playSent': playSent,
         'wallpaper': wallpaper,
         'volume': volume,
+        'waitingTone': waitingTone,
+        'popups': popups,
+        'popupText': popupText,
+        'quiet': quiet,
+        'ringWhenQuiet': ringWhenQuiet,
+        'enterSends': enterSends,
+        'clock24': clock24,
+        'bigEmoji': bigEmoji,
+        'swipeReply': swipeReply,
+        'confirmCall': confirmCall,
+        'startMuted': startMuted,
+        'cameraOff': cameraOff,
+        'quietFrom': quietFrom,
+        'quietTo': quietTo,
+        'textSize': textSize,
         'chatTones': chatTones,
       };
+
+  /// True while quiet hours are on. They may run past midnight.
+  bool quietAt(DateTime now) {
+    if (!quiet || quietFrom == quietTo) return false;
+    final m = now.hour * 60 + now.minute;
+    return quietFrom < quietTo
+        ? m >= quietFrom && m < quietTo
+        : m >= quietFrom || m < quietTo;
+  }
 
   String nameOf(String id) {
     if (id == 'none') return 'Silent';
@@ -128,6 +182,13 @@ class Sounds {
         })));
     return true;
   }
+
+  /// The conversation on screen, which needs no pop-up.
+  static String? openChat;
+
+  /// Everything back to standard. Uploaded sounds are kept.
+  static Future<void> reset() async =>
+      _take(await Api.put(_base, SoundPrefs().toJson()));
 
   static Future<void> remove(String id) async =>
       _take(await Api.delete('$_base/tones/$id'));
@@ -197,11 +258,15 @@ class Sounds {
     }
   }
 
-  static Future<void> startRinging() =>
-      _repeat(prefs.value.ringtone, prefs.value.volume / 100);
+  static Future<void> startRinging() async {
+    final p = prefs.value;
+    if (p.quietAt(DateTime.now()) && !p.ringWhenQuiet) return;
+    await _repeat(p.ringtone, p.volume / 100);
+  }
 
   /// What the caller hears while waiting for an answer.
-  static Future<void> startWaiting() => _repeat('pulse', prefs.value.volume / 250);
+  static Future<void> startWaiting() =>
+      _repeat(prefs.value.waitingTone, prefs.value.volume / 250);
 
   static Future<void> stopRinging() async {
     _loopTurn++;
@@ -212,7 +277,7 @@ class Sounds {
 
   static void message(String chatId, {required bool group}) {
     final p = prefs.value;
-    if (!p.playInApp) return;
+    if (!p.playInApp || p.quietAt(DateTime.now())) return;
     unawaited(play(p.chatTones[chatId] ?? (group ? p.groupTone : p.messageTone)));
   }
 

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api.dart';
 import '../../../../core/services/sounds.dart';
 import '../../../../core/ui/format.dart';
+import '../../../../core/ui/toasts.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/services/live.dart';
 import '../widgets/people.dart';
@@ -32,6 +33,12 @@ Future<void> _enter(BuildContext context, dynamic joined) async {
 Future<void> startCall(BuildContext context, String chatId,
         {required bool video}) =>
     attempt(context, () async {
+      if (Sounds.prefs.value.confirmCall) {
+        final yes = await confirmPanel(context,
+            title: video ? 'Start a video call?' : 'Start a voice call?',
+            confirm: 'Call');
+        if (yes != true || !context.mounted) return;
+      }
       final r = await CallRepository.postCalls(
           {'chatId': chatId, 'type': video ? 'VIDEO' : 'AUDIO'});
       if (context.mounted) await _enter(context, r);
@@ -68,7 +75,8 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
   @override
   void initState() {
     super.initState();
-    camera = call['type'] == 'VIDEO';
+    mic = !Sounds.prefs.value.startMuted;
+    camera = call['type'] == 'VIDEO' && !Sounds.prefs.value.cameraOff;
     room.addListener(update);
     listener = room.createListener()..on<RoomDisconnectedEvent>((_) => close());
     live.start();
@@ -145,7 +153,7 @@ class _LiveCallScreenState extends State<LiveCallScreen> {
       return;
     }
     try {
-      await room.localParticipant?.setMicrophoneEnabled(true);
+      if (mic) await room.localParticipant?.setMicrophoneEnabled(true);
     } catch (e) {
       mic = false;
       if (mounted) toast(context, Api.message(e));
@@ -519,7 +527,18 @@ class _IncomingCallsState extends State<IncomingCalls> {
         }
       }
     } catch (_) {}
-    if (mounted) Sounds.message(chat, group: groups[chat] ?? false);
+    if (!mounted) return;
+    Sounds.message(chat, group: groups[chat] ?? false);
+    final prefs = Sounds.prefs.value;
+    if (prefs.popups && Sounds.openChat != chat && !prefs.quietAt(DateTime.now())) {
+      final words = '${m['content'] ?? ''}'.trim();
+      Toasts.show(
+          !prefs.popupText
+              ? 'You have a new message'
+              : (words.isEmpty ? 'Sent an attachment' : (words.length > 120 ? '${words.substring(0, 120)}...' : words)),
+          kind: ToastKind.info,
+          title: '${m['senderName'] ?? 'New message'}');
+    }
   }
   Route<void>? dialog;
   static bool linkHandled = false;

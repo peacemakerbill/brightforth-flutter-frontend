@@ -110,6 +110,7 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
     loadPeople();
     live.start();
     Sounds.prefs.addListener(restyle);
+    Sounds.openChat = widget.chatId;
   }
 
   void restyle() {
@@ -797,7 +798,10 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
       ]),
     );
     final body = messageText(context, text, people,
-        style: TextStyle(color: fg, fontSize: 15, height: 1.32),
+        style: TextStyle(
+            color: fg,
+            fontSize: const [13.5, 15.0, 17.5][Sounds.prefs.value.textSize],
+            height: 1.32),
         mine: false,
         group: group,
         onOpen: (id, name) => showPerson(context, id, name: name));
@@ -819,7 +823,9 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
         },
         // Swiping a message to the right replies to it.
         onHorizontalDragEnd: (d) {
-          if (!gone && (d.primaryVelocity ?? 0) > 250) {
+          if (Sounds.prefs.value.swipeReply &&
+              !gone &&
+              (d.primaryVelocity ?? 0) > 250) {
             setState(() {
               editing = null;
               replyTo = m;
@@ -981,7 +987,9 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                   place is! Map &&
                   url == null &&
                   isEmojiOnly(text))
-                BigEmoji(text, autoplay: justSent(m))
+                Sounds.prefs.value.bigEmoji
+                    ? BigEmoji(text, autoplay: justSent(m))
+                    : body
               else if (text.isNotEmpty && place is! Map && url != null)
                 Align(
                     alignment: Alignment.centerLeft,
@@ -1075,6 +1083,7 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
   @override
   void dispose() {
     Sounds.prefs.removeListener(restyle);
+    if (Sounds.openChat == widget.chatId) Sounds.openChat = null;
     pending?.cancel();
     typingOff?.cancel();
     live.close();
@@ -1180,8 +1189,12 @@ class _ConversationScreenState extends State<ConversationScreen> with LiveRefres
                         typed(text);
                         watchMention();
                       },
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => send(),
+                      textInputAction: Sounds.prefs.value.enterSends
+                          ? TextInputAction.send
+                          : TextInputAction.newline,
+                      onSubmitted: (_) {
+                        if (Sounds.prefs.value.enterSends) send();
+                      },
                       decoration: InputDecoration(
                         hintText: 'Message',
                         filled: false,

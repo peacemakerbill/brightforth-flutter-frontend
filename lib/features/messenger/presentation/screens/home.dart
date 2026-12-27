@@ -39,9 +39,8 @@ class _MessagesHomeState extends State<MessagesHome> {
                     onChanged: pick),
               ),
               IconButton(
-                  tooltip: 'Sounds and chat style',
-                  icon: Icon(Icons.notifications_active_outlined,
-                      color: inkMuted),
+                  tooltip: 'Message settings',
+                  icon: Icon(Icons.settings_outlined, color: inkMuted),
                   onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(

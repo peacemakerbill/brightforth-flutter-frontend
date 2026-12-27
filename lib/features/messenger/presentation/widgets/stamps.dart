@@ -1,3 +1,4 @@
+import '../../../../core/services/sounds.dart';
 import '../../../../core/ui/format.dart';
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -21,7 +22,9 @@ String _two(int n) => n.toString().padLeft(2, '0');
 /// A time the services sent, in the person's own time zone.
 DateTime? chatTime(Object? v) => when(v);
 
-String chatClock(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+String chatClock(DateTime t) => Sounds.prefs.value.clock24
+    ? '${_two(t.hour)}:${_two(t.minute)}'
+    : '${t.hour % 12 == 0 ? 12 : t.hour % 12}:${_two(t.minute)} ${t.hour < 12 ? 'am' : 'pm'}';
 
 bool sameCalendarDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;

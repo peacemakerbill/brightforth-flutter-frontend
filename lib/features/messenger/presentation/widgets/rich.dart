@@ -275,7 +275,7 @@ class ChatTools extends StatelessWidget {
           PopupMenuItem(value: 'search', child: Text('Search messages')),
           PopupMenuItem(value: 'pins', child: Text('Pinned messages')),
           PopupMenuItem(value: 'mute', child: Text('Mute or unmute')),
-          PopupMenuItem(value: 'sound', child: Text('Sound and chat style')),
+          PopupMenuItem(value: 'sound', child: Text('Chat settings')),
           PopupMenuItem(
               value: 'disappearing', child: Text('Disappearing messages')),
         ],
